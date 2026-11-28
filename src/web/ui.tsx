@@ -59,8 +59,13 @@ export const Empty = ({ children }: { children: ReactNode }) => <div className="
 export const Ext = ({ href, children = 'Open' }: { href?: string | null; children?: ReactNode }) =>
   href ? <a href={href} target="_blank" rel="noopener noreferrer">{children} ↗</a> : <span className="muted">—</span>;
 
+/** The tab title is the page name, with the unread message count in front when there is one. */
+let baseTitle = 'Momentum', unreadPrefix = '';
+const applyTitle = () => { document.title = unreadPrefix + baseTitle; };
+export const setUnreadTitle = (n: number) => { unreadPrefix = n ? `(${n}) ` : ''; applyTitle(); };
+
 export function PageHead({ title, sub, actions, crumb }: { title: string; sub?: ReactNode; actions?: ReactNode; crumb?: ReactNode }) {
-  useEffect(() => { document.title = `${title} · Momentum`; }, [title]);
+  useEffect(() => { baseTitle = `${title} · Momentum`; applyTitle(); }, [title]);
   return (
     <div className="ph">
       <div>{crumb && <div className="crumb">{crumb}</div>}<h1>{title}</h1>{sub && <p>{sub}</p>}</div>

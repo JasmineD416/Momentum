@@ -143,3 +143,12 @@ export function utmUrl(landing: string, p: { source?: string; medium?: string; c
 export const CLAIM_PAY_METHODS = ['Credit card', 'E-transfer'] as const;
 export const CARD_TYPES = ['Visa', 'Mastercard', 'American Express', 'Other'] as const;
 export const CLAIM_STATUSES = ['Submitted', 'Approved', 'Declined', 'Reimbursed'] as const;
+
+/** Team › Team documents and Team › Letterhead & logos ('brand'). */
+export const TEAM_DOC_SECTIONS = [
+  { id: 'handbook', name: 'Employee handbook' },
+  { id: 'policies', name: 'Policies' },
+  { id: 'documents', name: 'Other team documents' },
+  { id: 'brand', name: 'Letterhead & logos' },
+] as const;
+export const BRAND_FILE_KINDS = ['Letterhead', 'Logo', 'Email signature', 'Brand guide', 'Template', 'Other'] as const;

@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DIVISIONS, FOLDERS } from '../shared/constants';
 import { api, ApiError, devUser } from './api';
 import { href, useRoute } from './router';
 import { hasDiv, isAdmin, SessionCtx, type Me, type MemberLite } from './session';
-import { FormModal, PageHead, ToastProvider, useLoad, useToast } from './ui';
+import { FormModal, PageHead, setUnreadTitle, ToastProvider, useLoad, useToast } from './ui';
 import { Overview } from './pages/Overview';
 import { Clients, ClientDetail } from './pages/Clients';
 import { Checklist } from './pages/Checklist';
@@ -17,6 +17,8 @@ import { People } from './pages/People';
 import { Announcements } from './pages/Announcements';
 import { AttentionCentre } from './pages/Attention';
 import { ExpenseClaims } from './pages/Claims';
+import { Messages } from './pages/Messages';
+import { BrandFiles, StaffDirectory, TeamDocuments } from './pages/TeamLibrary';
 import { TeamCalendar } from './pages/Calendar';
 import { CampaignDetail, Campaigns } from './pages/Campaigns';
 import { Companies, FollowUps, MarketingContactDetail, MarketingContacts } from './pages/Marketing';
@@ -33,7 +35,9 @@ type NavItem = { path: string; label: string } | { heading: string };
 type NavGroup = { title: string; division?: string; admin?: boolean; items: NavItem[] };
 
 const NAV: NavGroup[] = [
-  { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'attention', label: 'Attention centre' }, { path: 'team', label: 'Team workspace' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' }, { path: 'claims', label: 'Expense claims' }] },
+  { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
+    { path: 'team', label: 'Team workspace' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
+    { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
   { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing', division: 'marketing', items: [
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
@@ -84,6 +88,10 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'attention': return { active: 'attention', page: <AttentionCentre /> };
     case 'announcements': return { active: 'announcements', page: <Announcements /> };
     case 'claims': return { active: 'claims', page: <ExpenseClaims /> };
+    case 'messages': return { active: 'messages', page: <Messages chatId={id || undefined} /> };
+    case 'directory': return { active: 'directory', page: <StaffDirectory /> };
+    case 'documents': return { active: 'documents', page: <TeamDocuments /> };
+    case 'brand': return { active: 'brand', page: <BrandFiles /> };
     case 'team': return { active: 'team', page: <TeamWorkspace /> };
     case 'calendar': return { active: 'calendar', page: <TeamCalendar /> };
     case 'updates': return { active: 'updates', page: <StaffUpdates /> };
@@ -118,6 +126,8 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
   useEffect(() => setMenuOpen(false), [parts.join('/')]);
   const heroKey = allowed(me, parts[0] || 'overview', parts[1] || '') ? HERO[parts[0] || 'overview'] : undefined;
   const unread = useUnreadAnnouncements(parts.join('/'));
+  const unreadMessages = useUnreadMessages(parts.join('/'));
+  const badges: Record<string, number> = { announcements: unread, messages: unreadMessages };
   const groups = NAV.filter(g => (!g.division || hasDiv(me, g.division)) && (!g.admin || isAdmin(me)));
   return (
     <>
@@ -129,7 +139,7 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
             <div className="navg" key={g.title}>
               <h4>{g.title}</h4>
               {g.items.map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
-                <a key={i.path} href={href(i.path)} className={i.path === active ? 'on' : undefined} aria-current={i.path === active ? 'page' : undefined}><span>{i.label}</span>{i.path === 'announcements' && unread > 0 && <span className="nav-badge" aria-label={`${unread} unread`}>{unread}</span>}</a>
+                <a key={i.path} href={href(i.path)} className={i.path === active ? 'on' : undefined} aria-current={i.path === active ? 'page' : undefined}><span>{i.label}</span>{badges[i.path] > 0 && <span className="nav-badge" aria-label={`${badges[i.path]} unread`}>{badges[i.path]}</span>}</a>
               ))}
             </div>
           ))}
@@ -142,7 +152,7 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
           </div>
         </nav>
         <div className={`scrim${menuOpen ? ' on' : ''}`} onClick={() => setMenuOpen(false)} />
-        <main id="main">
+        <main id="main" className={parts[0] === 'messages' ? 'wide' : undefined}>
           {heroKey && <img className="hero-img" src={`/brand/${heroKey}.jpg`} alt="" />}
           {page}
         </main>
@@ -164,6 +174,38 @@ function useUnreadAnnouncements(page: string) {
     window.addEventListener('momentum:announcements', check);
     return () => { live = false; clearInterval(t); window.removeEventListener('momentum:announcements', check); };
   }, [page]);
+  return n;
+}
+
+type Latest = { id: number; chatId: string; body: string; fromName: string | null; kind: string; chatName: string; hasFile: number };
+
+/**
+ * Unread direct messages for the menu count and the browser tab title, checked every 15 seconds. When desktop alerts are
+ * on (Direct messages › Turn on desktop alerts) a new message pops up unless that conversation is already on screen.
+ */
+function useUnreadMessages(page: string) {
+  const [n, setN] = useState(0);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    const check = () => api.get<{ unread: number; latest: Latest | null }>('/api/chat/unread').then(d => {
+      if (!live) return;
+      setN(d.unread);
+      const l = d.latest;
+      if (l && seen.current !== null && l.id > seen.current && 'Notification' in window && Notification.permission === 'granted'
+        && (document.visibilityState !== 'visible' || location.hash !== `#/messages/${l.chatId}`)) {
+        const note = new Notification(l.kind === 'channel' ? `${l.fromName ?? 'Someone'} in # ${l.chatName}` : l.fromName ?? 'New message',
+          { body: l.body || (l.hasFile ? 'Sent a file' : ''), tag: `momentum-chat-${l.chatId}`});
+        note.onclick = () => { window.focus(); location.hash = `#/messages/${l.chatId}`; note.close(); };
+      }
+      seen.current = Math.max(seen.current ?? 0, l?.id ?? 0);
+    }, () => undefined);
+    check();
+    const t = setInterval(check, 15_000);
+    window.addEventListener('momentum:chat', check);
+    return () => { live = false; clearInterval(t); window.removeEventListener('momentum:chat', check); };
+  }, [page]);
+  useEffect(() => setUnreadTitle(n), [n]);
   return n;
 }
 

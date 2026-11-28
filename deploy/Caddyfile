@@ -5,7 +5,7 @@
 		-Server
 	}
 	request_body {
-		max_size 10MB
+		max_size 25MB
 	}
 	reverse_proxy app:8787
 }

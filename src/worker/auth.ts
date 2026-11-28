@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from 'hono';
 import { DIVISION_IDS } from '../shared/constants';
 import type { AppEnv, Env } from './env';
 import { SESSION_COOKIE, signInReady } from './google';
+import { MAX_TEAM_FILE_BYTES } from './files';
 import { MAX_INVOICE_BYTES } from './routes/claims';
 import { unseal } from './session';
 import { fail, memberFromRow, newId, nowIso } from './util';
@@ -47,6 +48,13 @@ export const requireMember: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** The routes that take a raw file upload, and their size limits. */
+const UPLOADS = [
+  { path: /^\/api\/claims\/[^/]+\/invoices$/, max: MAX_INVOICE_BYTES },
+  { path: /^\/api\/chat\/[^/]+\/files$/, max: MAX_TEAM_FILE_BYTES },
+  { path: /^\/api\/library\/[^/]+\/file$/, max: MAX_TEAM_FILE_BYTES },
+];
+
 /** Mutations must come from this site as JSON (blocks cross-site form posts). */
 export const sameOriginJson: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
@@ -54,11 +62,12 @@ export const sameOriginJson: MiddlewareHandler<AppEnv> = async (c, next) => {
     if (origin && origin !== new URL(c.req.url).origin) fail(403, 'Requests must come from Momentum itself.');
     const type = (c.req.header('content-type') || '').toLowerCase();
     const len = Number(c.req.header('content-length') || 0);
-    // Invoice uploads are the one place a raw file is sent. They must name Momentum as their origin; a cross-site page
-    // can't send this content type without a preflight, which Momentum never approves.
-    if (c.req.method === 'POST' && /^\/api\/claims\/[^/]+\/invoices$/.test(c.req.path) && type.startsWith('application/octet-stream')) {
+    // File uploads (invoices, message attachments, team documents) are the only places a raw file is sent. They must name
+    // Momentum as their origin; a cross-site page can't send this content type without a preflight, which Momentum never approves.
+    const upload = c.req.method === 'POST' && type.startsWith('application/octet-stream') ? UPLOADS.find(u => u.path.test(c.req.path)) : undefined;
+    if (upload) {
       if (!origin) fail(403, 'Requests must come from Momentum itself.');
-      if (len > MAX_INVOICE_BYTES) fail(413, 'Invoices can be up to 8 MB.');
+      if (len > upload.max) fail(413, `Files can be up to ${Math.round(upload.max / 1024 / 1024)} MB.`);
     } else {
       if (!type.startsWith('application/json')) fail(415, 'Send JSON.');
       if (len > 1024 * 1024) fail(413, 'That request is too large.');

@@ -6,6 +6,8 @@ import type { AppEnv } from './env';
 import { signIn } from './google';
 import { announcements } from './routes/announcements';
 import { attention } from './routes/attention';
+import { chat } from './routes/chat';
+import { library } from './routes/library';
 import { claims } from './routes/claims';
 import { campaigns } from './routes/campaigns';
 import { directory } from './routes/directory';
@@ -53,6 +55,8 @@ app.route('/api/email', email);
 app.route('/api/properties', properties);
 app.route('/api/announcements', announcements);
 app.route('/api/claims', claims);
+app.route('/api/chat', chat);
+app.route('/api/library', library);
 
 app.notFound(c => (c.req.path.startsWith('/api/') ? c.json({ error: 'Not found.' }, 404) : c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Not found.', 404)));
 

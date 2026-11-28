@@ -1,0 +1,199 @@
+import { useState } from 'react';
+import { BRAND_FILE_KINDS, DIVISIONS, divisionName, TEAM_DOC_SECTIONS } from '../../shared/constants';
+import { api } from '../api';
+import { fmtDate } from '../format';
+import { go } from '../router';
+import { isAdmin, useSession } from '../session';
+import { Confirm, Empty, Ext, FormModal, Loaded, PageHead, Pill, useLoad, useToast, type Field } from '../ui';
+
+type Doc = {
+  id: string; section: string; title: string; kind: string; division: string; description: string; link: string;
+  fileName: string | null; contentType: string | null; size: number | null; updatedAt: string; updatedByName: string | null; rev: number;
+};
+const MAX_MB = 20;
+const fileUrl = (d: Doc, download = false) => `/api/library/${d.id}/file${download ? '?download=1' : ''}`;
+const sizeOf = (n: number | null) => (!n ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const typeOf = (d: Doc) => (d.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toUpperCase();
+const PREVIEW = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
+
+/** The buttons to open or download an item, and (for administrators) to change it. */
+function DocActions({ d, admin, onEdit, onFile, onRemove }: { d: Doc; admin: boolean; onEdit: () => void; onFile: () => void; onRemove: () => void }) {
+  return (
+    <div className="row" style={{ marginTop: 8 }}>
+      {d.fileName && d.contentType !== 'image/svg+xml' && /^(application\/pdf|image\/)/.test(d.contentType ?? '') && <a className="btn sm" href={fileUrl(d)} target="_blank" rel="noopener noreferrer">Open</a>}
+      {d.fileName && <a className="btn sm primary" href={fileUrl(d, true)}>Download {typeOf(d)}</a>}
+      {d.link && <Ext href={d.link}>Open in Box</Ext>}
+      {admin && <><button className="btn sm" onClick={onFile}>{d.fileName ? 'Replace file' : 'Upload file'}</button><button className="btn sm" onClick={onEdit}>Edit</button><button className="btn sm danger" onClick={onRemove}>Remove</button></>}
+    </div>
+  );
+}
+
+/** Shared add / edit / upload / remove dialogs for both pages. */
+function useDocDialogs(reload: () => void, brand: boolean) {
+  const toast = useToast();
+  const [editing, setEditing] = useState<Doc | { section: string } | null>(null);
+  const [uploading, setUploading] = useState<Doc | null>(null);
+  const [removing, setRemoving] = useState<Doc | null>(null);
+  const fields = (isNew: boolean): Field[] => [
+    ...(brand ? [] : [{ k: 'section', l: 'Where it goes', t: 'select' as const, blank: false as const, o: TEAM_DOC_SECTIONS.filter(s => s.id !== 'brand').map(s => [s.id, s.name] as [string, string]) }]),
+    ...(brand ? [
+      { k: 'division', l: 'Business', t: 'select' as const, blank: 'Momentum / general', o: DIVISIONS.map(d => [d.id, d.name] as [string, string]) },
+      { k: 'kind', l: 'Type', t: 'select' as const, req: true, o: BRAND_FILE_KINDS },
+    ] : []),
+    { k: 'title', l: 'Title', req: true, full: true, help: brand ? 'For example "JD&Co letterhead (Word)" or "Law Girl logo, white".' : undefined },
+    { k: 'description', l: 'Description', t: 'textarea', rows: 2 },
+    { k: 'link', l: 'Box link', t: 'url', full: true, help: 'Optional, if the file also lives in Box.' },
+    ...(isNew ? [{ k: 'file', l: 'File', t: 'file' as const, full: true, help: `Up to ${MAX_MB} MB: PDF, Word, Excel, PowerPoint, images, EPS, AI or ZIP. Or leave it empty and use the Box link.` }] : []),
+  ];
+  const dialogs = (
+    <>
+      {editing && <FormModal title={'id' in editing ? 'Edit' : brand ? 'Add letterhead or logo' : 'Add a team document'} onClose={() => setEditing(null)} submitLabel={'id' in editing ? 'Save' : 'Add'}
+        initial={'id' in editing ? editing : { section: editing.section, kind: brand ? 'Logo' : '' }} fields={fields(!('id' in editing))}
+        onSubmit={async v => {
+          if (!('id' in editing) && !v.file && !v.link) throw new Error('Upload a file or paste a Box link.');
+          if (v.file && v.file.size > MAX_MB * 1024 * 1024) throw new Error(`The file is larger than ${MAX_MB} MB.`);
+          const payload = { section: brand ? 'brand' : v.section, title: v.title, kind: brand ? v.kind : '', division: brand ? v.division ?? '' : '', description: v.description ?? '', link: v.link ?? '' };
+          if ('id' in editing) { await api.patch(`/api/library/${editing.id}`, { ...payload, rev: editing.rev }); toast('Saved.'); reload(); return; }
+          const { id } = await api.post<{ id: string }>('/api/library', payload);
+          if (v.file) {
+            try { await api.upload(`/api/library/${id}/file`, v.file); toast('Added.'); }
+            catch (e) { toast(`Added, but the file didn’t upload: ${(e as Error).message} Use Upload file to try again.`); }
+          } else toast('Added.');
+          reload();
+        }} />}
+      {uploading && <FormModal title={`${uploading.fileName ? 'Replace' : 'Upload'} file: ${uploading.title}`} size="narrow" onClose={() => setUploading(null)} submitLabel="Upload"
+        note={uploading.fileName ? <>This replaces {uploading.fileName}.</> : undefined}
+        fields={[{ k: 'file', l: 'File', t: 'file', req: true, full: true, help: `Up to ${MAX_MB} MB.` }]}
+        onSubmit={async v => {
+          if (v.file.size > MAX_MB * 1024 * 1024) throw new Error(`The file is larger than ${MAX_MB} MB.`);
+          await api.upload(`/api/library/${uploading.id}/file`, v.file); toast('File uploaded.'); reload();
+        }} />}
+      {removing && <Confirm title="Remove this item?" label="Remove" onClose={() => setRemoving(null)}
+        text={<>This removes <strong>{removing.title}</strong>{removing.fileName ? ' and its file' : ''} from Momentum for everyone. It can’t be undone (anything in Box stays there).</>}
+        onConfirm={async () => { await api.post(`/api/library/${removing.id}/remove`); toast('Removed.'); reload(); }} />}
+    </>
+  );
+  return { dialogs, add: (section: string) => setEditing({ section }), edit: setEditing, upload: setUploading, remove: setRemoving };
+}
+
+export function TeamDocuments() {
+  const { me } = useSession();
+  const admin = isAdmin(me);
+  const list = useLoad(() => api.get<{ docs: Doc[] }>('/api/library'), []);
+  const d = useDocDialogs(list.reload, false);
+  const [q, setQ] = useState('');
+  return (
+    <>
+      <PageHead title="Team documents" sub="The employee handbook, policies and other documents everyone on the team needs."
+        actions={<>
+          <button className="btn" onClick={() => go('directory')}>Staff directory</button>
+          {admin && <button className="btn primary" onClick={() => d.add('handbook')}>Add a document</button>}
+        </>} />
+      <div className="toolbar"><input type="search" placeholder="Search team documents" value={q} onChange={e => setQ(e.target.value)} aria-label="Search team documents" /></div>
+      <Loaded state={list}>{data => <>
+        {TEAM_DOC_SECTIONS.filter(s => s.id !== 'brand').map(s => {
+          const docs = data.docs.filter(x => x.section === s.id && (!q || [x.title, x.description, x.fileName].join(' ').toLowerCase().includes(q.toLowerCase())));
+          return (
+            <section className="card" key={s.id}>
+              <h3>{s.name}{admin && <button className="btn sm" onClick={() => d.add(s.id)}>Add</button>}</h3>
+              {!docs.length ? <p className="muted" style={{ margin: 0 }}>{q ? 'Nothing matches.' : admin ? 'Nothing here yet. Select Add to upload the first one.' : 'Nothing here yet.'}</p> : (
+                <ul className="doclist">{docs.map(x => (
+                  <li key={x.id}>
+                    <div className="doc-title"><strong>{x.title}</strong>{x.fileName && <Pill>{typeOf(x)}</Pill>}</div>
+                    {x.description && <div className="muted">{x.description}</div>}
+                    <div className="muted" style={{ fontSize: 12 }}>Updated {fmtDate(x.updatedAt.slice(0, 10))}{x.updatedByName ? ` by ${x.updatedByName}` : ''}{x.size ? ` · ${sizeOf(x.size)}` : ''}</div>
+                    <DocActions d={x} admin={admin} onEdit={() => d.edit(x)} onFile={() => d.upload(x)} onRemove={() => d.remove(x)} />
+                  </li>
+                ))}</ul>
+              )}
+            </section>
+          );
+        })}
+      </>}</Loaded>
+      {d.dialogs}
+    </>
+  );
+}
+
+export function BrandFiles() {
+  const { me } = useSession();
+  const admin = isAdmin(me);
+  const list = useLoad(() => api.get<{ docs: Doc[] }>('/api/library?section=brand'), []);
+  const d = useDocDialogs(list.reload, true);
+  const [biz, setBiz] = useState('all');
+  return (
+    <>
+      <PageHead title="Letterhead & logos" sub="Every business’s letterhead, logos and brand files in one place. Download what you need."
+        actions={admin && <button className="btn primary" onClick={() => d.add('brand')}>Add letterhead or logo</button>} />
+      <Loaded state={list}>{data => {
+        const groups = ['', ...DIVISIONS.map(x => x.id)].filter(g => data.docs.some(x => x.division === g));
+        if (!groups.length) return <Empty>{admin ? 'Nothing here yet. Select Add letterhead or logo to upload the first file.' : 'Nothing here yet.'}</Empty>;
+        return <>
+          {groups.length > 1 && <div className="tabs">{['all', ...groups].map(g => <button key={g || 'general'} className={g === biz ? 'on' : ''} onClick={() => setBiz(g)}>{g === 'all' ? 'All' : g ? divisionName(g) : 'Momentum / general'}</button>)}</div>}
+          {groups.filter(g => biz === 'all' || g === biz).map(g => (
+            <section className="card" key={g || 'general'}>
+              <h3>{g ? divisionName(g) : 'Momentum / general'}</h3>
+              <div className="brand-grid">
+                {data.docs.filter(x => x.division === g).sort((a, b) => BRAND_FILE_KINDS.indexOf(a.kind as never) - BRAND_FILE_KINDS.indexOf(b.kind as never) || a.title.localeCompare(b.title)).map(x => (
+                  <div className="brand-item" key={x.id}>
+                    <div className="brand-thumb">{x.fileName && PREVIEW.test(x.contentType ?? '') ? <img src={fileUrl(x)} alt={x.title} loading="lazy" /> : <span>{typeOf(x) || 'Box'}</span>}</div>
+                    <div className="doc-title"><strong>{x.title}</strong></div>
+                    <div className="muted" style={{ fontSize: 12 }}>{x.kind}{x.size ? ` · ${typeOf(x)} · ${sizeOf(x.size)}` : ''}</div>
+                    {x.description && <div className="muted" style={{ fontSize: 12 }}>{x.description}</div>}
+                    <DocActions d={x} admin={admin} onEdit={() => d.edit(x)} onFile={() => d.upload(x)} onRemove={() => d.remove(x)} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </>;
+      }}</Loaded>
+      {d.dialogs}
+    </>
+  );
+}
+
+type Staff = { id: string; name: string; title: string; role: string; email: string; phone: string; mobile: string; about: string; divisions: string[] };
+
+export function StaffDirectory() {
+  const { me } = useSession();
+  const toast = useToast();
+  const list = useLoad(() => api.get<{ staff: Staff[] }>('/api/staff'), []);
+  const [editing, setEditing] = useState<Staff | null>(null);
+  const [q, setQ] = useState('');
+  const message = async (id: string) => { try { const r = await api.post<{ id: string }>('/api/chat/direct', { memberIds: [id] }); go(`messages/${r.id}`); } catch (e) { toast((e as Error).message); } };
+  return (
+    <>
+      <PageHead title="Staff directory" sub="Everyone on the team, with how to reach them. Keep your own details current with Edit my details."
+        actions={<button className="btn primary" onClick={() => setEditing(list.data?.staff.find(s => s.id === me.id) ?? null)} disabled={!list.data}>Edit my details</button>} />
+      <div className="toolbar"><input type="search" placeholder="Search name, title or what they handle" value={q} onChange={e => setQ(e.target.value)} aria-label="Search staff" /></div>
+      <Loaded state={list}>{data => {
+        const people = data.staff.filter(s => !q || [s.name, s.title, s.about, s.email].join(' ').toLowerCase().includes(q.toLowerCase()));
+        return !people.length ? <Empty>No one matches.</Empty> : (
+          <div className="staff-grid">{people.map(s => (
+            <section className="card staff-card" key={s.id}>
+              <div className="staff-name"><span className="avatar" aria-hidden="true">{s.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('')}</span>
+                <div><strong>{s.name}{s.id === me.id ? ' (you)' : ''}</strong><div className="muted">{s.title || s.role}</div></div></div>
+              {s.about && <p style={{ margin: '10px 0 0' }}>{s.about}</p>}
+              <dl className="staff-dl">
+                <dt>Email</dt><dd><a href={`mailto:${s.email}`}>{s.email}</a></dd>
+                {s.phone && <><dt>Phone</dt><dd><a href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>{s.phone}</a></dd></>}
+                {s.mobile && <><dt>Mobile</dt><dd><a href={`tel:${s.mobile.replace(/[^\d+]/g, '')}`}>{s.mobile}</a></dd></>}
+              </dl>
+              {s.id !== me.id && <button className="btn sm" style={{ marginTop: 10 }} onClick={() => message(s.id)}>Message</button>}
+            </section>
+          ))}</div>
+        );
+      }}</Loaded>
+      {editing && <FormModal title="My details" size="narrow" onClose={() => setEditing(null)} initial={editing}
+        note="Everyone with Momentum access can see these in the staff directory."
+        fields={[
+          { k: 'title', l: 'Your title', req: true, full: true },
+          { k: 'phone', l: 'Work phone', t: 'tel', help: 'Include an extension if you have one.' },
+          { k: 'mobile', l: 'Mobile', t: 'tel', help: 'Optional.' },
+          { k: 'about', l: 'What you handle', t: 'textarea', rows: 3, help: 'So people know who to ask, e.g. "Intake, PNCs and booking consults".' },
+        ]}
+        onSubmit={async v => { await api.patch('/api/me', { title: v.title, phone: v.phone ?? '', mobile: v.mobile ?? '', about: v.about ?? '' }); toast('Details saved.'); list.reload(); }} />}
+    </>
+  );
+}

@@ -9,12 +9,20 @@ export const people = new Hono<AppEnv>();
 
 people.get('/me', c => c.json({ member: c.get('member') }));
 
+/** People keep their own title and staff-directory details up to date. Fields left out stay as they are. */
 people.patch('/me', async c => {
   const m = c.get('member');
-  const v = await body(c, z.object({ title: text(120) }));
-  await c.env.DB.prepare('UPDATE members SET title = ?, updated_at = ?, rev = rev + 1 WHERE id = ?').bind(v.title, nowIso(), m.id).run();
-  await audit(c, 'Updated title', `${m.name}: ${v.title}`);
+  const v = await body(c, z.object({ title: text(120), phone: z.string().trim().max(40).optional(), mobile: z.string().trim().max(40).optional(), about: z.string().trim().max(500).optional() }));
+  await c.env.DB.prepare('UPDATE members SET title = ?, phone = coalesce(?, phone), mobile = coalesce(?, mobile), about = coalesce(?, about), updated_at = ?, rev = rev + 1 WHERE id = ?')
+    .bind(v.title, v.phone ?? null, v.mobile ?? null, v.about ?? null, nowIso(), m.id).run();
+  await audit(c, 'Updated profile', `${m.name}: ${v.title}`);
   return c.json({ ok: true });
+});
+
+/** Team › Staff directory: everyone with access sees each active person's title, work email, phone numbers and what they handle. */
+people.get('/staff', async c => {
+  const { results } = await c.env.DB.prepare("SELECT id, name, title, role, email, phone, mobile, about, divisions FROM members WHERE active = 1 ORDER BY role = 'Owner' DESC, name").all<Record<string, unknown>>();
+  return c.json({ staff: results.map(r => ({ id: r.id, name: r.name, title: r.title, role: r.role, email: r.email, phone: r.phone, mobile: r.mobile, about: r.about, divisions: JSON.parse(String(r.divisions || '[]')) })) });
 });
 
 /** Everyone gets names for assignment lists; only administrators see emails and sign-in state. */
