@@ -9,3 +9,8 @@
 	}
 	reverse_proxy app:8787
 }
+
+# Other addresses (for example the bare domain and the old sslip.io address) forward to the main one.
+{$MOMENTUM_REDIRECT_FROM} {
+	redir https://{$MOMENTUM_DOMAIN}{uri} permanent
+}

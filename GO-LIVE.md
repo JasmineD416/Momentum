@@ -2,11 +2,7 @@
 
 ## Current setup (live since 2026-11-24)
 
-- **Address:** https://172-105-0-58.sslip.io, a free automatic address for the server. To move to `momentum.jdlawyers.ca`:
-  1. Add an `A` record pointing to `172.105.0.58`.
-  2. Change `MOMENTUM_DOMAIN` and `PUBLIC_BASE_URL` in `/opt/momentum/.env`.
-  3. Add the new `/auth/callback` address to the Google client.
-  4. Redeploy.
+- **Address:** https://www.momentumjd.com (domain registered at GoDaddy, DNS in Cloudflare: `A` records for `@` and `www` to `172.105.0.58`, **DNS only**, so Caddy issues the certificate). `momentumjd.com` and the old https://172-105-0-58.sslip.io forward to it (`MOMENTUM_REDIRECT_FROM` in `/opt/momentum/.env`). To change the address: point DNS at the server, change `MOMENTUM_DOMAIN`, `PUBLIC_BASE_URL` and `MOMENTUM_REDIRECT_FROM` in `/opt/momentum/.env`, add the new `/auth/callback` address to the Google client, and redeploy.
 - **Server:** Akamai Linode `momentum`, Toronto, `172.105.0.58`. Root can't sign in over SSH; use **LISH Console** in Cloud Manager.
 - **Deploying:** from this computer, `bash scripts/deploy.sh`. It copies the committed code to the server, which builds and restarts it. It uses the key `~/.ssh/momentum-deploy`. GitHub keeps the code and runs the tests; it doesn't deploy.
 - **Sign-in:** Google client "Momentum" in Google Cloud project `momentum-514719`, Internal (only @jdlawyers.ca). To replace its secret, run `deploy/set-google.ps1` in Windows PowerShell.

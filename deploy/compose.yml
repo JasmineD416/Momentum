@@ -21,6 +21,8 @@ services:
       - "443:443"
     environment:
       MOMENTUM_DOMAIN: ${MOMENTUM_DOMAIN:?set MOMENTUM_DOMAIN in .env}
+      # Comma-separated addresses that forward to MOMENTUM_DOMAIN; the placeholder answers nothing real.
+      MOMENTUM_REDIRECT_FROM: ${MOMENTUM_REDIRECT_FROM:-http://redirect.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
