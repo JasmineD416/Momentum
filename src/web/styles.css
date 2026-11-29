@@ -280,3 +280,4 @@ main.wide{padding-block:18px 18px}
 .staff-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0;font-size:14px}
 .staff-dl dt{color:var(--muted)}
 .staff-dl dd{margin:0;overflow-wrap:anywhere}
+.sold-toggle{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:500}

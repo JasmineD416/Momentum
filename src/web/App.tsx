@@ -48,7 +48,7 @@ const NAV: NavGroup[] = [
     title: d.name, division: d.id,
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
-  { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Properties' }, { path: 'contacts/properties', label: 'Contacts' }] },
+  { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'contacts/properties', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
 ];
 
@@ -109,7 +109,7 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'email-import': return { active: 'email', page: <EmailImport key={id} brand={id || undefined} /> };
     case 'mailings': return { active: 'mailings', page: <Mailings /> };
     case 'mailing': return { active: 'mailings', page: <MailingDetail key={id} id={id} /> };
-    case 'properties': return { active: 'properties', page: <Properties /> };
+    case 'properties': return id === 'former' ? { active: 'properties/former', page: <Properties key="former" former /> } : { active: 'properties', page: <Properties key="current" /> };
     case 'property': return { active: 'properties', page: <PropertyDetail key={id} id={id} /> };
     case 'imports': return { active: 'imports', page: <Imports /> };
     case 'people': return { active: 'people', page: <People /> };

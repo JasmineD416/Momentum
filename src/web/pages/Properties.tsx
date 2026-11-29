@@ -22,7 +22,8 @@ const tel = (p: string) => (p ? <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}<
 
 const PROPERTY_FIELDS: Field[] = [
   { k: 'h1', l: 'Property', t: 'h' },
-  { k: 'name', l: 'Property name', req: true, help: 'A short name, e.g. "Queen St duplex".' }, { k: 'status', l: 'Status', t: 'select', blank: false, o: ['Active', 'Sold', 'Archived'] },
+  { k: 'name', l: 'Property name', req: true, help: 'A short name, e.g. "Queen St duplex".' },
+  { k: 'sold', l: 'Sold', t: 'check', cl: 'This property has been sold', help: 'Moves it from Current to Former.' },
   { k: 'address', l: 'Address', req: true, full: true },
   { k: 'ownership', l: 'Ownership', full: true, help: 'Who holds title, e.g. "JD Holdings Inc. (100%)" or "Jasmine Daya and spouse, joint tenants".' },
   { k: 'h2', l: 'Purchase and sale', t: 'h' },
@@ -41,52 +42,63 @@ const PROPERTY_FIELDS: Field[] = [
 /** Money boxes here are optional; an empty box is sent as null ("not recorded"), not $0.00. */
 const moneyPayload = (fields: Field[], v: Values) => Object.fromEntries(fields.filter(f => f.t === 'money').map(f => [f.k, v[f.k] ?? null]));
 
+const isFormer = (p: { status: string }) => p.status !== 'Active';
+
+/** The status saved for a property: ticking Sold moves it to Former (an old Archived property stays Archived). */
+const statusFor = (sold: boolean, was?: string) => (!sold ? 'Active' : was === 'Archived' ? 'Archived' : 'Sold');
+
+function propertyPayload(v: Values, status: string) {
+  return {
+    name: v.name, address: v.address, ownership: v.ownership ?? '', currency: v.currency, status,
+    purchaseDate: v.purchaseDate ?? '', soldDate: v.soldDate ?? '',
+    ...moneyPayload(PROPERTY_FIELDS, v),
+    pmName: v.pmName ?? '', pmAddress: v.pmAddress ?? '', pmEmail: v.pmEmail ?? '', pmPhone: v.pmPhone ?? '',
+    craBusinessNumber: v.craBusinessNumber ?? '', mortgageCompany: v.mortgageCompany ?? '', loanNumber: v.loanNumber ?? '',
+    insurer: v.insurer ?? '', policyNumber: v.policyNumber ?? '', notes: v.notes ?? '',
+  };
+}
+
 function PropertyForm({ editing, onClose, onSaved }: { editing: Property | 'new'; onClose: () => void; onSaved: (id: string) => void }) {
   const toast = useToast();
-  const initial: Values = editing === 'new' ? { status: 'Active', currency: 'CAD' } : editing;
+  const initial: Values = editing === 'new' ? { sold: false, currency: 'CAD' } : { ...editing, sold: isFormer(editing) };
   return (
     <FormModal title={editing === 'new' ? 'Add property' : 'Edit property'} onClose={onClose} initial={initial} fields={PROPERTY_FIELDS}
       onSubmit={async v => {
-        const payload = {
-          name: v.name, address: v.address, ownership: v.ownership ?? '', currency: v.currency, status: v.status,
-          purchaseDate: v.purchaseDate ?? '', soldDate: v.soldDate ?? '',
-          ...moneyPayload(PROPERTY_FIELDS, v),
-          pmName: v.pmName ?? '', pmAddress: v.pmAddress ?? '', pmEmail: v.pmEmail ?? '', pmPhone: v.pmPhone ?? '',
-          craBusinessNumber: v.craBusinessNumber ?? '', mortgageCompany: v.mortgageCompany ?? '', loanNumber: v.loanNumber ?? '',
-          insurer: v.insurer ?? '', policyNumber: v.policyNumber ?? '', notes: v.notes ?? '',
-        };
+        if (!v.sold && (v.soldDate || (v.soldPriceCents !== null && v.soldPriceCents !== undefined))) throw new Error('Tick Sold, or clear the sold date and price.');
+        const payload = propertyPayload(v, statusFor(!!v.sold, editing === 'new' ? undefined : editing.status));
         if (editing === 'new') { const r = await api.post<{ id: string }>('/api/properties', payload); toast('Property added.'); onSaved(r.id); }
         else { await api.patch(`/api/properties/${editing.id}`, { ...payload, rev: editing.rev }); toast('Property saved.'); onSaved(editing.id); }
       }} />
   );
 }
 
-export function Properties() {
+/** Properties › Current (not sold) and Properties › Former (sold). */
+export function Properties({ former = false }: { former?: boolean }) {
   const list = useLoad(() => api.get<{ properties: Property[] }>('/api/properties'), []);
   const [adding, setAdding] = useState(false);
-  const [showAll, setShowAll] = useState(false);
   return (
     <>
-      <PageHead title="Properties" sub="Each property with its ownership, purchase and sale, manager, mortgage and insurance, plus its tenants. Service providers and other people are in Properties › Contacts. Only people Jasmine gives Properties access can see this."
-        actions={<button className="btn primary" onClick={() => setAdding(true)}>Add property</button>} />
-      <Loaded state={list}>{d => {
-        const rows = d.properties.filter(p => showAll || p.status === 'Active');
-        return (
-          <>
-            <label className="chk" style={{ marginBottom: 10 }}><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> Show sold and archived</label>
-            <DataTable rows={rows} rowKey={p => p.id} empty="No properties yet. Select Add property to create the first one."
-              search={{ placeholder: 'Search name, address, owner, manager', text: p => [p.name, p.address, p.ownership, p.pmName, p.mortgageCompany, p.insurer].join(' ') }}
-              columns={[
-                { label: 'Property', render: p => <><a href={href(`property/${p.id}`)}><strong>{p.name}</strong></a><div className="muted">{p.address}</div></> },
-                { label: 'Ownership', render: p => p.ownership || '—' },
-                { label: 'Purchased', render: p => p.purchaseDate ? <>{fmtDate(p.purchaseDate)}<div className="muted">{amount(p.purchasePriceCents, p.currency)}</div></> : '—' },
-                { label: 'Manager', render: p => p.pmName || '—' },
-                { label: 'Tenants', num: true, render: p => p.currentTenants ?? 0 },
-                { label: 'Status', render: p => <Status s={p.status} /> },
-              ]} />
-          </>
-        );
-      }}</Loaded>
+      <PageHead title={former ? 'Former properties' : 'Current properties'}
+        sub={former ? 'Properties that have been sold. To move one back to Current, edit it and untick Sold.'
+          : 'Each property with its ownership, purchase and sale, manager, mortgage and insurance, plus its tenants. When one is sold, edit it and tick Sold to move it to Former. Service providers and other people are in Properties › Contacts.'}
+        actions={!former && <button className="btn primary" onClick={() => setAdding(true)}>Add property</button>} />
+      <Loaded state={list}>{d => (
+        <DataTable rows={d.properties.filter(p => isFormer(p) === former)} rowKey={p => p.id}
+          empty={former ? 'No sold properties yet.' : 'No current properties. Select Add property to create one.'}
+          search={{ placeholder: 'Search name, address, owner, manager', text: p => [p.name, p.address, p.ownership, p.pmName, p.mortgageCompany, p.insurer].join(' ') }}
+          columns={[
+            { label: 'Property', render: p => <><a href={href(`property/${p.id}`)}><strong>{p.name}</strong></a><div className="muted">{p.address}</div></> },
+            { label: 'Ownership', render: p => p.ownership || '—' },
+            { label: 'Purchased', render: p => p.purchaseDate ? <>{fmtDate(p.purchaseDate)}<div className="muted">{amount(p.purchasePriceCents, p.currency)}</div></> : '—' },
+            ...(former ? [
+              { label: 'Sold', render: (p: Property) => p.soldDate || p.soldPriceCents !== null ? <>{fmtDate(p.soldDate) || '—'}<div className="muted">{amount(p.soldPriceCents, p.currency)}</div></> : '—' },
+              { label: 'Status', render: (p: Property) => <Status s={p.status} /> },
+            ] : [
+              { label: 'Manager', render: (p: Property) => p.pmName || '—' },
+              { label: 'Tenants', num: true, render: (p: Property) => p.currentTenants ?? 0 },
+            ]),
+          ]} />
+      )}</Loaded>
       {adding && <PropertyForm editing="new" onClose={() => setAdding(false)} onSaved={id => go(`property/${id}`)} />}
     </>
   );
@@ -115,8 +127,16 @@ export function PropertyDetail({ id }: { id: string }) {
   return (
     <Loaded state={data}>{({ property: p, tenants }) => (
       <>
-        <PageHead title={p.name} sub={p.address} crumb={<a href={href('properties')}>← Properties</a>}
-          actions={<button className="btn" onClick={() => setEditing(true)}>Edit property</button>} />
+        <PageHead title={p.name} sub={p.address} crumb={<a href={href(isFormer(p) ? 'properties/former' : 'properties')}>← {isFormer(p) ? 'Former' : 'Current'} properties</a>}
+          actions={<>
+            <label className="chk sold-toggle"><input type="checkbox" checked={isFormer(p)} onChange={async e => {
+              const sold = e.target.checked;
+              if (!sold && (p.soldDate || p.soldPriceCents !== null)) { toast('Edit the property and clear the sold date and price to move it back to Current.'); return; }
+              try { await api.patch(`/api/properties/${p.id}`, { ...propertyPayload(p, statusFor(sold, p.status)), rev: p.rev }); toast(sold ? 'Marked as sold. It’s now under Former.' : 'Moved back to Current.'); data.reload(); }
+              catch (x) { toast((x as Error).message); }
+            }} /> Sold</label>
+            <button className="btn" onClick={() => setEditing(true)}>Edit property</button>
+          </>} />
 
         <section className="card">
           <h3>Details <Status s={p.status} /></h3>
