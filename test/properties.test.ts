@@ -136,4 +136,30 @@ describe('Properties contacts', () => {
     expect(row.notes).toBe('Property: Copy St\nAddress: 1 Grid Rd\nAccount number: ACC-42\nLogin: maple-account\n\nCall before noon');
     expect(JSON.stringify(row)).not.toContain('v1.secret');
   });
+
+  it('links copied service providers to their old property', async () => {
+    const sql = fs.readFileSync('migrations/0010_contact_properties.sql', 'utf8');
+    await env.DB.prepare(sql.slice(sql.indexOf('INSERT OR IGNORE')).replace(/;s*$/, '')).run();
+    const row = (await get(STAFF, '/api/contacts?division=properties')).data.contacts.find((c: Json) => c.id === 'prov-old');
+    const copy = ((await get(STAFF, '/api/properties')).data.properties as Json[]).find(x => x.name === 'Copy St')!;
+    expect(row.propertyIds).toEqual([copy.id]);
+  });
+
+  it('records which properties each contact works on', async () => {
+    const a = (await post(STAFF, '/api/properties', property({ name: 'Link One' }))).data.id;
+    const b = (await post(STAFF, '/api/properties', property({ name: 'Link Two' }))).data.id;
+    expect((await post(STAFF, '/api/contacts', contact({ name: 'Bad Link', email: '', propertyIds: ['nope'] }))).status).toBe(400);
+    const r = await post(STAFF, '/api/contacts', contact({ name: 'Two-Property Roofer', email: 'roof@example.test', propertyIds: [a, b] }));
+    expect(r.status).toBe(201);
+    const find = async () => ((await get(STAFF, '/api/contacts?division=properties')).data.contacts as Json[]).find(c => c.id === r.data.id)!;
+    expect((await find()).propertyIds.sort()).toEqual([a, b].sort());
+    const onA = (await get(STAFF, `/api/properties/${a}`)).data.contacts as Json[];
+    expect(onA.map(c => c.name)).toEqual(['Two-Property Roofer']);
+
+    expect((await patch(STAFF, `/api/contacts/${r.data.id}`, { ...contact({ name: 'Two-Property Roofer', email: 'roof@example.test' }), rev: 1 })).status).toBe(200);
+    expect((await find()).propertyIds).toHaveLength(2); // left out = unchanged
+    expect((await patch(STAFF, `/api/contacts/${r.data.id}`, { ...contact({ name: 'Two-Property Roofer', email: 'roof@example.test', propertyIds: [b] }), rev: 2 })).status).toBe(200);
+    expect((await find()).propertyIds).toEqual([b]);
+    expect((await get(STAFF, `/api/properties/${a}`)).data.contacts).toHaveLength(0);
+  });
 });

@@ -23,6 +23,8 @@ const contactInput = z.object({
   email: optEmail, phone: text(80), city: text(120), ownerId: z.string().nullable().default(null),
   nextAction: text(300), followUp: optDate, status: z.enum(['Active', 'Archived']).default('Active'), notes: text(4000),
   confirmDuplicate: z.boolean().optional(),
+  /** Properties contacts only: the properties this contact works on. Left out = unchanged. */
+  propertyIds: z.array(z.string().min(1)).max(500).optional(),
 });
 
 directory.get('/contacts', async c => {
@@ -30,8 +32,29 @@ directory.get('/contacts', async c => {
   requireDivision(c, division);
   const { results } = await c.env.DB.prepare(`SELECT d.*, m.name AS owner_name FROM div_contacts d LEFT JOIN members m ON m.id = d.owner_id
     WHERE d.division = ? ORDER BY d.name COLLATE NOCASE LIMIT 2000`).bind(division).all();
-  return c.json({ contacts: rowsToApi(results) });
+  const contacts = rowsToApi<Record<string, unknown>>(results);
+  if (division === 'properties') {
+    const { results: links } = await c.env.DB.prepare('SELECT cp.contact_id, cp.property_id FROM contact_properties cp JOIN div_contacts d ON d.id = cp.contact_id WHERE d.division = ?').bind(division).all<Record<string, string>>();
+    const by = new Map<string, string[]>();
+    for (const l of links) by.set(l.contact_id, [...(by.get(l.contact_id) ?? []), l.property_id]);
+    for (const ct of contacts) ct.propertyIds = by.get(String(ct.id)) ?? [];
+  }
+  return c.json({ contacts });
 });
+
+/** Replace a Properties contact's list of properties (other divisions' contacts have none). */
+async function setProperties(db: D1Database, contactId: string, v: z.infer<typeof contactInput>) {
+  if (v.division !== 'properties' || v.propertyIds === undefined) return;
+  const ids = [...new Set(v.propertyIds)];
+  if (ids.length) {
+    const { results } = await db.prepare(`SELECT id FROM properties WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+    if (results.length !== ids.length) fail(400, 'Choose properties from the list.');
+  }
+  await db.batch([
+    db.prepare('DELETE FROM contact_properties WHERE contact_id = ?').bind(contactId),
+    ...ids.map(pid => db.prepare('INSERT INTO contact_properties (contact_id, property_id) VALUES (?, ?)').bind(contactId, pid)),
+  ]);
+}
 
 async function dupContact(db: D1Database, v: z.infer<typeof contactInput>, excludeId = '') {
   if (!v.email) return null;
@@ -48,6 +71,7 @@ directory.post('/contacts', async c => {
   await c.env.DB.prepare(`INSERT INTO div_contacts (id, division, name, organization, role, email, phone, city, owner_id, next_action, follow_up, status, notes, created_by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, v.division, v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, c.get('member').id, t, t).run();
+  await setProperties(c.env.DB, id, v);
   await audit(c, 'Added contact', `${v.division}: ${v.name}`, scopeOf(v.division));
   return c.json({ id }, 201);
 });
@@ -64,6 +88,7 @@ directory.patch('/contacts/:id', async c => {
   const r = await c.env.DB.prepare(`UPDATE div_contacts SET name = ?, organization = ?, role = ?, email = ?, phone = ?, city = ?, owner_id = ?, next_action = ?, follow_up = ?, status = ?, notes = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
     .bind(v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, nowIso(), c.req.param('id'), v.rev).run();
   assertUpdated(r, 'This contact');
+  await setProperties(c.env.DB, c.req.param('id'), v);
   await audit(c, 'Updated contact', `${v.division}: ${v.name}`, scopeOf(v.division));
   return c.json({ ok: true });
 });

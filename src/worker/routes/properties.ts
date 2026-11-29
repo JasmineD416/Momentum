@@ -68,7 +68,9 @@ properties.get('/:id', async c => {
   const p = await db.prepare('SELECT * FROM properties WHERE id = ?').bind(id).first();
   if (!p) fail(404, 'Property not found.');
   const { results: tenants } = await db.prepare("SELECT * FROM property_tenants WHERE property_id = ? ORDER BY status = 'Former', unit COLLATE NOCASE, name COLLATE NOCASE").bind(id).all();
-  return c.json({ property: toApi(p), tenants: rowsToApi(tenants) });
+  const { results: contacts } = await db.prepare(`SELECT d.id, d.name, d.organization, d.role, d.email, d.phone, d.city, d.status FROM contact_properties cp
+    JOIN div_contacts d ON d.id = cp.contact_id WHERE cp.property_id = ? AND d.division = 'properties' ORDER BY d.status = 'Archived', d.role COLLATE NOCASE, d.name COLLATE NOCASE`).bind(id).all();
+  return c.json({ property: toApi(p), tenants: rowsToApi(tenants), contacts: rowsToApi(contacts) });
 });
 
 properties.patch('/:id', async c => {

@@ -16,6 +16,7 @@ type Tenant = {
   id: string; name: string; unit: string; email: string; phone: string; emergencyContact: string; leaseStart: string; leaseEnd: string;
   rentCents: number | null; rentFrequency: string; rentDueDay: string; depositCents: number | null; leaseLink: string; leaseNotes: string; status: string; rev: number;
 };
+type ProviderLite = { id: string; name: string; organization: string; role: string; email: string; phone: string; city: string; status: string };
 const amount = (c: number | null, cur: string) => (c === null || c === undefined ? '' : money(c, cur));
 const mail = (e: string) => (e ? <a href={`mailto:${e}`}>{e}</a> : '');
 const tel = (p: string) => (p ? <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a> : '');
@@ -120,12 +121,12 @@ const TENANT_FIELDS: Field[] = [
 
 export function PropertyDetail({ id }: { id: string }) {
   const toast = useToast();
-  const data = useLoad(() => api.get<{ property: Property; tenants: Tenant[] }>(`/api/properties/${id}`), [id]);
+  const data = useLoad(() => api.get<{ property: Property; tenants: Tenant[]; contacts: ProviderLite[] }>(`/api/properties/${id}`), [id]);
   const [editing, setEditing] = useState(false);
   const [tenant, setTenant] = useState<Tenant | 'new' | null>(null);
   const [showFormer, setShowFormer] = useState(false);
   return (
-    <Loaded state={data}>{({ property: p, tenants }) => (
+    <Loaded state={data}>{({ property: p, tenants, contacts }) => (
       <>
         <PageHead title={p.name} sub={p.address} crumb={<a href={href(isFormer(p) ? 'properties/former' : 'properties')}>← {isFormer(p) ? 'Former' : 'Current'} properties</a>}
           actions={<>
@@ -167,6 +168,17 @@ export function PropertyDetail({ id }: { id: string }) {
               { label: 'Lease file', render: t => <Ext href={t.leaseLink} /> },
               { label: 'Status', render: t => <Status s={t.status} /> },
               { label: '', render: t => <div className="acts-cell"><button className="btn sm" onClick={() => setTenant(t)}>Edit</button></div> },
+            ]} />
+        </section>
+
+        <section className="card">
+          <h3>Service providers <a className="btn sm" href={href('contacts/properties')}>Properties contacts</a></h3>
+          <DataTable rows={contacts} rowKey={x => x.id} empty="No contacts are linked to this property yet. In Properties › Contacts, edit a contact and tick this property under Properties."
+            columns={[
+              { label: 'Name', render: x => <><strong>{x.name}</strong>{x.status === 'Archived' && <span className="muted"> · archived</span>}<div className="muted">{x.organization}</div></> },
+              { label: 'Service', render: x => x.role || '—' },
+              { label: 'City', render: x => x.city ? <strong>{x.city}</strong> : '—' },
+              { label: 'Contact', render: x => <>{mail(x.email) || '—'}<div className="muted">{tel(x.phone)}</div></> },
             ]} />
         </section>
 
