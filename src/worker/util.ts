@@ -54,6 +54,7 @@ export function memberFromRow(r: Record<string, unknown>): Member {
   return {
     id: String(r.id), email: String(r.email), name: String(r.name), title: String(r.title ?? ''),
     role: r.role as Member['role'], divisions: JSON.parse(String(r.divisions || '[]')), active: !!r.active,
+    codeName: String(r.code_name ?? ''), starSign: String(r.star_sign ?? ''),
   };
 }
 

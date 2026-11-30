@@ -5,6 +5,7 @@ import { fileResponse, readUpload } from '../files';
 import { isAdmin } from '../policy';
 import { audit, body, fail, newId, nowIso, rev, rowsToApi, text } from '../util';
 
+/** Messages show each person's code name when they have chosen one. */
 /**
  * Team › Direct messages. Direct conversations are one-to-one or a small group (up to 9 people); each set of people has
  * one conversation. Channels are started by anyone and are either open (anyone can find and join them) or private
@@ -50,11 +51,11 @@ chat.get('/', async c => {
     db.prepare(`SELECT ch.id, ch.kind, ch.name, ch.about, ch.private, ch.created_by, ch.archived, ch.last_message_at, ch.rev, cm.last_read_id,
         (SELECT count(*) FROM chat_messages x WHERE x.chat_id = ch.id AND x.id > cm.last_read_id AND x.member_id IS NOT ? AND x.deleted_at IS NULL) AS unread,
         (SELECT x.body FROM chat_messages x WHERE x.chat_id = ch.id AND x.deleted_at IS NULL ORDER BY x.id DESC LIMIT 1) AS last_body,
-        (SELECT mm.name FROM chat_messages x JOIN members mm ON mm.id = x.member_id WHERE x.chat_id = ch.id AND x.deleted_at IS NULL ORDER BY x.id DESC LIMIT 1) AS last_from
+        (SELECT coalesce(nullif(mm.code_name, ''), mm.name) FROM chat_messages x JOIN members mm ON mm.id = x.member_id WHERE x.chat_id = ch.id AND x.deleted_at IS NULL ORDER BY x.id DESC LIMIT 1) AS last_from
       FROM chats ch JOIN chat_members cm ON cm.chat_id = ch.id AND cm.member_id = ?
       ORDER BY coalesce(ch.last_message_at, ch.created_at) DESC`).bind(m.id, m.id),
-    db.prepare(`SELECT cm.chat_id, mm.id, mm.name, mm.active FROM chat_members cm JOIN members mm ON mm.id = cm.member_id
-      WHERE cm.chat_id IN (SELECT chat_id FROM chat_members WHERE member_id = ?) ORDER BY mm.name`).bind(m.id),
+    db.prepare(`SELECT cm.chat_id, mm.id, coalesce(nullif(mm.code_name, ''), mm.name) AS name, mm.active FROM chat_members cm JOIN members mm ON mm.id = cm.member_id
+      WHERE cm.chat_id IN (SELECT chat_id FROM chat_members WHERE member_id = ?) ORDER BY 3 COLLATE NOCASE`).bind(m.id),
     db.prepare(`SELECT ch.id, ch.name, ch.about, (SELECT count(*) FROM chat_members x WHERE x.chat_id = ch.id) AS member_count FROM chats ch
       WHERE ch.kind = 'channel' AND ch.private = 0 AND ch.archived = 0 AND NOT EXISTS (SELECT 1 FROM chat_members x WHERE x.chat_id = ch.id AND x.member_id = ?)
       ORDER BY ch.name`).bind(m.id),
@@ -72,7 +73,7 @@ chat.get('/unread', async c => {
     WHERE x.id > cm.last_read_id AND x.member_id IS NOT ? AND x.deleted_at IS NULL`;
   const [{ results: [count] }, { results: [latest] }] = await db.batch<Row>([
     db.prepare(`SELECT count(*) AS n ${where}`).bind(m.id, m.id),
-    db.prepare(`SELECT x.id, x.chat_id, x.body, mm.name AS from_name, ch.kind, ch.name AS chat_name,
+    db.prepare(`SELECT x.id, x.chat_id, x.body, coalesce(nullif(mm.code_name, ''), mm.name) AS from_name, ch.kind, ch.name AS chat_name,
         EXISTS (SELECT 1 FROM chat_files f WHERE f.message_id = x.id) AS has_file
       ${where.replace('FROM chat_messages x', 'FROM chat_messages x JOIN chats ch ON ch.id = x.chat_id LEFT JOIN members mm ON mm.id = x.member_id')}
       ORDER BY x.id DESC LIMIT 1`).bind(m.id, m.id),
@@ -167,7 +168,7 @@ chat.post('/channels/:id/join', async c => {
 
 async function messages(c: Context<AppEnv>, chatId: string, where: string, args: unknown[], limit = PAGE) {
   const db = c.env.DB;
-  const { results } = await db.prepare(`SELECT x.id, x.member_id, mm.name AS member_name, x.body, x.created_at, x.edited_at, x.deleted_at, x.ver FROM chat_messages x
+  const { results } = await db.prepare(`SELECT x.id, x.member_id, coalesce(nullif(mm.code_name, ''), mm.name) AS member_name, x.body, x.created_at, x.edited_at, x.deleted_at, x.ver FROM chat_messages x
     LEFT JOIN members mm ON mm.id = x.member_id WHERE x.chat_id = ? AND ${where} ORDER BY x.id DESC LIMIT ?`).bind(chatId, ...args, limit).all<Row>();
   results.reverse();
   const live = results.filter(r => !r.deleted_at).map(r => Number(r.id));

@@ -281,3 +281,8 @@ main.wide{padding-block:18px 18px}
 .staff-dl dt{color:var(--muted)}
 .staff-dl dd{margin:0;overflow-wrap:anywhere}
 .sold-toggle{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:500}
+.horoscope-card h3 select{font:inherit;font-size:13px;font-weight:400;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.horoscope-card .sign{font-weight:600;font-size:16px;color:var(--violet)}
+.horoscope-card p{margin:8px 0 0;line-height:1.55}
+.horoscope-card .lucky{margin-top:8px;font-size:13px}
+.horoscope-card .fine{margin-top:12px;font-size:11px}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BRAND_FILE_KINDS, DIVISIONS, divisionName, TEAM_DOC_SECTIONS } from '../../shared/constants';
+import { STAR_SIGNS } from '../../shared/horoscope';
 import { api } from '../api';
 import { fmtDate } from '../format';
 import { go } from '../router';
@@ -153,10 +154,10 @@ export function BrandFiles() {
   );
 }
 
-type Staff = { id: string; name: string; title: string; role: string; email: string; phone: string; mobile: string; about: string; divisions: string[] };
+type Staff = { id: string; name: string; codeName: string; title: string; role: string; email: string; phone: string; mobile: string; about: string; divisions: string[] };
 
 export function StaffDirectory() {
-  const { me } = useSession();
+  const { me, reloadMe } = useSession();
   const toast = useToast();
   const list = useLoad(() => api.get<{ staff: Staff[] }>('/api/staff'), []);
   const [editing, setEditing] = useState<Staff | null>(null);
@@ -168,12 +169,12 @@ export function StaffDirectory() {
         actions={<button className="btn primary" onClick={() => setEditing(list.data?.staff.find(s => s.id === me.id) ?? null)} disabled={!list.data}>Edit my details</button>} />
       <div className="toolbar"><input type="search" placeholder="Search name, title or what they handle" value={q} onChange={e => setQ(e.target.value)} aria-label="Search staff" /></div>
       <Loaded state={list}>{data => {
-        const people = data.staff.filter(s => !q || [s.name, s.title, s.about, s.email].join(' ').toLowerCase().includes(q.toLowerCase()));
+        const people = data.staff.filter(s => !q || [s.codeName, s.name, s.title, s.about, s.email].join(' ').toLowerCase().includes(q.toLowerCase()));
         return !people.length ? <Empty>No one matches.</Empty> : (
           <div className="staff-grid">{people.map(s => (
             <section className="card staff-card" key={s.id}>
-              <div className="staff-name"><span className="avatar" aria-hidden="true">{s.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('')}</span>
-                <div><strong>{s.name}{s.id === me.id ? ' (you)' : ''}</strong><div className="muted">{s.title || s.role}</div></div></div>
+              <div className="staff-name"><span className="avatar" aria-hidden="true">{(s.codeName || s.name).split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+                <div><strong>{s.codeName || s.name}{s.id === me.id ? ' (you)' : ''}</strong>{s.codeName && <div className="muted" style={{ fontSize: 12 }}>{s.name}</div>}<div className="muted">{s.title || s.role}</div></div></div>
               {s.about && <p style={{ margin: '10px 0 0' }}>{s.about}</p>}
               <dl className="staff-dl">
                 <dt>Email</dt><dd><a href={`mailto:${s.email}`}>{s.email}</a></dd>
@@ -185,15 +186,17 @@ export function StaffDirectory() {
           ))}</div>
         );
       }}</Loaded>
-      {editing && <FormModal title="My details" size="narrow" onClose={() => setEditing(null)} initial={editing}
-        note="Everyone with Momentum access can see these in the staff directory."
+      {editing && <FormModal title="My details" size="narrow" onClose={() => setEditing(null)} initial={{ ...editing, starSign: me.starSign ?? '' }}
+        note="Everyone with Momentum access can see these in the staff directory, except your star sign."
         fields={[
           { k: 'title', l: 'Your title', req: true, full: true },
+          { k: 'codeName', l: 'Code name', help: 'Just for fun: shown instead of your name in the directory and in messages. Leave empty to use your name.' },
+          { k: 'starSign', l: 'Star sign', t: 'select', blank: 'Not chosen', o: STAR_SIGNS.map(x => [x.id, `${x.name} (${x.dates})`] as [string, string]), help: 'For your daily horoscope on the Overview.' },
           { k: 'phone', l: 'Work phone', t: 'tel', help: 'Include an extension if you have one.' },
           { k: 'mobile', l: 'Mobile', t: 'tel', help: 'Optional.' },
           { k: 'about', l: 'What you handle', t: 'textarea', rows: 3, help: 'So people know who to ask, e.g. "Intake, PNCs and booking consults".' },
         ]}
-        onSubmit={async v => { await api.patch('/api/me', { title: v.title, phone: v.phone ?? '', mobile: v.mobile ?? '', about: v.about ?? '' }); toast('Details saved.'); list.reload(); }} />}
+        onSubmit={async v => { await api.patch('/api/me', { title: v.title, codeName: v.codeName ?? '', starSign: v.starSign ?? '', phone: v.phone ?? '', mobile: v.mobile ?? '', about: v.about ?? '' }); toast('Details saved.'); list.reload(); reloadMe(); }} />}
     </>
   );
 }

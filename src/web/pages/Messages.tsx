@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { fmtDate } from '../format';
 import { go, href } from '../router';
-import { memberOptions, useSession } from '../session';
+import { pickName, useSession } from '../session';
 import { Confirm, FormModal, Modal, useLoad, useToast } from '../ui';
 
 type Person = { id: string; name: string; active: boolean };
@@ -46,7 +46,7 @@ export function Messages({ chatId }: { chatId?: string }) {
   const chats = list.data?.chats ?? [];
   const current = chats.find(c => c.id === chatId);
   const preview = !current ? list.data?.openChannels.find(c => c.id === chatId) : undefined;
-  const others = memberOptions(members).filter(([id]) => id !== me.id);
+  const others: [string, string][] = members.filter(m => m.active && m.id !== me.id).map(m => [m.id, pickName(m)] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const channels = chats.filter(c => c.kind === 'channel' && !c.archived), directs = chats.filter(c => c.kind === 'direct'), archived = chats.filter(c => c.kind === 'channel' && c.archived);
 
   const row = (c: Chat) => (
@@ -153,7 +153,7 @@ function ChatView({ chat, onChanged }: { chat: Chat; onChanged: () => void }) {
             {p.id === me.id ? <button className="btn sm" onClick={() => { setPeople(false); setLeaving(true); }}>Leave</button>
               : chat.canManage && <button className="btn sm" onClick={async () => { try { await api.post(`/api/chat/channels/${chat.id}/members/${p.id}/remove`); onChanged(); } catch (e) { toast((e as Error).message); } }}>Remove</button>}</div></li>
         ))}</ul>
-        {!chat.archived && <AddPeople chat={chat} options={memberOptions(members).filter(([id]) => !chat.members.some(p => p.id === id))} onDone={onChanged} />}
+        {!chat.archived && <AddPeople chat={chat} options={members.filter(m => m.active && !chat.members.some(p => p.id === m.id)).map(m => [m.id, pickName(m)] as [string, string])} onDone={onChanged} />}
       </Modal>}
       {settings && <FormModal title={`Channel settings`} size="narrow" onClose={() => setSettings(false)}
         initial={{ name: chat.name, about: chat.about, private: !!chat.private, archived: !!chat.archived }}

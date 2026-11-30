@@ -1,10 +1,12 @@
 import { DIVISIONS } from '../../shared/constants';
+import { horoscopeFor, STAR_SIGNS, type StarSign } from '../../shared/horoscope';
 import { quoteFor } from '../../shared/quotes';
 import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { href } from '../router';
 import { hasDiv, useSession } from '../session';
-import { Empty, Loaded, PageHead, useLoad } from '../ui';
+import { Empty, Loaded, PageHead, useLoad, useToast } from '../ui';
+import { useState } from 'react';
 
 type Summary = { contacts: Record<string, number>; firm: { clients: number; openMatters: number; activePncs: number } | null };
 type AuditRow = { id: string; at: string; actor: string | null; action: string; entity: string; scope: string };
@@ -46,8 +48,41 @@ export function Overview() {
             <ul className="tl">{a.audit.map(x => <li key={x.id}><div>{x.action}: <strong>{x.entity}</strong></div><div className="m">{x.actor ?? '—'} · {fmtDateTime(x.at)}</div></li>)}</ul>
           ) : <Empty>No activity yet.</Empty>}</Loaded>
         </section>
-        <section className="card quote-card"><h3>Today’s inspiration</h3><blockquote>{quoteFor(today)}</blockquote><div className="byline">Momentum</div></section>
+        <div>
+          <section className="card quote-card"><h3>Today’s inspiration</h3><blockquote>{quoteFor(today)}</blockquote><div className="byline">Momentum</div></section>
+          <Horoscope today={today} />
+        </div>
       </div>
     </>
+  );
+}
+
+/** Today's horoscope for the person's star sign (chosen in Staff directory › Edit my details), or any sign they pick. Just for fun. */
+function Horoscope({ today }: { today: string }) {
+  const { me, reloadMe } = useSession();
+  const toast = useToast();
+  const [sign, setSign] = useState<string>(me.starSign || '');
+  const info = STAR_SIGNS.find(x => x.id === sign);
+  const h = info ? horoscopeFor(info.id as StarSign, today) : null;
+  const save = async () => {
+    try { await api.patch('/api/me', { title: me.title, starSign: sign }); toast('Saved as your star sign.'); reloadMe(); }
+    catch (e) { toast((e as Error).message); }
+  };
+  return (
+    <section className="card horoscope-card">
+      <h3>Today’s horoscope
+        <select value={sign} onChange={e => setSign(e.target.value)} aria-label="Star sign">
+          <option value="">Choose a sign…</option>
+          {STAR_SIGNS.map(x => <option key={x.id} value={x.id}>{x.symbol} {x.name}</option>)}
+        </select>
+      </h3>
+      {info && h ? <>
+        <div className="sign">{info.symbol} {info.name} <span className="muted">· {info.dates}</span></div>
+        <p>{h.text}</p>
+        <div className="muted lucky">Lucky number <strong>{h.luckyNumber}</strong> · Lucky colour <strong>{h.luckyColour}</strong></div>
+        {sign !== (me.starSign || '') && <button className="btn sm" style={{ marginTop: 10 }} onClick={save}>Make {info.name} my sign</button>}
+      </> : <p className="muted" style={{ margin: 0 }}>Choose your star sign to see today’s horoscope. It’s saved for next time.</p>}
+      <div className="muted fine">Just for fun: written by Momentum each day, not by an astrologer.</div>
+    </section>
   );
 }

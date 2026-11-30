@@ -49,6 +49,10 @@ export interface Member {
   title: string;
   role: 'Owner' | 'Administrator' | 'Member';
   divisions: string[];
+  /** A fun nickname shown in the staff directory and messages instead of the real name ('' = none). */
+  codeName?: string;
+  /** Which daily horoscope the Overview shows ('' = not chosen). */
+  starSign?: string;
   active: boolean;
 }
 
