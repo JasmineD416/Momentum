@@ -1,8 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ATTEMPT_METHODS, ATTEMPT_OUTCOMES, PNC_EDITABLE_STATUSES, URGENCIES } from '../../shared/constants';
 import type { AppEnv } from '../env';
-import { requireFirm } from '../policy';
+import { checkStaff, requireFirm } from '../policy';
 import { assertUpdated, audit, body, dateStr, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 export const pncs = new Hono<AppEnv>();
@@ -28,6 +28,14 @@ const pncInput = z.object({
   data: dataShape.default({}),
 });
 
+const INTAKE_JOIN = "LEFT JOIN members ik ON ik.id = json_extract(p.data, '$.intakeStaffId')";
+
+/** Every PNC records who at the firm took the intake call. A new choice must be active JD&Co staff; an earlier choice can stay. */
+async function checkIntake(c: Context<AppEnv>, v: z.infer<typeof pncInput>, before: unknown = null) {
+  if (!v.data.intakeStaffId) fail(400, 'Choose who took the intake call.');
+  if (v.data.intakeStaffId !== before) await checkStaff(c.env.DB, v.data.intakeStaffId, 'jdco', 'the person who took the intake call');
+}
+
 function checkPncRules(v: z.infer<typeof pncInput>) {
   if ((v.data.limitationDate || v.data.noticeDate) && (!v.data.verifiedBy || !v.data.verifiedBasis))
     fail(400, 'Legal dates must be manually verified. Add who verified them and the basis.');
@@ -36,15 +44,15 @@ function checkPncRules(v: z.infer<typeof pncInput>) {
 
 pncs.get('/', async c => {
   const filter = c.req.query('status') || 'Active';
-  const { results } = await c.env.DB.prepare(`SELECT p.*, s.name AS assigned_name, (SELECT COUNT(*) FROM attempts a WHERE a.pnc_id = p.id) AS attempt_count
-    FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id ORDER BY CASE WHEN p.follow_up = '' THEN 1 ELSE 0 END, p.follow_up, p.name LIMIT 500`).all<Record<string, unknown>>();
+  const { results } = await c.env.DB.prepare(`SELECT p.*, s.name AS assigned_name, ik.name AS intake_name, (SELECT COUNT(*) FROM attempts a WHERE a.pnc_id = p.id) AS attempt_count
+    FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id ${INTAKE_JOIN} ORDER BY CASE WHEN p.follow_up = '' THEN 1 ELSE 0 END, p.follow_up, p.name LIMIT 500`).all<Record<string, unknown>>();
   const rows = results.filter(r => filter === 'All' || (filter === 'Active' ? !DONE.includes(String(r.status)) : r.status === filter));
   return c.json({ pncs: rows.map(pncOut) });
 });
 
 pncs.get('/:id', async c => {
   const db = c.env.DB, id = c.req.param('id');
-  const p = await db.prepare('SELECT p.*, s.name AS assigned_name FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id WHERE p.id = ?').bind(id).first<Record<string, unknown>>();
+  const p = await db.prepare(`SELECT p.*, s.name AS assigned_name, ik.name AS intake_name FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id ${INTAKE_JOIN} WHERE p.id = ?`).bind(id).first<Record<string, unknown>>();
   if (!p) fail(404, 'PNC not found.');
   const { results } = await db.prepare('SELECT a.*, m.name AS actor_name FROM attempts a LEFT JOIN members m ON m.id = a.actor_id WHERE a.pnc_id = ? ORDER BY a.at DESC').bind(id).all();
   return c.json({ pnc: pncOut(p!), attempts: rowsToApi(results) });
@@ -53,6 +61,7 @@ pncs.get('/:id', async c => {
 pncs.post('/', async c => {
   const v = await body(c, pncInput);
   checkPncRules(v);
+  await checkIntake(c, v);
   const id = newId(), t = nowIso();
   await c.env.DB.prepare(`INSERT INTO pncs (id, name, email, phone, status, urgency, case_type, assigned_staff_id, next_action, follow_up, data, created_by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -67,6 +76,7 @@ pncs.patch('/:id', async c => {
   const db = c.env.DB, id = c.req.param('id');
   const cur = await db.prepare('SELECT status, data FROM pncs WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!cur) fail(404, 'PNC not found.');
+  await checkIntake(c, v, parseData(cur!.data).intakeStaffId ?? null);
   // Retained and Referred are set only through their own workflows; referral and retainer fields are kept.
   const status = ['Retained', 'Referred'].includes(String(cur!.status)) ? String(cur!.status) : v.status;
   const data = { ...parseData(cur!.data), ...v.data };
@@ -127,7 +137,7 @@ pncs.get('/:id/referral-summary', async c => {
   const lines = [
     `Referral summary for ${l?.name ?? ''}${l?.firm ? ', ' + l.firm : ''}`, '',
     `Name: ${p!.name}`, `Phone: ${p!.phone || '—'}`, `Email: ${p!.email || '—'}`, `Case type: ${p!.case_type || '—'}`,
-    `Date of loss: ${d.lossDate || '—'}`, `Jurisdiction: ${d.jurisdiction || '—'}`, `Urgency: ${p!.urgency}`, '', String(d.summary || ''), '',
+    `Date of loss: ${d.lossDate || '—'}`, `Jurisdiction (province/state): ${d.jurisdiction || '—'}`, `Urgency: ${p!.urgency}`, '', String(d.summary || ''), '',
     `Consent to share with ${l?.name ?? ''} given ${d.consentDate}${d.consentEvidence ? ' (' + d.consentEvidence + ')' : ''}.`,
   ];
   await audit(c, 'Prepared referral summary', `PNC: ${p!.name}`, 'firm');

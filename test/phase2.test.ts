@@ -7,6 +7,8 @@ import { utmUrl } from '../src/shared/constants';
 // Phase 2: marketing workspace, team work, calendar, staff updates and the attention centre. Synthetic data only.
 const OWNER = 'owner@example.test';
 type Json = Record<string, any>;
+// Who took the intake call: every PNC needs one. The Owner is always JD&Co staff.
+const intakeId = async () => ((await (await app.request('/api/me', { headers: { 'x-dev-user': OWNER } }, env)).json()) as any).member.id as string;
 
 async function call(user: string, method: string, path: string, body?: unknown) {
   const res = await app.request(path, {
@@ -273,7 +275,7 @@ describe('team calendar', () => {
     await post(mkt.email, '/api/tasks', { title: 'Calendar work item', status: 'Planned', dueDate: '2027-01-15' });
     await post(mkt.email, '/api/marketing/campaigns', { name: 'January push', brand: 'CBPLA', ownerId: mkt.id, status: 'Planned', currency: 'CAD', startDate: '2027-01-05', endDate: '2027-02-05' });
     await post(mkt.email, '/api/marketing/contacts', { name: 'Jo Sample', nextAction: 'Check in', followUp: '2027-01-20' });
-    await post(OWNER, '/api/pncs', { name: 'Calendar PNC', status: 'New', followUp: '2027-01-21', data: { limitationDate: '2027-01-30', verifiedBy: 'Test lawyer', verifiedBasis: 'Synthetic test record' } });
+    await post(OWNER, '/api/pncs', { name: 'Calendar PNC', status: 'New', followUp: '2027-01-21', data: { intakeStaffId: await intakeId(), limitationDate: '2027-01-30', verifiedBy: 'Test lawyer', verifiedBasis: 'Synthetic test record' } });
     const kinds = (r: Json) => (r.data.items as any[]).map(i => i.kind);
     const m = await get(mkt.email, '/api/calendar?month=2027-01');
     expect(kinds(m)).toEqual(expect.arrayContaining(['Work', 'Campaign starts', 'Follow-up']));
@@ -411,7 +413,7 @@ describe('attention centre and reminders', () => {
   it('keeps firm alerts and marketing alerts to people with access', async () => {
     const firm = await addMember('att-firm', 'Member', ['jdco']);
     const mkt = await addMember('att-mkt', 'Member', ['marketing']);
-    await post(OWNER, '/api/pncs', { name: 'Alert PNC', status: 'New', assignedStaffId: firm.id, followUp: addDays(today(), -2) });
+    await post(OWNER, '/api/pncs', { data: { intakeStaffId: await intakeId() }, name: 'Alert PNC', status: 'New', assignedStaffId: firm.id, followUp: addDays(today(), -2) });
     expect(((await get(firm.email, '/api/attention')).data.alerts as any[]).some(x => x.kind === 'PNC follow-up' && x.title === 'Alert PNC')).toBe(true);
     expect(((await get(mkt.email, '/api/attention')).data.alerts as any[]).some(x => x.kind === 'PNC follow-up')).toBe(false);
   });

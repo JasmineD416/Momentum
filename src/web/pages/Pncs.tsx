@@ -6,7 +6,7 @@ import { go, href } from '../router';
 import { memberOptions, useSession } from '../session';
 import { copyText, DataTable, DefList, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast, type Field, type Values } from '../ui';
 
-type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
+type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
 type Attempt = { id: string; at: string; method: string; outcome: string; notes: string; actorName: string; historicalStaff: string };
 
 const DATA_KEYS = ['dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'intakeStaffId', 'summary', 'opposingParty', 'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType', 'limitationDate', 'noticeDate', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason'];
@@ -15,6 +15,9 @@ function PncForm({ pnc, onClose, onSaved }: { pnc?: Pnc; onClose: () => void; on
   const { members, me } = useSession();
   const toast = useToast();
   const staff = memberOptions(members, 'jdco');
+  // Whoever took the call stays selectable on this PNC even if their access has since been switched off.
+  const intakeOpts = [...staff];
+  if (pnc?.data.intakeStaffId && !staff.some(([sid]) => sid === pnc.data.intakeStaffId)) intakeOpts.push([pnc.data.intakeStaffId, `${pnc.intakeName ?? 'Former staff'} (access off)`]);
   const fields: Field[] = [
     { k: 'h1', l: 'Contact and source', t: 'h' },
     { k: 'name', l: 'Name', req: true }, { k: 'dob', l: 'Date of birth', t: 'date' }, { k: 'phone', l: 'Phone', t: 'tel' }, { k: 'email', l: 'Email', t: 'email' },
@@ -23,8 +26,8 @@ function PncForm({ pnc, onClose, onSaved }: { pnc?: Pnc; onClose: () => void; on
     { k: 'h2', l: 'Intake and responsibility', t: 'h' },
     { k: 'caseType', l: 'Case type', t: 'select', o: CASE_TYPES }, { k: 'lossDate', l: 'Date of loss', t: 'date' },
     { k: 'firstContact', l: 'First contact', t: 'date' }, { k: 'urgency', l: 'Urgency', t: 'select', blank: false, o: URGENCIES },
-    { k: 'intakeStaffId', l: 'Intake staff', t: 'select', o: staff }, { k: 'assignedStaffId', l: 'Assigned staff', t: 'select', o: staff },
-    { k: 'summary', l: 'Summary', t: 'textarea' }, { k: 'opposingParty', l: 'Opposing party' }, { k: 'jurisdiction', l: 'Jurisdiction' },
+    { k: 'intakeStaffId', l: 'Intake call taken by', t: 'select', o: intakeOpts, req: true, help: 'The person at the firm who handled the intake call.' }, { k: 'assignedStaffId', l: 'Assigned staff', t: 'select', o: staff },
+    { k: 'summary', l: 'Summary', t: 'textarea' }, { k: 'opposingParty', l: 'Opposing party' }, { k: 'jurisdiction', l: 'Jurisdiction (Province/State)' },
     { k: 'h3', l: 'Lending and property', t: 'h' },
     { k: 'propertyAddress', l: 'Property address', full: true }, { k: 'lendingCompany', l: 'Company' }, { k: 'loanAmountCents', l: 'Loan amount', t: 'money' },
     { k: 'lenderOrBorrower', l: 'Lender or borrower', t: 'select', o: ['Lender', 'Borrower'] }, { k: 'closingDate', l: 'Closing date', t: 'date' }, { k: 'licenceType', l: 'Licence type' },
@@ -69,7 +72,7 @@ export function Pncs() {
           columns={[
             { label: 'Name', render: p => <><a className="name" href={href(`pnc/${p.id}`)}>{p.name}</a><div className="muted">{p.phone || p.email}</div></> },
             { label: 'Case type', render: p => p.caseType || '—' }, { label: 'Urgency', render: p => <Status s={p.urgency} /> },
-            { label: 'Assigned', render: p => p.assignedName ?? '—' }, { label: 'Status', render: p => <Status s={p.status} /> },
+            { label: 'Intake call by', render: p => p.intakeName ?? '—' }, { label: 'Assigned', render: p => p.assignedName ?? '—' }, { label: 'Status', render: p => <Status s={p.status} /> },
             { label: 'Next action', render: p => p.nextAction ? <>{p.nextAction}<div className="muted">{fmtDate(p.followUp)}</div></> : '—' },
             { label: 'Attempts', num: true, render: p => p.attemptCount ?? 0 },
           ]} />
@@ -100,7 +103,7 @@ export function PncDetail({ id }: { id: string }) {
             <div className="dl-h">Contact and source</div>
             <DefList items={[['Phone', p.phone], ['Email', p.email], ['Date of birth', x.dob ? fmtDate(x.dob) : ''], ['Address', x.address], ['Preferred contact', x.preferredContact], ['Source', x.source], ['Referred by', x.referrer]]} />
             <div className="dl-h">Intake</div>
-            <DefList items={[['Case type', p.caseType], ['Date of loss', x.lossDate ? fmtDate(x.lossDate) : ''], ['First contact', x.firstContact ? fmtDate(x.firstContact) : ''], ['Assigned staff', p.assignedName ?? ''], ['Opposing party', x.opposingParty], ['Jurisdiction', x.jurisdiction], ['Summary', <span style={{ whiteSpace: 'pre-wrap' }}>{x.summary}</span>]]} />
+            <DefList items={[['Case type', p.caseType], ['Date of loss', x.lossDate ? fmtDate(x.lossDate) : ''], ['First contact', x.firstContact ? fmtDate(x.firstContact) : ''], ['Intake call taken by', p.intakeName ?? ''], ['Assigned staff', p.assignedName ?? ''], ['Opposing party', x.opposingParty], ['Jurisdiction (Province/State)', x.jurisdiction], ['Summary', <span style={{ whiteSpace: 'pre-wrap' }}>{x.summary}</span>]]} />
             {(x.propertyAddress || x.lendingCompany || x.loanAmountCents) && <><div className="dl-h">Lending and property</div>
               <DefList items={[['Property', x.propertyAddress], ['Company', x.lendingCompany], ['Loan amount', x.loanAmountCents ? money(x.loanAmountCents) : ''], ['Lender or borrower', x.lenderOrBorrower], ['Closing date', x.closingDate ? fmtDate(x.closingDate) : ''], ['Licence type', x.licenceType]]} /></>}
             <div className="dl-h">Follow-ups and dates</div>

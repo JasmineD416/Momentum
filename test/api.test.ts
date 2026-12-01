@@ -5,6 +5,8 @@ import { app } from '../src/worker/index';
 
 const OWNER = 'owner@example.test';
 type Json = Record<string, any>;
+// Who took the intake call: every PNC needs one. The Owner is always JD&Co staff.
+const intakeId = async () => ((await (await app.request('/api/me', { headers: { 'x-dev-user': OWNER } }, env)).json()) as any).member.id as string;
 
 async function call(user: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const res = await app.request(path, {
@@ -189,8 +191,8 @@ describe('opening checklist', () => {
 
 describe('PNC tracker', () => {
   it('requires verified legal dates and dated consent for referrals; changing lawyer clears consent', async () => {
-    expect((await post(OWNER, '/api/pncs', { name: 'Sam Lee', status: 'New', data: { limitationDate: '2027-01-01' } })).status).toBe(400);
-    const p = await post(OWNER, '/api/pncs', { name: 'Sam Lee', status: 'New', email: 'sam@example.test' });
+    expect((await post(OWNER, '/api/pncs', { name: 'Sam Lee', status: 'New', data: { intakeStaffId: await intakeId(), limitationDate: '2027-01-01' } })).status).toBe(400);
+    const p = await post(OWNER, '/api/pncs', { data: { intakeStaffId: await intakeId() }, name: 'Sam Lee', status: 'New', email: 'sam@example.test' });
     const id = p.data.id;
     const other = (await post(OWNER, '/api/counsel', { name: 'Avery Chen' })).data.id;
     expect((await patch(OWNER, `/api/pncs/${id}/referral`, { receivingLawyerId: other, markReferred: true, rev: 1 })).status).toBe(400);
@@ -201,7 +203,7 @@ describe('PNC tracker', () => {
     expect((await get(OWNER, `/api/pncs/${id}/referral-summary`)).status).toBe(400);
   });
   it('logs attempts with the verified staff member and rejects future times', async () => {
-    const id = (await post(OWNER, '/api/pncs', { name: 'Tia Fox', status: 'New' })).data.id;
+    const id = (await post(OWNER, '/api/pncs', { data: { intakeStaffId: await intakeId() }, name: 'Tia Fox', status: 'New' })).data.id;
     expect((await post(OWNER, `/api/pncs/${id}/attempts`, { at: new Date(Date.now() + 3600_000).toISOString(), method: 'Call', outcome: 'Reached' })).status).toBe(400);
     expect((await post(OWNER, `/api/pncs/${id}/attempts`, { at: new Date().toISOString(), method: 'Call', outcome: 'Reached' })).status).toBe(201);
     const d = (await get(OWNER, `/api/pncs/${id}`)).data;
@@ -210,7 +212,7 @@ describe('PNC tracker', () => {
   });
   it('converts to a client file only with a signed retainer, and asks about likely existing clients', async () => {
     await post(OWNER, '/api/clients', { lastName: 'Ray', firstName: 'Kim', email: 'kim@example.test' });
-    const id = (await post(OWNER, '/api/pncs', { name: 'Kim Ray', status: 'Consult booked', email: 'kim@example.test' })).data.id;
+    const id = (await post(OWNER, '/api/pncs', { data: { intakeStaffId: await intakeId() }, name: 'Kim Ray', status: 'Consult booked', email: 'kim@example.test' })).data.id;
     const base = { retainerDate: '2026-10-21', lawyerId: 'counsel-jasmine-daya', fileNumber: 'J5001', caseType: 'Personal injury', rev: 1 };
     expect((await post(OWNER, `/api/pncs/${id}/convert`, { ...base, retainerSigned: false })).status).toBe(400);
     const ask = await post(OWNER, `/api/pncs/${id}/convert`, { ...base, retainerSigned: true });
