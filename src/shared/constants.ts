@@ -121,6 +121,8 @@ export const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'] as const;
 export const TASK_STATUSES = ['Planned', 'In progress', 'Ready for review', 'Needs revisions', 'Approved', 'Published', 'Completed'] as const;
 /** Statuses only an administrator can set, or move a task out of. */
 export const ADMIN_TASK_STATUSES: readonly string[] = ['Approved', 'Published'];
+/** Team › Task trackers: each person's own task list. */
+export const TRACKER_STATUSES = ['Not started', 'In progress', 'Completed'] as const;
 export const DONE_TASK_STATUSES: readonly string[] = ['Published', 'Completed'];
 
 export const REPORT_KINDS = ['daily', 'weekly'] as const;

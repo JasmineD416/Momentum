@@ -21,6 +21,7 @@ import { properties } from './routes/properties';
 import { pncs } from './routes/pncs';
 import { reports } from './routes/reports';
 import { team } from './routes/team';
+import { trackers } from './routes/trackers';
 import { HttpError } from './util';
 
 export const app = new Hono<AppEnv>();
@@ -49,6 +50,7 @@ app.route('/api/imports', imports);
 app.route('/api/marketing', marketing);
 app.route('/api/marketing', campaigns);
 app.route('/api', team);
+app.route('/api/trackers', trackers);
 app.route('/api/reports', reports);
 app.route('/api', attention);
 app.route('/api/email', email);

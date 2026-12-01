@@ -91,6 +91,9 @@ main{padding-block:26px 60px;padding-left:max(34px,env(safe-area-inset-left,0px)
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .tile{border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-decoration:none;color:inherit;display:block}
 a.tile:hover{border-color:var(--pink)}
+button.tracker-tile{background:#fff;text-align:left;font:inherit;cursor:pointer;width:100%}
+button.tracker-tile:hover{border-color:var(--pink)}
+button.tracker-tile.on{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink)}
 .tile .k{font-size:12px;color:var(--muted)}
 .tile .v{font-size:22px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
 .tile .v.small{font-size:16px}

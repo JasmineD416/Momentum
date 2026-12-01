@@ -27,6 +27,13 @@ attention.get('/attention', async c => {
       (SELECT f.body FROM task_feedback f WHERE f.task_id = t.id AND f.kind = 'revisions' ORDER BY f.created_at DESC, f.rowid DESC LIMIT 1) AS note
     FROM tasks t WHERE t.status = 'Needs revisions' AND t.id IN (SELECT task_id FROM task_assignees WHERE member_id = ?)`).bind(m.id).all<Record<string, string>>();
   for (const t of revise) alerts.push({ key: `revise:${t.id}:${t.updated_at}`, kind: 'Revisions requested', title: t.title, detail: (t.note || '').slice(0, 160), date: t.due_date || t.updated_at.slice(0, 10), link: 'team' });
+  // Task tracker: tasks a teammate added to this person's tracker (until started), and open tasks due by tomorrow.
+  const { results: mine } = await db.prepare(`SELECT t.id, t.title, t.status, t.due_date, t.created_at, a.name AS added_by_name FROM personal_tasks t LEFT JOIN members a ON a.id = t.added_by
+    WHERE t.member_id = ? AND t.status <> 'Completed' AND ((t.added_by IS NOT NULL AND t.added_by <> t.member_id AND t.status = 'Not started') OR (t.due_date <> '' AND t.due_date <= ?))`).bind(m.id, soon).all<Record<string, string>>();
+  for (const t of mine) {
+    if (t.due_date && t.due_date <= soon) alerts.push({ key: `ptask-due:${t.id}:${t.due_date}`, kind: t.due_date < today ? 'Overdue task' : 'Task due', title: t.title, detail: t.status, date: t.due_date, link: 'trackers' });
+    else alerts.push({ key: `ptask-new:${t.id}`, kind: 'New task for you', title: t.title, detail: `Added to your tracker by ${t.added_by_name ?? 'a teammate'}`, date: t.created_at.slice(0, 10), link: 'trackers' });
+  }
   if (isAdmin(m)) {
     const { results } = await db.prepare("SELECT id, title, due_date, updated_at FROM tasks WHERE status = 'Ready for review'").all<Record<string, string>>();
     for (const t of results) alerts.push({ key: `review:${t.id}:${t.updated_at}`, kind: 'Ready for review', title: t.title, detail: 'Waiting for approval', date: t.due_date || t.updated_at.slice(0, 10), link: 'team' });

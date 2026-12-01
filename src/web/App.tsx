@@ -29,6 +29,7 @@ import { Opportunities } from './pages/Opportunities';
 import { Programs } from './pages/Programs';
 import { Properties, PropertyDetail } from './pages/Properties';
 import { TeamWorkspace } from './pages/Team';
+import { TaskTrackers } from './pages/Trackers';
 import { StaffUpdates } from './pages/Updates';
 
 type NavItem = { path: string; label: string } | { heading: string };
@@ -36,7 +37,7 @@ type NavGroup = { title: string; division?: string; admin?: boolean; items: NavI
 
 const NAV: NavGroup[] = [
   { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
-    { path: 'team', label: 'Team workspace' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
+    { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
     { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
   { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing', division: 'marketing', items: [
@@ -93,6 +94,7 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'documents': return { active: 'documents', page: <TeamDocuments /> };
     case 'brand': return { active: 'brand', page: <BrandFiles /> };
     case 'team': return { active: 'team', page: <TeamWorkspace /> };
+    case 'trackers': return { active: 'trackers', page: <TaskTrackers /> };
     case 'calendar': return { active: 'calendar', page: <TeamCalendar /> };
     case 'updates': return { active: 'updates', page: <StaffUpdates /> };
     case 'mk-contacts': return { active: 'mk-contacts', page: <MarketingContacts /> };
