@@ -22,6 +22,11 @@ attention.get('/attention', async c => {
 
   const { results: work } = await db.prepare("SELECT id, title, due_date, status FROM tasks WHERE id IN (SELECT task_id FROM task_assignees WHERE member_id = ?) AND due_date <> '' AND due_date <= ? AND status NOT IN ('Published', 'Completed')").bind(m.id, soon).all<Record<string, string>>();
   for (const t of work) alerts.push({ key: `task:${t.id}:${t.due_date}`, kind: t.due_date < today ? 'Overdue work' : 'Work due', title: t.title, detail: t.status, date: t.due_date, link: 'team' });
+  // Work sent back to this person for revisions, with the latest note from the reviewer.
+  const { results: revise } = await db.prepare(`SELECT t.id, t.title, t.due_date, t.updated_at,
+      (SELECT f.body FROM task_feedback f WHERE f.task_id = t.id AND f.kind = 'revisions' ORDER BY f.created_at DESC, f.rowid DESC LIMIT 1) AS note
+    FROM tasks t WHERE t.status = 'Needs revisions' AND t.id IN (SELECT task_id FROM task_assignees WHERE member_id = ?)`).bind(m.id).all<Record<string, string>>();
+  for (const t of revise) alerts.push({ key: `revise:${t.id}:${t.updated_at}`, kind: 'Revisions requested', title: t.title, detail: (t.note || '').slice(0, 160), date: t.due_date || t.updated_at.slice(0, 10), link: 'team' });
   if (isAdmin(m)) {
     const { results } = await db.prepare("SELECT id, title, due_date, updated_at FROM tasks WHERE status = 'Ready for review'").all<Record<string, string>>();
     for (const t of results) alerts.push({ key: `review:${t.id}:${t.updated_at}`, kind: 'Ready for review', title: t.title, detail: 'Waiting for approval', date: t.due_date || t.updated_at.slice(0, 10), link: 'team' });

@@ -116,7 +116,7 @@ export const PROGRAM_VISIBILITY = [['general', 'Everyone in Marketing'], ['firm'
 
 export const WORK_TYPES = ['Social post', 'Blog or article', 'Email newsletter', 'Video', 'Podcast', 'Design', 'Event', 'Website', 'Admin', 'Other'] as const;
 export const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'] as const;
-export const TASK_STATUSES = ['Planned', 'In progress', 'Ready for review', 'Approved', 'Published', 'Completed'] as const;
+export const TASK_STATUSES = ['Planned', 'In progress', 'Ready for review', 'Needs revisions', 'Approved', 'Published', 'Completed'] as const;
 /** Statuses only an administrator can set, or move a task out of. */
 export const ADMIN_TASK_STATUSES: readonly string[] = ['Approved', 'Published'];
 export const DONE_TASK_STATUSES: readonly string[] = ['Published', 'Completed'];

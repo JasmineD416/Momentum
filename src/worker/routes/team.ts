@@ -31,6 +31,8 @@ async function checkTask(c: Context<AppEnv>, v: TaskInput, people: string[], fro
   // Approval and publishing are administrator decisions, and only administrators can take a task back out of them.
   if (!isAdmin(m) && v.status !== from && (ADMIN_TASK_STATUSES.includes(v.status) || (from && ADMIN_TASK_STATUSES.includes(from))))
     fail(403, 'Only an administrator can approve or publish work, or change work that’s already approved or published.');
+  // Sending work back for revisions is the reviewer's call; the people assigned can move it on again once revised.
+  if (!isAdmin(m) && v.status === 'Needs revisions' && from !== 'Needs revisions') fail(403, 'Only an administrator can send work back for revisions.');
   if (v.status === 'Published' && !v.publishedLink) fail(400, 'Add the published link.');
   for (const id of people) if (!already.includes(id)) await checkStaff(c.env.DB, id, null, 'assignee');
   if (v.campaignId && v.campaignId !== fromCampaign) {
@@ -43,7 +45,10 @@ team.get('/tasks', async c => {
   const m = c.get('member');
   const db = c.env.DB;
   const [{ results }, { results: people }] = await db.batch<Record<string, unknown>>([
-    db.prepare(`SELECT t.*, ap.name AS approved_by_name, ca.name AS campaign_name FROM tasks t
+    db.prepare(`SELECT t.*, ap.name AS approved_by_name, ca.name AS campaign_name,
+      (SELECT COUNT(*) FROM task_feedback f WHERE f.task_id = t.id AND f.kind <> 'status') AS feedback_count,
+      (SELECT f.body FROM task_feedback f WHERE f.task_id = t.id AND f.kind = 'revisions' ORDER BY f.created_at DESC, f.rowid DESC LIMIT 1) AS revision_note
+      FROM tasks t
       LEFT JOIN members ap ON ap.id = t.approved_by LEFT JOIN campaigns ca ON ca.id = t.campaign_id
       ORDER BY t.status IN ('Published', 'Completed'), t.due_date = '', t.due_date, t.created_at LIMIT 5000`),
     db.prepare('SELECT ta.task_id, m.id, m.name FROM task_assignees ta JOIN members m ON m.id = ta.member_id ORDER BY ta.task_id, ta.position, m.name'),
@@ -107,9 +112,55 @@ team.patch('/tasks/:id', async c => {
       .bind(v.title, v.brand, v.workType, people[0] ?? null, v.dueDate, v.priority, v.brief, v.creativeLink, v.publishedLink, v.status, v.campaignId, approvedBy ?? null, approvedAt ?? null, completedAt, t, id, v.rev),
     db.prepare(`DELETE FROM task_assignees WHERE task_id = ? AND EXISTS ${mine}`).bind(id, id, v.rev + 1, t),
     ...people.map((mid, i) => db.prepare(`INSERT INTO task_assignees (task_id, member_id, position) SELECT ?, ?, ? WHERE EXISTS ${mine}`).bind(id, mid, i, id, v.rev + 1, t)),
+    // The feedback thread records each move, so everyone can see when work was sent for review, approved, and so on.
+    ...(v.status !== cur!.status ? [db.prepare(`INSERT INTO task_feedback (id, task_id, member_id, kind, body, created_at) SELECT ?, ?, ?, 'status', ?, ? WHERE EXISTS ${mine}`)
+      .bind(newId(), id, m.id, v.status, t, id, v.rev + 1, t)] : []),
   ]);
   assertUpdated(r, 'This work item');
   await audit(c, v.status !== cur!.status ? `Moved work to ${v.status}` : 'Updated team work', v.title);
+  return c.json({ ok: true });
+});
+
+/* ---------------- Feedback and revisions ---------------- */
+// Everyone with Team workspace access can read the feedback on a work item and add to it.
+const feedbackText = z.object({ body: z.string().trim().min(1, 'is required').max(4000) });
+
+team.get('/tasks/:id/feedback', async c => {
+  const id = c.req.param('id'), db = c.env.DB;
+  if (!(await db.prepare('SELECT 1 FROM tasks WHERE id = ?').bind(id).first())) fail(404, 'Work item not found.');
+  const { results } = await db.prepare(`SELECT f.id, f.kind, f.body, f.created_at, f.member_id, m.name AS member_name FROM task_feedback f
+    LEFT JOIN members m ON m.id = f.member_id WHERE f.task_id = ? ORDER BY f.created_at, f.rowid`).bind(id).all();
+  return c.json({ feedback: rowsToApi(results) });
+});
+
+team.post('/tasks/:id/feedback', async c => {
+  const v = await body(c, feedbackText);
+  const id = c.req.param('id'), db = c.env.DB;
+  const task = await db.prepare('SELECT title FROM tasks WHERE id = ?').bind(id).first<{ title: string }>();
+  if (!task) fail(404, 'Work item not found.');
+  const fid = newId();
+  await db.prepare("INSERT INTO task_feedback (id, task_id, member_id, kind, body, created_at) VALUES (?, ?, ?, 'comment', ?, ?)").bind(fid, id, c.get('member').id, v.body, nowIso()).run();
+  await audit(c, 'Added feedback on team work', task!.title);
+  return c.json({ id: fid }, 201);
+});
+
+/** An administrator sends work back to the people assigned, saying what needs to change. Any approval is cleared. */
+team.post('/tasks/:id/revisions', async c => {
+  const m = c.get('member');
+  if (!isAdmin(m)) fail(403, 'Only an administrator can send work back for revisions.');
+  const v = await body(c, feedbackText.extend({ rev }));
+  const id = c.req.param('id'), db = c.env.DB;
+  const task = await db.prepare('SELECT title, status FROM tasks WHERE id = ?').bind(id).first<{ title: string; status: string }>();
+  if (!task) fail(404, 'Work item not found.');
+  if (DONE_TASK_STATUSES.includes(task!.status)) fail(400, 'This work is already published or completed. Change its status first if it needs more work.');
+  const t = nowIso();
+  const mine = '(SELECT 1 FROM tasks WHERE id = ? AND rev = ? AND updated_at = ?)';
+  const [r] = await db.batch([
+    db.prepare("UPDATE tasks SET status = 'Needs revisions', approved_by = NULL, approved_at = NULL, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?").bind(t, id, v.rev),
+    db.prepare(`INSERT INTO task_feedback (id, task_id, member_id, kind, body, created_at) SELECT ?, ?, ?, 'revisions', ?, ? WHERE EXISTS ${mine}`).bind(newId(), id, m.id, v.body, t, id, v.rev + 1, t),
+  ]);
+  assertUpdated(r, 'This work item');
+  await audit(c, 'Sent work back for revisions', task!.title);
   return c.json({ ok: true });
 });
 

@@ -50,7 +50,7 @@ const STATUS_CLS: Record<string, string> = {
   Unpaid: 'warn', Paid: 'ok', Reimbursed: 'ok', Unknown: '', 'Not submitted': '', Submitted: 'info', Reconciled: 'ok', Recorded: '', Voided: 'bad',
   New: 'pink', Contacting: 'info', 'Consult booked': 'warn', Retained: 'ok', Referred: 'info', 'Not retained': '', Urgent: 'bad', High: 'warn',
   Draft: 'warn', 'In review': 'info', Final: 'ok', Owner: 'pink', Administrator: 'pink', Member: '', Ready: 'ok', Duplicate: 'warn', Error: 'bad', Committed: 'ok', Skipped: '',
-  Planned: '', 'Ready for review': 'warn', Approved: 'info', Published: 'ok', Completed: 'ok', Paused: 'warn', Cancelled: '', Trial: 'info',
+  Planned: '', 'Ready for review': 'warn', 'Needs revisions': 'bad', Approved: 'info', Published: 'ok', Completed: 'ok', Paused: 'warn', Cancelled: '', Trial: 'info',
   Reviewed: 'ok', Granted: 'ok', Declined: 'bad', Unsubscribed: 'bad', Won: 'ok', Lost: 'bad', Low: '', Normal: '',
 };
 export const Pill = ({ children, cls = '' }: { children: ReactNode; cls?: string }) => <span className={`pill ${cls}`}>{children}</span>;

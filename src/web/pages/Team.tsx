@@ -1,19 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ADMIN_TASK_STATUSES, BRANDS, DONE_TASK_STATUSES, PRIORITIES, TASK_STATUSES, WORK_TYPES } from '../../shared/constants';
 import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { href } from '../router';
 import { hasDiv, isAdmin, memberOptions, useSession } from '../session';
-import { DataTable, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast } from '../ui';
+import { DataTable, Ext, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast } from '../ui';
 
 type Task = {
   id: string; title: string; brand: string; workType: string; assignees: { id: string; name: string }[]; assigneeIds: string[]; dueDate: string; priority: string; brief: string;
   creativeLink: string; publishedLink: string; status: string; campaignId: string | null; campaignName: string | null; approvedBy: string | null; approvedByName: string | null;
-  approvedAt: string | null; completedAt: string | null; rev: number;
+  approvedAt: string | null; completedAt: string | null; rev: number; feedbackCount: number; revisionNote: string | null;
 };
 const payloadOf = (t: Task) => ({ title: t.title, brand: t.brand, workType: t.workType, assigneeIds: t.assigneeIds, dueDate: t.dueDate, priority: t.priority, brief: t.brief, creativeLink: t.creativeLink, publishedLink: t.publishedLink, status: t.status, campaignId: t.campaignId });
 
-const VIEWS = ['Active', 'Needs review', 'Mine', 'Done', 'All'] as const;
+const VIEWS = ['Active', 'Needs review', 'Needs revisions', 'Mine', 'Done', 'All'] as const;
 
 export function TeamWorkspace() {
   const { me, members } = useSession();
@@ -23,6 +23,7 @@ export function TeamWorkspace() {
   const [view, setView] = useState<(typeof VIEWS)[number]>('Active');
   const [brand, setBrand] = useState('');
   const [editing, setEditing] = useState<Task | 'new' | null>(null);
+  const [feedback, setFeedback] = useState<Task | null>(null);
   const admin = isAdmin(me), today = businessToday();
   const statusOpts = (cur?: string) => TASK_STATUSES.filter(s => admin || !ADMIN_TASK_STATUSES.includes(s) || s === cur);
   const quick = async (t: Task, status: string, msg: string) => {
@@ -43,13 +44,14 @@ export function TeamWorkspace() {
       <div className="toolbar"><select aria-label="Brand" value={brand} onChange={e => setBrand(e.target.value)}><option value="">All brands</option>{BRANDS.map(b => <option key={b}>{b}</option>)}</select></div>
       <Loaded state={list}>{d => {
         const rows = d.tasks.filter(t => (!brand || t.brand === brand) && (
-          view === 'All' ? true : view === 'Done' ? DONE_TASK_STATUSES.includes(t.status) : view === 'Needs review' ? t.status === 'Ready for review'
+          view === 'All' ? true : view === 'Done' ? DONE_TASK_STATUSES.includes(t.status) : view === 'Needs review' ? t.status === 'Ready for review' : view === 'Needs revisions' ? t.status === 'Needs revisions'
             : view === 'Mine' ? t.assigneeIds.includes(me.id) &&!DONE_TASK_STATUSES.includes(t.status) : !DONE_TASK_STATUSES.includes(t.status)));
         return (
-          <DataTable rows={rows} rowKey={t => t.id} empty={view === 'Needs review' ? 'Nothing is waiting for review.' : 'No work here yet.'}
+          <DataTable rows={rows} rowKey={t => t.id} empty={view === 'Needs review' ? 'Nothing is waiting for review.' : view === 'Needs revisions' ? 'Nothing has been sent back for revisions.' : 'No work here yet.'}
             search={{ placeholder: 'Search work', text: t => [t.title, t.brief, t.brand, t.workType, ...t.assignees.map(a => a.name)].join(' ') }}
             columns={[
-              { label: 'Work', render: t => <><strong>{t.title}</strong><div className="muted">{[t.workType, t.brand].filter(Boolean).join(' · ')}{t.campaignId && <> · <a href={href(`campaign/${t.campaignId}`)}>{t.campaignName}</a></>}</div></> },
+              { label: 'Work', render: t => <><strong>{t.title}</strong><div className="muted">{[t.workType, t.brand].filter(Boolean).join(' · ')}{t.campaignId && <> · <a href={href(`campaign/${t.campaignId}`)}>{t.campaignName}</a></>}</div>
+                {t.status === 'Needs revisions' && t.revisionNote && <div className="rev-note">Revisions: {t.revisionNote.length > 140 ? `${t.revisionNote.slice(0, 140)}…` : t.revisionNote}</div>}</> },
               { label: 'Assigned to', render: t => t.assignees.length
                 ? <div className="tags">{t.assignees.map(a => <Pill key={a.id} cls={a.id === me.id ? 'info' : undefined}>{a.id === me.id ? `${a.name} (you)` : a.name}</Pill>)}</div>
                 : <span className="muted">Not assigned</span> },
@@ -59,12 +61,16 @@ export function TeamWorkspace() {
               { label: 'Links', render: t => <div className="stack">{t.creativeLink && <Ext href={t.creativeLink}>Creative</Ext>}{t.publishedLink && <Ext href={t.publishedLink}>Published</Ext>}{!t.creativeLink && !t.publishedLink && <span className="muted">—</span>}</div> },
               { label: '', render: t => <div className="acts-cell">
                 {['Planned', 'In progress'].includes(t.status) && <button className="btn sm" onClick={() => quick(t, 'Ready for review', 'Sent for review.')}>Send for review</button>}
+                {t.status === 'Needs revisions' && <button className="btn sm" onClick={() => setFeedback(t)}>Revise and resend</button>}
+                {admin && t.status === 'Ready for review' && <button className="btn sm" onClick={() => setFeedback(t)}>Send back</button>}
                 {admin && t.status === 'Ready for review' && <button className="btn sm primary" onClick={() => quick(t, 'Approved', 'Approved.')}>Approve</button>}
+                <button className="btn sm ghost" onClick={() => setFeedback(t)}>Feedback{t.feedbackCount ? ` (${t.feedbackCount})` : ''}</button>
                 {!locked(t) && <button className="btn sm" onClick={() => setEditing(t)}>Edit</button>}
               </div> },
             ]} />
         );
       }}</Loaded>
+      {feedback && <FeedbackDialog task={feedback} onClose={() => setFeedback(null)} onChanged={() => list.reload()} />}
       {editing && <FormModal title={editing === 'new' ? 'Add team work' : 'Edit team work'} onClose={() => setEditing(null)}
         initial={editing === 'new' ? { status: 'Planned', priority: 'Normal', assigneeIds: [me.id] } : editing}
         note={admin ? undefined : 'Only an administrator can approve or publish work.'}
@@ -83,5 +89,69 @@ export function TeamWorkspace() {
           toast('Work saved.'); list.reload();
         }} />}
     </>
+  );
+}
+
+type Feedback = { id: string; kind: 'comment' | 'revisions' | 'status'; body: string; createdAt: string; memberId: string; memberName: string | null };
+const MOVED: Record<string, string> = { 'Ready for review': 'sent this for review', Approved: 'approved this', Published: 'marked this published', Completed: 'marked this completed', 'Needs revisions': 'sent this back for revisions' };
+
+/**
+ * The feedback thread on a work item. Anyone can add feedback. Administrators can send work back for revisions
+ * (with a note saying what to change) or approve it; the people assigned revise it and send it for review again.
+ */
+function FeedbackDialog({ task, onClose, onChanged }: { task: Task; onClose: () => void; onChanged: () => void }) {
+  const { me } = useSession();
+  const toast = useToast();
+  const admin = isAdmin(me);
+  const [items, setItems] = useState<Feedback[] | null>(null);
+  const [text, setText] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const load = () => api.get<{ feedback: Feedback[] }>(`/api/tasks/${task.id}/feedback`).then(d => setItems(d.feedback), e => setErr((e as Error).message));
+  useEffect(() => { load(); }, [task.id]);
+  const assigned = task.assigneeIds.includes(me.id);
+  const done = DONE_TASK_STATUSES.includes(task.status);
+  const canSendBack = admin && !done && task.status !== 'Needs revisions';
+  const canResend = task.status === 'Needs revisions' && (assigned || admin);
+  const lastAsk = [...(items ?? [])].reverse().find(f => f.kind === 'revisions');
+
+  const run = async (what: () => Promise<unknown>, msg: string, close: boolean) => {
+    setBusy(true); setErr('');
+    try { await what(); toast(msg); setText(''); onChanged(); if (close) onClose(); else await load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const note = text.trim();
+  const comment = () => run(() => api.post(`/api/tasks/${task.id}/feedback`, { body: note }), 'Feedback added.', false);
+  const sendBack = () => {
+    if (!note) { setErr('Write what needs to change before sending it back.'); return; }
+    run(() => api.post(`/api/tasks/${task.id}/revisions`, { body: note, rev: task.rev }), 'Sent back for revisions.', true);
+  };
+  const moveTo = (status: string, msg: string) => run(async () => {
+    if (note) await api.post(`/api/tasks/${task.id}/feedback`, { body: note });
+    await api.patch(`/api/tasks/${task.id}`, { ...payloadOf(task), status, rev: task.rev });
+  }, msg, true);
+
+  return (
+    <Modal title={`Feedback: ${task.title}`} onClose={onClose} footer={<>
+      <button type="button" className="btn ghost" onClick={onClose}>Close</button>
+      <button type="button" className="btn" disabled={busy || !note} onClick={comment}>Add feedback</button>
+      {canSendBack && <button type="button" className="btn" disabled={busy} onClick={sendBack}>Send back for revisions</button>}
+      {admin && task.status === 'Ready for review' && <button type="button" className="btn primary" disabled={busy} onClick={() => moveTo('Approved', 'Approved.')}>Approve</button>}
+      {canResend && <button type="button" className="btn primary" disabled={busy} onClick={() => moveTo('Ready for review', 'Sent for review again.')}>Send for review again</button>}
+    </>}>
+      <p className="muted" style={{ marginTop: 0 }}><Status s={task.status} /> {task.assignees.length ? `Assigned to ${task.assignees.map(a => a.name).join(', ')}` : 'Not assigned'}</p>
+      {task.status === 'Needs revisions' && lastAsk && <div className="fb-ask"><strong>Revisions requested by {lastAsk.memberName ?? 'an administrator'}</strong><div className="fb-body">{lastAsk.body}</div></div>}
+      {items === null ? <p className="muted">Loading…</p> : items.length === 0 ? <p className="muted">No feedback yet.</p> : (
+        <ul className="fb-list">{items.map(f => f.kind === 'status'
+          ? <li key={f.id} className="fb-item status">{f.memberName ?? 'Someone'} {MOVED[f.body] ?? `moved this to ${f.body}`} · {fmtDateTime(f.createdAt)}</li>
+          : <li key={f.id} className={`fb-item ${f.kind}`}>
+              <div className="fb-who"><strong>{f.memberName ?? 'Someone'}</strong>{f.kind === 'revisions' && ' asked for revisions'} · {fmtDateTime(f.createdAt)}</div>
+              <div className="fb-body">{f.body}</div>
+            </li>)}</ul>
+      )}
+      <div className="field full">
+        <label htmlFor="fb-text">{canResend ? 'What you changed (optional)' : canSendBack ? 'Your feedback' : 'Add feedback'}</label>
+        <textarea id="fb-text" rows={4} maxLength={4000} value={text} onChange={e => setText(e.target.value)}
+          placeholder={canSendBack ? 'Say what needs to change. Send back for revisions returns it to the people assigned.' : 'Write feedback for the team.'} />
+      </div>
+      {err && <p className="err" role="alert">{err}</p>}
+    </Modal>
   );
 }
