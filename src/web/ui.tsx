@@ -79,7 +79,7 @@ export function DefList({ items }: { items: [string, ReactNode][] }) {
 }
 
 /* ---------------- Tables with search ---------------- */
-export type Column<T> = { label: string; num?: boolean; render: (row: T) => ReactNode };
+export type Column<T> = { label: string; num?: boolean; render: (row: T, index: number) => ReactNode };
 export function DataTable<T>({ columns, rows, empty, search, rowClass, rowKey, foot }: {
   columns: Column<T>[]; rows: T[]; empty: ReactNode; search?: { placeholder: string; text: (row: T) => string }; rowClass?: (row: T) => string; rowKey: (row: T) => string; foot?: ReactNode;
 }) {
@@ -91,7 +91,7 @@ export function DataTable<T>({ columns, rows, empty, search, rowClass, rowKey, f
       {!rows.length ? <Empty>{empty}</Empty> : !shown.length ? <Empty>Nothing matches “{q}”.</Empty> : (
         <div className="tblwrap"><table>
           <thead><tr>{columns.map((c, i) => <th key={i} className={c.num ? 'num' : undefined}>{c.label || <span className="sr">Actions</span>}</th>)}</tr></thead>
-          <tbody>{shown.map(r => <tr key={rowKey(r)} className={rowClass?.(r)}>{columns.map((c, i) => <td key={i} className={c.num ? 'num' : undefined}>{c.render(r)}</td>)}</tr>)}</tbody>
+          <tbody>{shown.map((r, ri) => <tr key={rowKey(r)} className={rowClass?.(r)}>{columns.map((c, i) => <td key={i} className={c.num ? 'num' : undefined}>{c.render(r, ri)}</td>)}</tr>)}</tbody>
           {foot}
         </table></div>
       )}
@@ -133,6 +133,8 @@ export type Field = {
   o?: readonly Opt[]; req?: boolean; full?: boolean; help?: string; cl?: string; blank?: string | false; rows?: number;
   /** Money only: an empty box gives null ("not recorded") instead of 0. */
   nullable?: boolean;
+  /** Show this field only while the rest of the form matches, e.g. a "describe" box for Other. */
+  when?: (v: Values) => boolean;
   /** File only: accepted types, as for <input accept>. */
   accept?: string;
 };
@@ -186,9 +188,10 @@ export function FormModal({ title, fields, initial = {}, onSubmit, onClose, subm
 }) {
   const [values, setValues] = useState<Values>(() => toForm(fields, initial));
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const visible = fields.filter(f => !f.when || f.when(values));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const out = fromForm(fields, values);
+    const out = fromForm(visible, values);
     if (typeof out === 'string') return setErr(out);
     setBusy(true); setErr('');
     try { await onSubmit(out); onClose(); } catch (x) { setErr((x as Error).message); setBusy(false); }
@@ -197,7 +200,7 @@ export function FormModal({ title, fields, initial = {}, onSubmit, onClose, subm
     <Modal title={title} onClose={onClose} size={size} footer={null}>
       <form onSubmit={submit} noValidate>
         {intro}
-        <div className="fgrid">{fields.map(f => <FieldInput key={f.k} f={f} v={values[f.k]} set={v => setValues(s => ({ ...s, [f.k]: v }))} />)}</div>
+        <div className="fgrid">{visible.map(f => <FieldInput key={f.k} f={f} v={values[f.k]} set={v => setValues(s => ({ ...s, [f.k]: v }))} />)}</div>
         {live?.(values)}
         {note && <p className="note">{note}</p>}
         {err && <p className="err" role="alert">{err}</p>}

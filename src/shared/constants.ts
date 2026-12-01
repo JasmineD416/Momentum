@@ -53,12 +53,14 @@ export const PNC_STATUSES = ['New', 'Contacting', 'Consult booked', 'Retained', 
 /** Statuses staff can choose directly; Retained and Referred come from their own workflows. */
 export const PNC_EDITABLE_STATUSES = ['New', 'Contacting', 'Consult booked', 'Not retained', 'Closed'] as const;
 export const URGENCIES = ['Low', 'Normal', 'High', 'Urgent'] as const;
+/** How a potential new client first reached the firm. */
+export const PNC_CONTACT_METHODS = ['Phone', 'Email', 'Social media', 'Other'] as const;
 export const ATTEMPT_METHODS = ['Call', 'Email', 'Voicemail', 'Text', 'Meeting', 'Other'] as const;
 export const ATTEMPT_OUTCOMES = ['Reached', 'No answer', 'Left message', 'Wrong number', 'Consult booked', 'Other'] as const;
 
 /** Intake fields stored in pncs.data (allow-list). */
 export const PNC_DATA_FIELDS = [
-  'dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'intakeStaffId', 'summary', 'opposingParty',
+  'dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'contactMethod', 'contactMethodOther', 'intakeStaffId', 'summary', 'opposingParty',
   'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType',
   'limitationDate', 'noticeDate', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason',
   'receivingLawyerId', 'consentDate', 'consentLawyerId', 'consentEvidence', 'referralOutcome', 'referralReason', 'feeNotes',

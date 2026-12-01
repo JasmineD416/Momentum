@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { ATTEMPT_METHODS, ATTEMPT_OUTCOMES, PNC_EDITABLE_STATUSES, URGENCIES } from '../../shared/constants';
+import { ATTEMPT_METHODS, ATTEMPT_OUTCOMES, PNC_CONTACT_METHODS, PNC_EDITABLE_STATUSES, URGENCIES } from '../../shared/constants';
 import type { AppEnv } from '../env';
 import { checkStaff, requireFirm } from '../policy';
 import { assertUpdated, audit, body, dateStr, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
@@ -14,7 +14,8 @@ const pncOut = (r: Record<string, unknown>) => ({ ...toApi<Record<string, unknow
 
 const dataShape = z.object({
   dob: optDate, address: text(500), preferredContact: text(40), source: text(80), referrer: text(200),
-  lossDate: optDate, firstContact: optDate, intakeStaffId: z.string().nullable().default(null), summary: text(4000), opposingParty: text(300),
+  lossDate: optDate, firstContact: optDate,
+  contactMethod: z.union([z.enum(PNC_CONTACT_METHODS), z.literal('')]).default(''), contactMethodOther: text(120), intakeStaffId: z.string().nullable().default(null), summary: text(4000), opposingParty: text(300),
   jurisdiction: text(120), propertyAddress: text(500), lendingCompany: text(200), loanAmountCents: z.number().int().nonnegative().nullable().default(null),
   lenderOrBorrower: z.union([z.enum(['Lender', 'Borrower']), z.literal('')]).default(''), closingDate: optDate, licenceType: text(120),
   limitationDate: optDate, noticeDate: optDate, verifiedBy: text(120), verifiedBasis: text(500),

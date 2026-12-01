@@ -27,6 +27,16 @@ beforeAll(async () => {
   }
 });
 
+describe('How they contacted us', () => {
+  it('records the method of first contact, including a description for Other', async () => {
+    const owner = (await call(OWNER, 'GET', '/api/me')).data.member.id;
+    expect((await call(OWNER, 'POST', '/api/pncs', { name: 'Bad Method', status: 'New', data: { intakeStaffId: owner, contactMethod: 'Carrier pigeon' } })).status).toBe(400);
+    const id = (await call(OWNER, 'POST', '/api/pncs', { name: 'Lee Sample', status: 'New',
+      data: { intakeStaffId: owner, firstContact: '2026-11-28', contactMethod: 'Other', contactMethodOther: 'Walk-in', lossDate: '2026-10-02' } })).data.id;
+    expect((await call(OWNER, 'GET', `/api/pncs/${id}`)).data.pnc.data).toMatchObject({ firstContact: '2026-11-28', contactMethod: 'Other', contactMethodOther: 'Walk-in', lossDate: '2026-10-02' });
+  });
+});
+
 describe('PNC intake call', () => {
   it('requires the person at the firm who took the intake call, and shows their name', async () => {
     expect((await call(OWNER, 'POST', '/api/pncs', { name: 'No Intake', status: 'New' })).status).toBe(400);
