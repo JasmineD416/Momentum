@@ -56,6 +56,11 @@ export interface Env {
   BOX_CLIENT_ID?: string;
   BOX_CLIENT_SECRET?: string;
   BOX_ENTERPRISE_ID?: string;
+  /** Optional virus scanning: the ClamAV (clamd) service, e.g. "clamav" in Docker. When set, files that can't be scanned are refused. */
+  CLAMAV_HOST?: string;
+  CLAMAV_PORT?: string;
+  /** The LibreOffice command used to convert Office files to PDF (default "soffice"). */
+  OFFICE_CONVERTER?: string;
 }
 
 export interface Member {

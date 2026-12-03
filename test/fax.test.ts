@@ -90,9 +90,13 @@ describe('Sending', () => {
     const d = (await call(STAFF, 'POST', '/api/faxes', { toNumber: '555', organization: '', subject: '' })).data;
     const problems = (await call(STAFF, 'GET', `/api/faxes/${d.id}/check`)).data.problems as string[];
     expect(problems.join(' ')).toMatch(/organization.*subject.*valid fax number.*document/s);
-    // Unsupported files get a clear message.
-    expect((await call(STAFF, 'POST', `/api/faxes/${d.id}/documents`, undefined, { bytes: new TextEncoder().encode('PK\u0003\u0004word'), name: 'letter.docx' })).data.error).toMatch(/Save Word/);
+    // Files that can't be used get a clear message: a fake .docx, a converter that isn't installed, a broken TIFF, an unknown type.
+    expect((await call(STAFF, 'POST', `/api/faxes/${d.id}/documents`, undefined, { bytes: new TextEncoder().encode('not really word'), name: 'letter.docx' })).data.error).toMatch(/isn’t a valid \.docx/);
+    const noConverter = { ...env, OFFICE_CONVERTER: 'momentum-no-such-converter' };
+    const r = await app.request(`/api/faxes/${d.id}/documents`, { method: 'POST', headers: { 'x-dev-user': STAFF, origin: 'http://localhost', 'content-type': 'application/octet-stream', 'x-file-name': 'letter.docx' }, body: new TextEncoder().encode('PK\u0003\u0004word') }, noConverter);
+    expect(((await r.json()) as Json).error).toMatch(/Save the file as PDF/);
     expect((await call(STAFF, 'POST', `/api/faxes/${d.id}/documents`, undefined, { bytes: new Uint8Array([0x49, 0x49, 0x2a, 0, 1, 2]), name: 'scan.tif' })).status).toBe(415);
+    expect((await call(STAFF, 'POST', `/api/faxes/${d.id}/documents`, undefined, { bytes: new TextEncoder().encode('GIF89a'), name: 'x.gif' })).status).toBe(415);
     // Someone else can't touch the draft, or even see it.
     expect((await call(OTHER, 'GET', `/api/faxes/${d.id}`)).status).toBe(404);
 
@@ -272,5 +276,110 @@ describe('Audit, reports and settings', () => {
     expect((await call(OWNER, 'PUT', '/api/fax/settings', { ...s, rev: s.rev - 1 })).status).toBe(409);
     const cover = await call(OWNER, 'GET', '/api/fax/settings/sample-cover');
     expect((await PDFDocument.load(cover.data.bytes)).getPageCount()).toBe(1);
+  });
+});
+
+describe('Documents, scheduling and virus scanning', () => {
+  const torontoLocal = (d: Date) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  };
+  async function draft(user = STAFF, to = '4165550101') {
+    return (await call(user, 'POST', '/api/faxes', { toNumber: to, organization: 'Sample Clinic', subject: 'Records' })).data.id as string;
+  }
+  async function send(id: string, extra: Json = {}) {
+    const check = (await call(STAFF, 'GET', `/api/faxes/${id}/check`)).data;
+    const rev = (await getFax(STAFF, id)).fax.rev;
+    return call(STAFF, 'POST', `/api/faxes/${id}/send`, { rev, confirm: { toNumber: check.toNumber, pages: check.pages, matterId: check.matterId }, ...extra });
+  }
+
+  it('converts a TIFF into a fax page', async () => {
+    const UTIF = (await import('utif')).default as unknown as { encodeImage(rgba: Uint8Array, w: number, h: number): ArrayBuffer };
+    const w = 170, h = 220, rgba = new Uint8Array(w * h * 4).fill(255);
+    for (let i = 0; i < w * 40 * 4; i += 4) { rgba[i] = 0; rgba[i + 1] = 0; rgba[i + 2] = 0; }
+    const id = await draft();
+    const up = await call(STAFF, 'POST', `/api/faxes/${id}/documents`, undefined, { bytes: new Uint8Array(UTIF.encodeImage(rgba, w, h)), name: 'scan.tif' });
+    expect(up.status).toBe(201);
+    expect(up.data.pages).toBe(1);
+    expect((await getFax(STAFF, id)).documents[0]).toMatchObject({ sourceType: 'tiff', pages: 1 });
+  });
+
+  it('lets the sender choose, order and rotate pages, and sends exactly that', async () => {
+    const id = await draft();
+    const doc = (await call(STAFF, 'POST', `/api/faxes/${id}/documents`, undefined, { bytes: await pdf(3), name: 'three.pdf' })).data.id;
+    const path = `/api/faxes/${id}/documents/${doc}/pages`;
+    expect((await call(STAFF, 'POST', path, { ops: [] })).status).toBe(400);
+    expect((await call(STAFF, 'POST', path, { ops: [{ p: 3, r: 0 }] })).status).toBe(400);
+    expect((await call(OTHER, 'POST', path, { ops: [{ p: 0, r: 0 }] })).status).toBe(404);
+    expect((await call(STAFF, 'POST', path, { ops: [{ p: 2, r: 90 }, { p: 0, r: 0 }] })).status).toBe(200);
+    expect((await call(STAFF, 'GET', `/api/faxes/${id}/check`)).data.pages).toBe(3);   // cover + 2 kept pages
+    expect((await send(id)).status).toBe(200);
+    const sent = await PDFDocument.load((await call(STAFF, 'GET', `/api/faxes/${id}/pdf`)).data.bytes);
+    expect(sent.getPageCount()).toBe(3);
+    expect(sent.getPage(1).getRotation().angle).toBe(90);
+    expect(sent.getPage(2).getRotation().angle).toBe(0);
+  });
+
+  it('holds a scheduled fax until its time, and can take it back to a draft before then', async () => {
+    const id = await draft();
+    await call(STAFF, 'POST', `/api/faxes/${id}/documents`, undefined, { bytes: await pdf(1), name: 'a.pdf' });
+    expect((await send(id, { scheduleAt: torontoLocal(new Date(Date.now() - 3600_000)) })).status).toBe(400);
+    expect((await send(id, { scheduleAt: torontoLocal(new Date(Date.now() + 40 * 86400_000)) })).status).toBe(400);
+    const r = await send(id, { scheduleAt: torontoLocal(new Date(Date.now() + 60 * 60_000)) });
+    expect(r.status).toBe(200);
+    expect(r.data.scheduledAt).toBeTruthy();
+    await run();
+    expect((await getFax(STAFF, id)).fax).toMatchObject({ status: 'Queued', attempts: 0 });
+    expect(((await call(STAFF, 'GET', '/api/faxes?box=outbox')).data.faxes as Json[]).find(f => f.id === id)?.scheduledAt).toBeTruthy();
+    await run(later(61));
+    expect((await getFax(STAFF, id)).fax.status).toBe('Delivered');
+
+    const back = await draft();
+    await call(STAFF, 'POST', `/api/faxes/${back}/documents`, undefined, { bytes: await pdf(1), name: 'b.pdf' });
+    expect((await send(back, { scheduleAt: torontoLocal(new Date(Date.now() + 120 * 60_000)) })).status).toBe(200);
+    expect((await call(OTHER, 'POST', `/api/faxes/${back}/unschedule`, {})).status).toBe(404);
+    expect((await call(STAFF, 'POST', `/api/faxes/${back}/unschedule`, {})).status).toBe(200);
+    const d = await getFax(STAFF, back);
+    expect(d.fax.status).toBe('Draft');
+    expect(d.documents.map((x: Json) => x.kind)).toEqual(['upload']);
+  });
+
+  it('scans uploads and received faxes when a scanner is configured', async () => {
+    const { createServer } = await import('node:net');
+    let infected = false;
+    const server = createServer(sock => {
+      sock.on('data', () => undefined);
+      sock.on('end', () => sock.end(infected ? 'stream: Eicar-Test-Signature FOUND\0' : 'stream: OK\0'));
+    });
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+    const port = String((server.address() as { port: number }).port);
+    const scanned = { ...env, CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: port };
+    const upload = (id: string, e: Json, bytes: Uint8Array) => app.request(`/api/faxes/${id}/documents`, {
+      method: 'POST', headers: { 'x-dev-user': STAFF, origin: 'http://localhost', 'content-type': 'application/octet-stream', 'x-file-name': 'a.pdf' }, body: bytes }, e as typeof env);
+    try {
+      const id = await draft();
+      expect((await upload(id, scanned, await pdf(1))).status).toBe(201);
+      expect((await getFax(STAFF, id)).documents[0].scanStatus).toBe('Clean');
+      infected = true;
+      const bad = await upload(id, scanned, await pdf(1));
+      expect(bad.status).toBe(415);
+      expect(((await bad.json()) as Json).error).toMatch(/found a threat/);
+      expect((await getFax(STAFF, id)).documents).toHaveLength(1);
+      // Scanner switched on but unreachable: the file is refused rather than let through.
+      expect((await upload(id, { ...env, CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: '1' }, await pdf(1))).status).toBe(400);
+
+      // A received fax the scanner flags is kept, but can't be opened.
+      const before = (await call(INTAKE, 'GET', '/api/faxes?box=inbox')).data.faxes.length;
+      const sim = await app.request('/api/fax/simulate/incoming', { method: 'POST', headers: { 'x-dev-user': OWNER, origin: 'http://localhost', 'content-type': 'application/octet-stream' }, body: await pdf(2) }, scanned);
+      expect(sim.status).toBe(200);
+      const inbox = (await call(INTAKE, 'GET', '/api/faxes?box=inbox')).data.faxes as Json[];
+      expect(inbox).toHaveLength(before + 1);
+      const flagged = await getFax(INTAKE, inbox[0].id);
+      expect(flagged.fax.notes).toMatch(/virus scanner flagged/);
+      expect((await call(INTAKE, 'GET', `/api/faxes/${inbox[0].id}/pdf`)).status).toBe(403);
+      expect(flagged.log.some((l: Json) => l.action === 'Virus found')).toBe(true);
+    } finally {
+      server.close();
+    }
   });
 });

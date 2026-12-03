@@ -343,6 +343,10 @@ Without it, staff file faxes in Box themselves and paste the link. To let Moment
 
 Send single- and multi-page faxes to a Canadian and a US fax machine; receive from a fax machine and an online fax service; send to a busy line and a wrong number; check the cover sheet, the confirmation PDF, emails, the daily report and Box filing. Record the results.
 
+### 14.6 Virus scanning (optional; needs a bigger server)
+
+Momentum can scan every uploaded file and every received fax with ClamAV before using it. ClamAV needs about 1.2 GB of memory and the server has 2 GB, so first resize the Linode to 4 GB (Akamai Cloud Manager › the Linode › Resize; a few minutes of downtime). Then in `/opt/momentum/.env` set `COMPOSE_PROFILES=antivirus` (add it to any existing profiles, e.g. `backup,antivirus`) and `CLAMAV_HOST=clamav`, and run `docker compose up -d`. The first start downloads virus definitions (a few minutes); they update themselves after that. While scanning is on, a file that can't be scanned is refused, an infected upload is refused, and an infected received fax is kept but can't be opened. Fax Centre › Settings shows whether scanning is on.
+
 ## Updating the app later
 
 Make changes on a branch and open a pull request; the **Test** workflow runs on it. Merge to `main` and **Deploy** does the rest.

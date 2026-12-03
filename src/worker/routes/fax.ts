@@ -2,10 +2,12 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv, Member } from '../env';
 import { boxConfigured } from '../fax/box';
-import { canSeeFax, DEFAULT_SETTINGS, displayNumber, faxAudit, loadSettings, ORG, refLabel, requireFaxRole, seesAll, sha256Hex, toE164, torontoDate, verifyAuditChain, visibleWhere, type FaxRole, type FaxSettings } from '../fax/core';
+import { canSeeFax, DEFAULT_SETTINGS, displayNumber, faxAudit, loadSettings, ORG, refLabel, requireFaxRole, seesAll, sha256Hex, toE164, torontoDate, torontoDateTime, verifyAuditChain, visibleWhere, type FaxRole, type FaxSettings } from '../fax/core';
 import { boxNames, buildConfirmation, buildFaxPdf, CATEGORY_ACTION, CATEGORY_LABEL, dayBounds, fileInBox, monthSpend, monthStart, nextRefSync, reportData, runFaxScheduler, submitOne, type FailureCategory } from '../fax/engine';
 import { faxLink, memberEmail, notify } from '../fax/notify';
 import { faxFileKind, MAX_FAX_FILE_BYTES, normalizeUpload } from '../fax/pdf';
+import { scanBytes, scannerConfigured, type ScanResult } from '../fax/scan';
+import { nyInstant } from '../../shared/time';
 import { providerFor, simulateIncoming } from '../fax/provider';
 import { isOwner } from '../policy';
 import { body, businessDate, csvCell, dateStr, fail, httpsUrl, newId, nowIso, optEmail, rev, rowsToApi, text, toApi } from '../util';
@@ -44,7 +46,7 @@ function permissions(m: Member, role: FaxRole, f: Row) {
 
 const LIST_SELECT = `SELECT f.id, f.ref_no, f.direction, f.status, f.from_number, f.to_number, f.organization, f.attention, f.subject, f.pages, f.pages_sent, f.urgent, f.matter_id,
   f.sender_id, f.assigned_id, f.read_at, f.assigned_at, f.processed_at, f.box_status, f.failure_category, f.failure_reason, f.attempts, f.next_retry_at, f.deadline,
-  f.escalated_at, f.resolved_at, f.legal_hold, f.created_by, f.submitted_at, f.completed_at, f.received_at, f.created_at, f.updated_at,
+  f.escalated_at, f.resolved_at, f.legal_hold, f.scheduled_at, f.created_by, f.submitted_at, f.completed_at, f.received_at, f.created_at, f.updated_at,
   COALESCE(f.received_at, f.submitted_at, f.created_at) AS at, mt.file_number, c.last_name AS client_last, c.first_name AS client_first, s.name AS sender_name, a.name AS assigned_name
   FROM fax_records f LEFT JOIN matters mt ON mt.id = f.matter_id LEFT JOIN clients c ON c.id = mt.client_id LEFT JOIN members s ON s.id = f.sender_id LEFT JOIN members a ON a.id = f.assigned_id`;
 
@@ -154,7 +156,7 @@ fax.get('/faxes/:id', async c => {
   }
   const [row, docs, attempts, events, assignments, log] = await Promise.all([
     db.prepare(`${LIST_SELECT} WHERE f.id = ?`).bind(f.id).first<Row>(),
-    db.prepare("SELECT id, kind, position, file_name, content_type, size, pages, sha256, created_at FROM fax_documents WHERE fax_id = ? ORDER BY kind = 'upload' DESC, position, created_at").bind(f.id).all<Row>(),
+    db.prepare("SELECT id, kind, position, file_name, content_type, size, pages, source_pages, source_type, page_ops, scan_status, scan_detail, sha256, created_at FROM fax_documents WHERE fax_id = ? ORDER BY kind = 'upload' DESC, position, created_at").bind(f.id).all<Row>(),
     db.prepare('SELECT t.*, m.name AS requested_name FROM fax_transmissions t LEFT JOIN members m ON m.id = t.requested_by WHERE t.fax_id = ? ORDER BY attempt').bind(f.id).all<Row>(),
     db.prepare('SELECT event_type, event_id, occurred_at, received_at, processed_at, error FROM fax_events WHERE fax_id = ? ORDER BY COALESCE(occurred_at, received_at)').bind(f.id).all<Row>(),
     db.prepare('SELECT x.*, a.name AS assigned_name, b.name AS by_name, mt.file_number FROM fax_assignments x LEFT JOIN members a ON a.id = x.assigned_id LEFT JOIN members b ON b.id = x.assigned_by LEFT JOIN matters mt ON mt.id = x.matter_id WHERE x.fax_id = ? ORDER BY x.created_at').bind(f.id).all<Row>(),
@@ -209,18 +211,43 @@ fax.post('/faxes/:id/documents', async c => {
   let name = '';
   try { name = decodeURIComponent(c.req.header('x-file-name') || ''); } catch { /* default below */ }
   name = name.replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ').trim().slice(0, 150) || 'document.pdf';
-  const kind = faxFileKind(bytes, name);
-  const { pdf, pages } = await normalizeUpload(bytes, kind);
   const count = await x.db.prepare("SELECT COUNT(*) AS n, COALESCE(MAX(position), 0) AS p FROM fax_documents WHERE fax_id = ? AND kind = 'upload'").bind(f.id).first<Row>();
   if (Number(count!.n) >= 20) fail(400, 'A fax can have up to 20 documents.');
+  const kind = faxFileKind(bytes, name);
+  // The original file is scanned before anything opens it (when a scanner is configured; if it is and can't scan, the file is refused).
+  const hash = await sha256Hex(bytes);
+  let scan: ScanResult = { status: '', detail: '' };
+  try { scan = await scanBytes(c.env, bytes); }
+  catch (e) { fail(400, `${(e as Error).message} The file wasn’t added; try again in a minute.`); }
+  if (scan.status === 'Infected') {
+    await faxAudit(c.env, x.m.id, f.id, 'Upload refused: virus found', `${name} (${scan.detail}; sha256 ${hash.slice(0, 16)}…)`);
+    fail(415, `The virus scanner found a threat in ${name} (${scan.detail}). It wasn’t added. Don’t open the file; tell management.`);
+  }
+  const { pdf, pages } = await normalizeUpload(bytes, kind, c.env);
   const id = newId();
   // The original upload's fingerprint is kept with the converted copy, so the submitted version can be traced to it.
-  const hash = await sha256Hex(bytes);
-  await x.db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, position, file_name, content_type, size, pages, sha256, data, uploaded_by, created_at) VALUES (?, ?, ?, 'upload', ?, ?, 'application/pdf', ?, ?, ?, ?, ?, ?)`)
-    .bind(id, ORG, f.id, Number(count!.p) + 1, name, pdf.length, pages, hash, pdf, x.m.id, nowIso()).run();
+  await x.db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, position, file_name, content_type, size, pages, source_pages, source_type, sha256, data, scan_status, scan_detail, uploaded_by, created_at)
+      VALUES (?, ?, ?, 'upload', ?, ?, 'application/pdf', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, ORG, f.id, Number(count!.p) + 1, name, pdf.length, pages, pages, kind.type === 'office' ? kind.ext : kind.type.split('/')[1], hash, pdf, scan.status, scan.detail, x.m.id, nowIso()).run();
   await x.db.prepare('UPDATE fax_records SET updated_at = ? WHERE id = ?').bind(nowIso(), f.id).run();
-  await faxAudit(c.env, x.m.id, f.id, 'Document added', `${name} (${pages} pages, sha256 ${hash.slice(0, 16)}…)`);
+  await faxAudit(c.env, x.m.id, f.id, 'Document added', `${name} (${pages} pages${kind.type !== 'application/pdf' ? `, converted from ${kind.ext.toUpperCase()}` : ''}${scan.status ? `, virus scan ${scan.status}` : ''}, sha256 ${hash.slice(0, 16)}…)`);
   return c.json({ id, pages }, 201);
+});
+
+/** Choose, order and rotate the pages of one document. Every page index refers to the document as uploaded. */
+fax.post('/faxes/:id/documents/:docId/pages', async c => {
+  const x = await who(c);
+  const f = await loadFax(c, c.req.param('id'), x);
+  if (!canEditDraft(x.m, x.role, f)) fail(403, 'Only the draft’s author can change its pages.');
+  const d = await x.db.prepare("SELECT file_name, source_pages FROM fax_documents WHERE id = ? AND fax_id = ? AND kind = 'upload'").bind(c.req.param('docId'), f.id).first<Row>();
+  if (!d) fail(404, 'Document not found.');
+  const { ops } = await body(c, z.object({ ops: z.array(z.object({ p: z.number().int().min(0), r: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]) })).max(350).nullable() }));
+  if (ops && !ops.length) fail(400, 'Keep at least one page, or remove the whole document.');
+  if (ops?.some(o => o.p >= d!.source_pages)) fail(400, 'That page isn’t in the document.');
+  const identity = !ops || (ops.length === d!.source_pages && ops.every((o, i) => o.p === i && o.r === 0));
+  await x.db.prepare('UPDATE fax_documents SET page_ops = ?, pages = ? WHERE id = ?').bind(identity ? null : JSON.stringify(ops), identity ? d!.source_pages : ops!.length, c.req.param('docId')).run();
+  await faxAudit(c.env, x.m.id, f.id, 'Pages changed', `${d!.file_name}: ${identity ? 'all pages as uploaded' : `${ops!.length} of ${d!.source_pages} pages${ops!.some(o => o.r) ? ', some rotated' : ''}`}`);
+  return c.json({ ok: true });
 });
 
 fax.post('/faxes/:id/documents/order', async c => {
@@ -253,8 +280,9 @@ const pdfResponse = (bytes: Uint8Array, name: string, download: boolean) => new 
 fax.get('/faxes/:id/documents/:docId', async c => {
   const x = await who(c);
   const f = await loadFax(c, c.req.param('id'), x);
-  const d = await x.db.prepare('SELECT file_name, data FROM fax_documents WHERE id = ? AND fax_id = ?').bind(c.req.param('docId'), f.id).first<Row>();
+  const d = await x.db.prepare('SELECT file_name, data, scan_status FROM fax_documents WHERE id = ? AND fax_id = ?').bind(c.req.param('docId'), f.id).first<Row>();
   if (!d) fail(404, 'Document not found.');
+  if (d!.scan_status === 'Infected') fail(403, 'The virus scanner flagged this document, so it can’t be opened.');
   return pdfResponse(d!.data, d!.file_name.replace(/\.\w+$/, '') + '.pdf', c.req.query('download') === '1');
 });
 
@@ -268,9 +296,10 @@ fax.get('/faxes/:id/pdf', async c => {
     return pdfResponse(pdf, `Fax_preview_${refLabel(f.ref_no)}.pdf`, dl);
   }
   if (!f.final_doc_id) fail(404, 'There’s no document for this fax. See the notes.');
-  const d = await x.db.prepare('SELECT data FROM fax_documents WHERE id = ?').bind(f.final_doc_id).first<Uint8Array>('data');
+  const d = await x.db.prepare('SELECT data, scan_status FROM fax_documents WHERE id = ?').bind(f.final_doc_id).first<Row>();
+  if (d!.scan_status === 'Infected') fail(403, 'The virus scanner flagged this fax, so it can’t be opened or downloaded. Management has been told.');
   if (dl) await faxAudit(c.env, x.m.id, f.id, 'Downloaded', 'Fax PDF');
-  return pdfResponse(d!, boxNames(f).doc, dl);
+  return pdfResponse(d!.data, boxNames(f).doc, dl);
 });
 
 /** Page count and checks for the confirmation step, without sending anything. */
@@ -305,34 +334,61 @@ fax.post('/faxes/:id/send', async c => {
   const x = await who(c);
   const f = await loadFax(c, c.req.param('id'), x);
   if (!canEditDraft(x.m, x.role, f)) fail(403, f.status === 'Draft' ? 'Only the person who started this draft can send it.' : 'This fax has already been sent.');
-  const v = await body(c, z.object({ rev, confirm: z.object({ toNumber: z.string(), pages: z.number().int(), matterId: z.string().nullable() }), saveContact: z.boolean().default(false) }));
+  const v = await body(c, z.object({
+    rev, confirm: z.object({ toNumber: z.string(), pages: z.number().int(), matterId: z.string().nullable() }), saveContact: z.boolean().default(false),
+    scheduleAt: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'must be a date and time'), z.literal('')]).default(''),
+  }));
   if (v.rev !== f.rev) fail(409, 'This draft was changed since you opened it. Check it again before sending.');
   const problems = draftProblems(f, x.s, c);
   if (problems.length) fail(400, problems[0]);
   const to = toE164(f.to_number);
-  const { pdf, pages } = await buildFaxPdf(c.env, x.s, f);
+  // A scheduled time is Toronto time; it must be at least two minutes away and no more than 30 days.
+  let scheduledAt: string | null = null;
+  if (v.scheduleAt) {
+    const [d, hm] = v.scheduleAt.split('T');
+    const when = nyInstant(d, Number(hm.slice(0, 2)), Number(hm.slice(3, 5)));
+    if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() + 2 * 60_000) fail(400, 'Choose a time at least a few minutes from now, or send it now.');
+    if (when.getTime() > Date.now() + 30 * 86400_000) fail(400, 'A fax can be scheduled up to 30 days ahead.');
+    scheduledAt = when.toISOString();
+  }
+  const { pdf, pages } = await buildFaxPdf(c.env, x.s, f, scheduledAt ?? undefined);
   if (v.confirm.toNumber !== to || v.confirm.pages !== pages || (v.confirm.matterId ?? null) !== (f.matter_id ?? null))
     fail(409, 'Something changed since you checked the fax (number, matter or page count). Check it again before sending.');
   const docId = newId(), hash = await sha256Hex(pdf), t = nowIso();
   await x.db.batch([
     x.db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, file_name, content_type, size, pages, sha256, data, uploaded_by, created_at) VALUES (?, ?, ?, 'final', ?, 'application/pdf', ?, ?, ?, ?, ?, ?)`)
       .bind(docId, ORG, f.id, `Fax_OUT_${refLabel(f.ref_no)}.pdf`, pdf.length, pages, hash, pdf, x.m.id, t),
-    x.db.prepare(`UPDATE fax_records SET status = 'Queued', to_number = ?, from_number = ?, sender_id = ?, pages = ?, final_doc_id = ?, final_hash = ?, updated_at = ?, rev = rev + 1
-      WHERE id = ? AND status = 'Draft' AND rev = ?`).bind(to, x.s.faxNumber, x.m.id, pages, docId, hash, t, f.id, v.rev),
+    x.db.prepare(`UPDATE fax_records SET status = 'Queued', to_number = ?, from_number = ?, sender_id = ?, pages = ?, final_doc_id = ?, final_hash = ?, scheduled_at = ?, updated_at = ?, rev = rev + 1
+      WHERE id = ? AND status = 'Draft' AND rev = ?`).bind(to, x.s.faxNumber, x.m.id, pages, docId, hash, scheduledAt, t, f.id, v.rev),
   ]);
   const now = await x.db.prepare('SELECT status FROM fax_records WHERE id = ?').bind(f.id).first<string>('status');
   if (now !== 'Queued') { await x.db.prepare("DELETE FROM fax_documents WHERE id = ? AND kind = 'final'").bind(docId).run(); fail(409, 'This draft was changed or sent by someone else. Refresh and check it.'); }
-  await faxAudit(c.env, x.m.id, f.id, 'Sent for transmission', `To ${displayNumber(to)}; ${pages} pages; final PDF sha256 ${hash}`);
+  await faxAudit(c.env, x.m.id, f.id, scheduledAt ? 'Scheduled' : 'Sent for transmission', `To ${displayNumber(to)}; ${pages} pages;${scheduledAt ? ` goes out ${torontoDateTime(scheduledAt)};` : ''} final PDF sha256 ${hash}`);
   if (v.saveContact && !f.contact_id && !(await x.db.prepare('SELECT 1 FROM fax_contacts WHERE org = ? AND fax = ?').bind(ORG, to).first())) {
     const cid = newId();
     await x.db.prepare(`INSERT INTO fax_contacts (id, org, organization, contact, fax, last_verified, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)`)
       .bind(cid, ORG, f.organization, f.attention, to, x.m.id, t, t).run();
     await x.db.prepare('UPDATE fax_records SET contact_id = ? WHERE id = ?').bind(cid, f.id).run();
   }
-  const p = providerFor(c.env)!;
-  await submitOne(c.env, x.s, p, f.id, x.m.id);
-  void runFaxScheduler(c.env).catch(e => console.error('Fax processing failed', (e as Error).message));
-  return c.json({ ok: true, pages, hash });
+  if (!scheduledAt) {
+    await submitOne(c.env, x.s, providerFor(c.env)!, f.id, x.m.id);
+    void runFaxScheduler(c.env).catch(e => console.error('Fax processing failed', (e as Error).message));
+  }
+  return c.json({ ok: true, pages, hash, scheduledAt });
+});
+
+/** Take a scheduled fax back to a draft before its time comes (to change it or send it now). */
+fax.post('/faxes/:id/unschedule', async c => {
+  const x = await who(c);
+  const f = await loadFax(c, c.req.param('id'), x);
+  if (f.sender_id !== x.m.id && x.role !== 'management') fail(403, 'Only the sender or management can change a scheduled fax.');
+  const t = nowIso();
+  const r = await x.db.prepare(`UPDATE fax_records SET status = 'Draft', scheduled_at = NULL, final_doc_id = NULL, final_hash = '', pages = 0, updated_at = ?, rev = rev + 1
+    WHERE id = ? AND status = 'Queued' AND scheduled_at > ?`).bind(t, f.id, new Date(Date.now() + 30_000).toISOString()).run();
+  if (!r.meta.changes) fail(400, 'It’s too late: this fax is already being sent.');
+  await x.db.prepare("DELETE FROM fax_documents WHERE fax_id = ? AND kind = 'final'").bind(f.id).run();
+  await faxAudit(c.env, x.m.id, f.id, 'Unscheduled', 'Back to draft');
+  return c.json({ ok: true });
 });
 
 fax.post('/faxes/:id/retry', async c => {
@@ -384,8 +440,8 @@ fax.post('/faxes/:id/duplicate', async c => {
   x.db.prepare(`INSERT INTO fax_records (id, org, ref_no, direction, status, from_number, to_number, organization, attention, subject, message, urgent, cover_sheet, contact_id, matter_id,
       sender_id, created_by, duplicated_from, created_at, updated_at) VALUES (?, ?, ?, 'out', 'Draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, ORG, refNo, x.s.faxNumber, f.to_number, f.organization, f.attention, f.subject, f.message, f.urgent, f.cover_sheet, f.contact_id, f.matter_id, x.m.id, x.m.id, f.id, t, t).exec();
-  await x.db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, position, file_name, content_type, size, pages, sha256, data, uploaded_by, created_at)
-    SELECT lower(hex(randomblob(16))), org, ?, 'upload', position, file_name, content_type, size, pages, sha256, data, ?, ? FROM fax_documents WHERE fax_id = ? AND kind = 'upload'`).bind(id, x.m.id, t, f.id).run();
+  await x.db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, position, file_name, content_type, size, pages, source_pages, source_type, page_ops, scan_status, scan_detail, sha256, data, uploaded_by, created_at)
+    SELECT lower(hex(randomblob(16))), org, ?, 'upload', position, file_name, content_type, size, pages, source_pages, source_type, page_ops, scan_status, scan_detail, sha256, data, ?, ? FROM fax_documents WHERE fax_id = ? AND kind = 'upload'`).bind(id, x.m.id, t, f.id).run();
   await faxAudit(c.env, x.m.id, id, 'Draft created', `Duplicated from ${refLabel(f.ref_no)}`);
   return c.json({ id }, 201);
 });
@@ -591,7 +647,7 @@ fax.get('/fax/settings', async c => {
     settings: s, defaults: DEFAULT_SETTINGS, logo: logo ? toApi(logo) : null,
     health: {
       provider: p?.name ?? null, missing: p ? p.ready(c.env).missing : ['FAX_PROVIDER'], webhookUrl: `${(c.env.PUBLIC_BASE_URL || '').replace(/\/$/, '')}/hooks/fax/${p?.name ?? 'telnyx'}`,
-      pendingEvents: pending, lastEventAt: lastEvent, box: boxConfigured(c.env), emailIssuesThisWeek: failedNotices,
+      pendingEvents: pending, lastEventAt: lastEvent, box: boxConfigured(c.env), scanner: scannerConfigured(c.env), emailIssuesThisWeek: failedNotices,
     },
   });
 });

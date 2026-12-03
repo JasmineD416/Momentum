@@ -339,3 +339,10 @@ code.hash{font-size:11.5px;overflow-wrap:anywhere;color:var(--muted)}
 .fax-events ul{margin:8px 0 0;padding-left:18px;font-size:13px}
 .fax-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @media print{.side,.mbar,.toolbar,.ph .acts,.hero-img{display:none!important}.shell{display:block}main{padding:0}}
+.page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:8px 0}
+.page-card{margin:0;border:1px solid var(--line);border-radius:4px;padding:8px;background:#fff;text-align:center}
+.page-card.out{opacity:.6}
+.page-card .thumb{height:160px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--soft)}
+.page-card .thumb img{max-width:140px;max-height:150px;box-shadow:0 0 0 1px var(--line);transition:transform .15s}
+.page-card figcaption{font-size:12.5px;margin:6px 0 4px}
+.page-acts{display:flex;justify-content:center;gap:2px}

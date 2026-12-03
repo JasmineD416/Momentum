@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, qs } from '../api';
 import { businessToday, clientName, fmtDate } from '../format';
 import { go, href } from '../router';
@@ -17,9 +17,10 @@ type FaxRow = {
   urgent: number; matterId: string | null; senderId: string | null; assignedId: string | null; readAt: string | null; assignedAt: string | null; processedAt: string | null; boxStatus: string;
   failureCategory: string; failureReason: string; attempts: number; nextRetryAt: string | null; deadline: string; escalatedAt: string | null; resolvedAt: string | null; legalHold: number;
   createdBy: string | null; submittedAt: string | null; completedAt: string | null; receivedAt: string | null; createdAt: string; at: string; fileNumber: string | null; clientLast: string | null; clientFirst: string | null;
-  senderName: string | null; assignedName: string | null;
+  senderName: string | null; assignedName: string | null; scheduledAt: string | null;
 };
-type Doc = { id: string; kind: string; position: number; fileName: string; size: number; pages: number; sha256: string; createdAt: string };
+type Doc = { id: string; kind: string; position: number; fileName: string; size: number; pages: number; sourcePages: number; sourceType: string; pageOps: string | null; scanStatus: string; scanDetail: string; sha256: string; createdAt: string };
+const FaxPageEditor = lazy(() => import('./FaxPages'));
 type Detail = {
   fax: FaxRow & { message: string; coverSheet: boolean; contactId: string | null; notes: string; finalHash: string; provider: string; providerRef: string | null; boxLink: string; boxError: string; resolvedNote: string; rev: number;
     failureLabel: string; failureAction: string; boxNames: { doc: string; confirmation: string } };
@@ -39,7 +40,8 @@ export const faxNumber = (e164?: string | null) => { const m = /^\+1(\d{3})(\d{3
 /** Toronto time, whatever the computer's own time zone. */
 export const fmtToronto = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const FAX_STATUS: Record<string, string> = { Draft: 'warn', Queued: 'info', Sending: 'info', Retrying: 'warn', Delivered: 'ok', Failed: 'bad', Unknown: 'warn', Cancelled: '', Received: 'pink' };
-export const FaxStatus = ({ f }: { f: Pick<FaxRow, 'status' | 'direction' | 'processedAt' | 'assignedId' | 'resolvedAt'> }) => {
+export const FaxStatus = ({ f }: { f: Pick<FaxRow, 'status' | 'direction' | 'processedAt' | 'assignedId' | 'resolvedAt'> & { scheduledAt?: string | null } }) => {
+  if (f.status === 'Queued' && f.scheduledAt && f.scheduledAt > new Date().toISOString()) return <Pill cls="info">Scheduled</Pill>;
   if (f.direction === 'in') return f.processedAt ? <Pill cls="ok">Processed</Pill> : f.assignedId ? <Pill cls="info">Assigned</Pill> : <Pill cls="pink">Unassigned</Pill>;
   return <><Pill cls={FAX_STATUS[f.status] ?? ''}>{f.status}</Pill>{f.resolvedAt && (f.status === 'Failed' || f.status === 'Unknown') ? <> <Pill>Resolved</Pill></> : null}</>;
 };
@@ -108,7 +110,7 @@ function FaxTable({ rows, empty, search = true }: { rows: FaxRow[]; empty: React
         { label: 'Client / matter', render: f => matterLabel(f) },
         { label: 'Pages', num: true, render: f => f.pages || '—' },
         { label: 'Employee', render: f => (f.direction === 'in' ? f.assignedName : f.senderName) ?? <span className="muted">—</span> },
-        { label: 'Status', render: f => <><FaxStatus f={f} />{f.boxStatus === 'Filed' && <div className="muted">Filed in Box</div>}{f.status === 'Retrying' && f.nextRetryAt && <div className="muted">Retry {fmtToronto(f.nextRetryAt)}</div>}</> },
+        { label: 'Status', render: f => <><FaxStatus f={f} />{f.boxStatus === 'Filed' && <div className="muted">Filed in Box</div>}{f.status === 'Retrying' && f.nextRetryAt && <div className="muted">Retry {fmtToronto(f.nextRetryAt)}</div>}{f.status === 'Queued' && f.scheduledAt && <div className="muted">Goes out {fmtToronto(f.scheduledAt)}</div>}</> },
         { label: '', render: f => <div className="acts-cell"><a className="btn sm" href={href(f.status === 'Draft' ? `fax-send/${f.id}` : `fax/${f.id}`)}>{f.status === 'Draft' ? 'Edit' : 'View'}</a>
           {f.status !== 'Draft' && <a className="btn sm ghost" href={`/api/faxes/${f.id}/pdf?download=1`}>Download</a>}</div> },
       ]} />
@@ -119,7 +121,7 @@ function FaxTable({ rows, empty, search = true }: { rows: FaxRow[]; empty: React
 const BOX_TITLES: Record<string, [string, string]> = {
   inbox: ['Inbox', 'Incoming faxes. Opening a fax marks it read, not processed: assign it, file it and mark it processed when it’s dealt with.'],
   sent: ['Sent', 'Every outgoing fax with its carrier result.'],
-  outbox: ['Outbox', 'Faxes queued, being sent, or waiting for an automatic retry.'],
+  outbox: ['Outbox', 'Faxes scheduled, queued, being sent, or waiting for an automatic retry.'],
   failed: ['Failed', 'Faxes that weren’t delivered (or couldn’t be confirmed). They stay here until someone resolves them.'],
   drafts: ['Drafts', 'Faxes started but not sent.'],
   all: ['All faxes', 'Search every fax you can see.'],
@@ -173,6 +175,7 @@ export function FaxSend({ id: initialId, matterId: presetMatter }: { id?: string
   const [saveContact, setSaveContact] = useState(false);
   const [confirm, setConfirm] = useState<Check | null>(null);
   const [contactQ, setContactQ] = useState(''), [matterQ, setMatterQ] = useState('');
+  const [pagesOf, setPagesOf] = useState<Doc | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const contacts = useLoad(() => api.get<{ contacts: Contact[] }>('/api/fax/contacts'), []);
   const matters = useLoad(() => api.get<{ matters: MatterLite[] }>('/api/matters'), []);
@@ -277,17 +280,18 @@ export function FaxSend({ id: initialId, matterId: presetMatter }: { id?: string
 
         <section className="card">
           <h3>Documents <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}>{docs.length ? `${docPages} pages${v.coverSheet ? ` + cover sheet = ${docPages + 1}` : ''}` : ''}</span></h3>
-          <p className="muted" style={{ marginTop: 0 }}>PDF, JPG or PNG from your computer, up to 20 MB each. Save Word and other Office files as PDF first. For a file in Box, download it, then add it here. Documents are sent in this order.</p>
+          <p className="muted" style={{ marginTop: 0 }}>PDF, Word, Excel, PowerPoint, RTF, text, TIFF, JPG or PNG from your computer, up to 20 MB each. Office and TIFF files are converted to PDF: check the preview. For a file in Box, download it, then add it here. Documents are sent in this order; use Pages to reorder, rotate or leave out pages.</p>
           {docs.length ? (
             <ol className="fax-docs">{docs.map((d, i) => (
-              <li key={d.id}><span className="grow"><a href={`/api/faxes/${id}/documents/${d.id}`} target="_blank" rel="noopener">{d.fileName}</a> <span className="muted">· {d.pages} page{d.pages === 1 ? '' : 's'}</span></span>
+              <li key={d.id}><span className="grow"><a href={`/api/faxes/${id}/documents/${d.id}`} target="_blank" rel="noopener">{d.fileName}</a> <span className="muted">· {d.pages} page{d.pages === 1 ? '' : 's'}{d.pageOps ? ` of ${d.sourcePages} (edited)` : ''}{d.sourceType && !['pdf', 'png', 'jpeg'].includes(d.sourceType) ? ` · converted from ${d.sourceType.toUpperCase()}` : ''}</span>{d.scanStatus === 'Clean' && <span className="muted" title={d.scanDetail}> · scanned</span>}</span>
+                <button className="btn sm ghost" disabled={!!busy} onClick={() => setPagesOf(d)}>Pages</button>
                 <button className="btn sm ghost" disabled={i === 0 || !!busy} onClick={() => move(i, -1)} aria-label={`Move ${d.fileName} up`}>↑</button>
                 <button className="btn sm ghost" disabled={i === docs.length - 1 || !!busy} onClick={() => move(i, 1)} aria-label={`Move ${d.fileName} down`}>↓</button>
                 <button className="btn sm ghost" disabled={!!busy} onClick={() => run('remove', async () => { await api.post(`/api/faxes/${id}/documents/${d.id}/delete`); await load(id!); })}>Remove</button></li>
             ))}</ol>
           ) : <Empty>No documents yet.</Empty>}
-          <input ref={fileInput} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" style={{ display: 'none' }} onChange={e => addFiles(e.target.files)} />
-          <div className="fax-row" style={{ marginTop: 10 }}><button className="btn" disabled={!!busy} onClick={() => fileInput.current?.click()}>{busy === 'upload' ? 'Adding…' : 'Add files'}</button>
+          <input ref={fileInput} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt" style={{ display: 'none' }} onChange={e => addFiles(e.target.files)} />
+          <div className="fax-row" style={{ marginTop: 10 }}><button className="btn" disabled={!!busy} onClick={() => fileInput.current?.click()}>{busy === 'upload' ? 'Adding and converting…' : 'Add files'}</button>
             {id && <button className="btn ghost" disabled={!!busy} onClick={() => run('preview', async () => { const fid = await save(); window.open(`/api/faxes/${fid}/pdf`, '_blank', 'noopener'); })}>Preview the whole fax</button>}</div>
         </section>
       </div>
@@ -297,6 +301,7 @@ export function FaxSend({ id: initialId, matterId: presetMatter }: { id?: string
         <button className="btn" disabled={!!busy} onClick={() => run('save', async () => { await save(); toast('Draft saved.'); })}>{busy === 'save' ? 'Saving…' : 'Save draft'}</button>
         <button className="btn primary" disabled={!!busy} onClick={review}>{busy === 'check' ? 'Checking…' : 'Review and send'}</button>
       </div>
+      {pagesOf && id && <Suspense fallback={null}><FaxPageEditor faxId={id} doc={pagesOf} onClose={() => setPagesOf(null)} onSaved={() => { load(id); toast('Pages saved.'); }} /></Suspense>}
       {confirm && id && <SendConfirm id={id} rev={rev} check={confirm} org={v.organization} saveContact={saveContact && !v.contactId} onClose={() => setConfirm(null)} />}
     </>
   );
@@ -309,19 +314,27 @@ function Input({ label, value, set, req, help }: { label: string; value: string;
 function SendConfirm({ id, rev, check, org, saveContact, onClose }: { id: string; rev: number; check: Check; org: string; saveContact: boolean; onClose: () => void }) {
   const toast = useToast();
   const [ok, setOk] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const [later, setLater] = useState(false), [when, setWhen] = useState('');
   const send = async () => {
+    if (later && !when) { setErr('Choose when to send it.'); return; }
     setBusy(true); setErr('');
     try {
-      await api.post(`/api/faxes/${id}/send`, { rev, confirm: { toNumber: check.toNumber, pages: check.pages, matterId: check.matterId }, saveContact });
-      toast('Fax sent to the carrier. You’ll be emailed the result.'); go(`fax/${id}`);
+      await api.post(`/api/faxes/${id}/send`, { rev, confirm: { toNumber: check.toNumber, pages: check.pages, matterId: check.matterId }, saveContact, scheduleAt: later ? when : '' });
+      toast(later ? 'Fax scheduled. You can take it back to a draft until it goes out.' : 'Fax sent to the carrier. You’ll be emailed the result.'); go(`fax/${id}`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   return (
     <Modal title="Check before sending" onClose={onClose} footer={<>
       <button className="btn ghost" onClick={onClose}>Back to the draft</button>
-      <button className="btn primary" disabled={!ok || busy} onClick={send}>{busy ? 'Sending…' : 'Send fax'}</button></>}>
+      <button className="btn primary" disabled={!ok || busy} onClick={send}>{busy ? 'Sending…' : later ? 'Schedule fax' : 'Send fax'}</button></>}>
       <DefList items={[['Send to', <strong>{org} · {check.toDisplay}</strong>], ['Client / matter', check.matter || 'None'], ['Pages', `${check.pages} (including the cover sheet, if any)`], ['Estimated carrier cost', `about US$${check.estUsd.toFixed(3)}`]]} />
       <iframe className="fax-preview" title="Fax preview" src={`/api/faxes/${id}/pdf`} />
+      <div className="fax-row" style={{ marginTop: 12 }}>
+        <label className="chk"><input type="radio" name="when" checked={!later} onChange={() => setLater(false)} /> Send now</label>
+        <label className="chk"><input type="radio" name="when" checked={later} onChange={() => setLater(true)} /> Schedule for</label>
+        {later && <input type="datetime-local" aria-label="Send at (Toronto time)" value={when} onChange={e => setWhen(e.target.value)} />}
+        {later && <span className="muted">Toronto time, up to 30 days ahead</span>}
+      </div>
       <label className="chk" style={{ marginTop: 12 }}><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> I’ve checked the destination number, the matter, the page count and the preview.</label>
       {err && <p className="err" role="alert">{err}</p>}
       <p className="note">This exact PDF is kept with the fax record. Fax isn’t encrypted end to end; don’t send what shouldn’t travel by fax.</p>
@@ -344,12 +357,14 @@ export function FaxDetail({ id }: { id: string }) {
       const out = f.direction === 'out';
       const finalDoc = documents.find(x => x.kind === 'final' || x.kind === 'inbound');
       const unresolved = (f.status === 'Failed' || f.status === 'Unknown') && !f.resolvedAt;
+      const scheduled = f.status === 'Queued' && !!f.scheduledAt && f.scheduledAt > new Date().toISOString();
+      const flagged = finalDoc?.scanStatus === 'Infected';
       return (
         <>
           <PageHead title={`${out ? 'Outgoing' : 'Incoming'} fax ${ref(f.refNo)}`} crumb={<a href={href(out ? (unresolved ? 'fax-list/failed' : 'fax-list/sent') : 'fax-list/inbox')}>← {out ? (unresolved ? 'Failed' : 'Sent') : 'Inbox'}</a>}
             sub={<><FaxStatus f={f} /> {f.urgent ? <Pill cls="bad">Urgent</Pill> : null} {f.legalHold ? <Pill cls="warn">Legal hold</Pill> : null} {f.escalatedAt ? <Pill cls="bad">Escalated</Pill> : null}</>}
             actions={<>
-              {finalDoc && <a className="btn" href={`/api/faxes/${f.id}/pdf?download=1`}>Download PDF</a>}
+              {finalDoc && !flagged && <a className="btn" href={`/api/faxes/${f.id}/pdf?download=1`}>Download PDF</a>}
               {out && <a className="btn" href={`/api/faxes/${f.id}/confirmation?download=1`}>Confirmation</a>}
               {out && <button className="btn" onClick={() => act(async () => { const r = await api.post<{ id: string }>(`/api/faxes/${f.id}/duplicate`); go(`fax-send/${r.id}`); }, 'Copied to a new draft.')}>Duplicate as draft</button>}
             </>} />
@@ -365,6 +380,10 @@ export function FaxDetail({ id }: { id: string }) {
               </div>
             </section>
           )}
+          {scheduled && <section className="card fax-alert"><h3>Scheduled</h3><p style={{ margin: 0 }}>Goes out {fmtToronto(f.scheduledAt)} (Toronto time).</p>
+            {can.retry && <div className="fax-row" style={{ marginTop: 10 }}><button className="btn" onClick={() => act(async () => { await api.post(`/api/faxes/${f.id}/unschedule`); go(`fax-send/${f.id}`); }, 'Back to draft.')}>Back to draft</button>
+              <button className="btn ghost" onClick={() => act(() => api.post(`/api/faxes/${f.id}/cancel`), 'Cancelled.')}>Cancel it</button></div>}</section>}
+          {flagged && <section className="card fax-alert bad"><h3>Flagged by the virus scanner</h3><p style={{ margin: 0 }}>{finalDoc?.scanDetail}. The fax is kept for the record but can’t be opened or downloaded in Momentum. Management has been told.</p></section>}
           {f.status === 'Retrying' && <section className="card fax-alert warn"><h3>Retrying automatically</h3><p style={{ margin: 0 }}>{f.failureLabel}: {f.failureReason}. Next attempt {fmtToronto(f.nextRetryAt)}.</p>
             {can.retry && <div className="fax-row" style={{ marginTop: 10 }}><button className="btn" onClick={() => act(() => api.post(`/api/faxes/${f.id}/cancel`), 'Cancelled.')}>Cancel the retry</button></div>}</section>}
           {f.resolvedAt && <p className="note">Resolved {fmtToronto(f.resolvedAt)}: {f.resolvedNote}</p>}
@@ -397,13 +416,15 @@ export function FaxDetail({ id }: { id: string }) {
                 ['Saved contact', contact ? `${contact.organization}${contact.contact ? ` · ${contact.contact}` : ''}` : ''],
                 ['Box', f.boxStatus === 'Filed' ? <Ext href={f.boxLink}>Filed</Ext> : f.boxStatus === 'Failed' ? <span style={{ color: 'var(--bad)' }}>Failed: {f.boxError}</span> : f.boxStatus || 'Not filed'],
                 ['Notes', <span className="pre-wrap">{f.notes}</span>],
+                ['Virus scan', finalDoc?.scanStatus ? `${finalDoc.scanStatus}${finalDoc.scanDetail ? ` (${finalDoc.scanDetail})` : ''}` : ''],
+                ...(out && f.scheduledAt ? [['Scheduled for', fmtToronto(f.scheduledAt)] as [string, string]] : []),
                 ['Document fingerprint', f.finalHash ? <code className="hash" title="SHA-256 of the exact PDF sent or received">{f.finalHash}</code> : ''],
               ]} />
               {out && f.message && <><h4 className="fax-h4">Cover message</h4><p className="pre-wrap" style={{ marginTop: 0 }}>{f.message}</p></>}
             </section>
             <section className="card">
               <h3>Document</h3>
-              {finalDoc ? <iframe className="fax-preview" title={`Fax ${ref(f.refNo)}`} src={`/api/faxes/${f.id}/pdf`} /> : <Empty>No document stored. See the notes.</Empty>}
+              {flagged ? <Empty>Flagged by the virus scanner: not shown.</Empty> : finalDoc ? <iframe className="fax-preview" title={`Fax ${ref(f.refNo)}`} src={`/api/faxes/${f.id}/pdf`} /> : <Empty>No document stored. See the notes.</Empty>}
             </section>
           </div>
 
@@ -571,7 +592,7 @@ export function FaxReports({ from: f0, to: t0 }: { from?: string; to?: string })
 
 /* ---------------- Settings ---------------- */
 type SettingsData = { settings: Record<string, any>; logo: { id: string; fileName: string } | null;
-  health: { provider: string | null; missing: string[]; webhookUrl: string; pendingEvents: number; lastEventAt: string | null; box: boolean; emailIssuesThisWeek: number } };
+  health: { provider: string | null; missing: string[]; webhookUrl: string; pendingEvents: number; lastEventAt: string | null; box: boolean; scanner: boolean; emailIssuesThisWeek: number } };
 type Audit = { log: { seq: number; at: string; action: string; detail: string; faxId: string | null; refNo: number | null; actorName: string | null }[]; chain: { ok: boolean; entries: number; brokenAt: number | null };
   notices: { kind: string; subject: string; status: string; error: string; recipients: string; createdAt: string }[] };
 const list = (v: unknown) => String(v ?? '').split(/[,\n;]+/).map(s => s.trim()).filter(Boolean);
@@ -601,7 +622,8 @@ export function FaxSettings() {
               ['Status', h.missing.length ? <span style={{ color: 'var(--bad)' }}>Not ready. Missing on the server: {h.missing.join(', ')}</span> : x.faxNumber ? <span style={{ color: 'var(--ok)' }}>Ready</span> : 'Connected; set the fax number below'],
               ['Webhook address for the carrier', <code className="hash">{h.webhookUrl}</code>],
               ['Last carrier event', fmtToronto(h.lastEventAt)], ['Events waiting to be processed', String(h.pendingEvents)],
-              ['Box filing', h.box ? 'Connected' : 'Not connected (staff paste Box links by hand)'], ['Email problems this week', h.emailIssuesThisWeek ? <span style={{ color: 'var(--bad)' }}>{h.emailIssuesThisWeek} (see Notifications below)</span> : 'None'],
+              ['Box filing', h.box ? 'Connected' : 'Not connected (staff paste Box links by hand)'],
+              ['Virus scanning', h.scanner ? 'On (ClamAV): uploads and received faxes are scanned' : 'Off. Turning it on needs a server with 4 GB of memory (GO-LIVE.md, section 14.6)'], ['Email problems this week', h.emailIssuesThisWeek ? <span style={{ color: 'var(--bad)' }}>{h.emailIssuesThisWeek} (see Notifications below)</span> : 'None'],
             ]} />
           </section>
           <section className="card"><h3>Number and cover sheet <span><a className="btn sm" href="/api/fax/settings/sample-cover" target="_blank" rel="noopener">Preview cover sheet</a></span></h3>

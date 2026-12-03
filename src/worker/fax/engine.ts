@@ -5,7 +5,8 @@ import { fail, newId, nowIso } from '../util';
 import { boxConfigured, boxFileLink, findSubfolder, folderIdFromLink, uploadFile } from './box';
 import { displayNumber, faxAudit, loadSettings, ORG, refLabel, sha256Hex, torontoDate, torontoDateTime, torontoHour, type FaxSettings } from './core';
 import { notify, faxLink, memberEmail, recipients } from './notify';
-import { combine, confirmationPdf, countPages, coverSheet } from './pdf';
+import { applyPageOps, combine, confirmationPdf, countPages, coverSheet, type PageOp } from './pdf';
+import { scanBytes, scannerConfigured, type ScanResult } from './scan';
 import { INVALID_NUMBER, providerFor, simulated, type CarrierEvent, type FaxProvider } from './provider';
 
 /**
@@ -66,9 +67,10 @@ export function mediaLinkValid(env: Env, docId: string, exp: string, sig: string
 }
 
 /* ---------------- Building the fax PDF ---------------- */
-export async function buildFaxPdf(env: Env, s: FaxSettings, fax: Row) {
+/** The whole fax as it will be sent. `coverDate` is the date printed on the cover sheet (the scheduled time for a scheduled fax). */
+export async function buildFaxPdf(env: Env, s: FaxSettings, fax: Row, coverDate: string = nowIso()) {
   const db = env.DB;
-  const { results: docs } = await db.prepare("SELECT data, pages FROM fax_documents WHERE fax_id = ? AND kind = 'upload' ORDER BY position, created_at").bind(fax.id).all<{ data: Uint8Array; pages: number }>();
+  const { results: docs } = await db.prepare("SELECT data, pages, page_ops FROM fax_documents WHERE fax_id = ? AND kind = 'upload' ORDER BY position, created_at").bind(fax.id).all<{ data: Uint8Array; pages: number; page_ops: string | null }>();
   const docPages = docs.reduce((n, d) => n + d.pages, 0);
   const parts: Uint8Array[] = [];
   if (fax.cover_sheet) {
@@ -79,11 +81,11 @@ export async function buildFaxPdf(env: Env, s: FaxSettings, fax: Row) {
     ]);
     parts.push(await coverSheet({
       settings: s, refNo: fax.ref_no, organization: fax.organization, attention: fax.attention, toNumber: fax.to_number, fromNumber: s.faxNumber,
-      senderName: sender?.name ?? '', senderTitle: sender?.title ?? '', date: torontoDateTime(nowIso()), totalPages: docPages + 1,
+      senderName: sender?.name ?? '', senderTitle: sender?.title ?? '', date: torontoDateTime(coverDate), totalPages: docPages + 1,
       subject: fax.subject, fileNo: matter ?? '', message: fax.message, urgent: !!fax.urgent, logo: logo ? { bytes: logo.data, type: logo.content_type } : null,
     }));
   }
-  for (const d of docs) parts.push(d.data);
+  for (const d of docs) parts.push(await applyPageOps(d.data, d.page_ops ? (JSON.parse(d.page_ops) as PageOp[]) : null));
   return combine(parts);
 }
 
@@ -241,22 +243,29 @@ async function applyInbound(env: Env, s: FaxSettings, p: FaxProvider, ev: Carrie
   const contact = from ? await db.prepare('SELECT id, organization FROM fax_contacts WHERE org = ? AND (fax = ? OR alt_fax = ?) ORDER BY last_verified DESC LIMIT 1').bind(ORG, from, from).first<Row>() : null;
   const id = newId(), docId = bytes ? newId() : null, t = nowIso(), receivedAt = ev.occurredAt ?? t;
   const hash = bytes ? await sha256Hex(bytes) : '';
-  const notes = [pl.partial_content ? 'The carrier marked this fax as only partly received.' : '', docError].filter(Boolean).join('\n');
+  let scan: ScanResult = { status: '', detail: '' };
+  if (bytes && scannerConfigured(env)) {
+    try { scan = await scanBytes(env, bytes); }
+    catch (err) { if (e.tries < MAX_EVENT_TRIES - 1) throw err; scan = { status: '', detail: `Not scanned: ${(err as Error).message}` }; }
+  }
+  const notes = [pl.partial_content ? 'The carrier marked this fax as only partly received.' : '', docError,
+    scan.status === 'Infected' ? `The virus scanner flagged this fax (${scan.detail}). It is kept but can’t be opened or downloaded in Momentum. Management has been told.` : ''].filter(Boolean).join('\n');
   const refNo = nextRefSync(db);
   db.prepare(`INSERT INTO fax_records (id, org, ref_no, direction, status, from_number, to_number, organization, contact_id, pages, pages_sent, final_doc_id, final_hash, provider, provider_ref,
       notes, received_at, completed_at, created_at, updated_at) VALUES (?, ?, ?, 'in', 'Received', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, ORG, refNo, from, to, contact?.organization ?? '', contact?.id ?? null, pages, pages, docId, hash, p.name, ref, notes, receivedAt, receivedAt, t, t).exec();
   if (bytes && docId) {
-    await db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, file_name, content_type, size, pages, sha256, data, created_at) VALUES (?, ?, ?, 'inbound', ?, 'application/pdf', ?, ?, ?, ?, ?)`)
-      .bind(docId, ORG, id, `Fax_IN_${refLabel(refNo)}.pdf`, bytes.length, pages, hash, bytes, t).run();
+    await db.prepare(`INSERT INTO fax_documents (id, org, fax_id, kind, file_name, content_type, size, pages, source_pages, source_type, sha256, data, scan_status, scan_detail, created_at) VALUES (?, ?, ?, 'inbound', ?, 'application/pdf', ?, ?, ?, 'pdf', ?, ?, ?, ?, ?)`)
+      .bind(docId, ORG, id, `Fax_IN_${refLabel(refNo)}.pdf`, bytes.length, pages, pages, hash, bytes, scan.status, scan.detail, t).run();
   }
-  await faxAudit(env, null, id, 'Received', `From ${displayNumber(from)}; ${pages} pages; carrier ref ${ref}${docError ? '; document missing' : ''}`);
+  await faxAudit(env, null, id, 'Received', `From ${displayNumber(from)}; ${pages} pages; carrier ref ${ref}${docError ? '; document missing' : ''}${scan.status ? `; virus scan: ${scan.status}` : ''}`);
+  if (scan.status === 'Infected') await faxAudit(env, null, id, 'Virus found', scan.detail);
   const r = await recipients(db, s);
   await notify(env, s, {
     key: `received:${id}`, faxId: id, kind: 'Received', to: [...r.intake, ...r.management],
     subject: `Incoming Fax Received | ${pages} Pages | ${displayNumber(from) || 'Unknown number'}`, intro: 'A fax has arrived and needs to be reviewed and assigned.',
     rows: [['Received', torontoDateTime(receivedAt)], ['From', `${contact?.organization ? `${contact.organization} ` : ''}${displayNumber(from) || 'Number withheld'}`], ['Pages', String(pages)], ['Reference', refLabel(refNo)],
-      ['Status', docError ? 'Received, document missing' : 'Unassigned']],
+      ['Status', scan.status === 'Infected' ? 'Flagged by the virus scanner: don’t open it outside Momentum' : docError ? 'Received, document missing' : 'Unassigned']],
     link: faxLink(env, `fax/${id}`), linkLabel: 'Review in Momentum',
   });
   return id;
@@ -270,7 +279,7 @@ async function applyInbound(env: Env, s: FaxSettings, p: FaxProvider, ev: Carrie
 export async function submitOne(env: Env, s: FaxSettings, p: FaxProvider, faxId: string, requestedBy: string | null, now = new Date()) {
   const db = env.DB, t = iso(now);
   const claimed = await db.prepare(`UPDATE fax_records SET status = 'Sending', attempts = attempts + 1, next_retry_at = NULL, submitted_at = COALESCE(submitted_at, ?), updated_at = ?, rev = rev + 1
-    WHERE id = ? AND (status = 'Queued' OR (status = 'Retrying' AND next_retry_at <= ?))`).bind(t, t, faxId, t).run();
+    WHERE id = ? AND ((status = 'Queued' AND (scheduled_at IS NULL OR scheduled_at <= ?4)) OR (status = 'Retrying' AND next_retry_at <= ?4))`).bind(t, t, faxId, t).run();
   if (!claimed.meta.changes) return false;
   const fax = (await db.prepare('SELECT * FROM fax_records WHERE id = ?').bind(faxId).first<Row>())!;
   const transId = newId();
@@ -536,7 +545,7 @@ export function runFaxScheduler(env: Env, now = new Date()): Promise<RunResult> 
     if (p) {
       await flushSimulated(env);
       out.events += await processEvents(env, s, p);
-      const { results } = await env.DB.prepare(`SELECT id, status, sender_id FROM fax_records WHERE org = ? AND (status = 'Queued' OR (status = 'Retrying' AND next_retry_at <= ?)) ORDER BY submitted_at LIMIT 20`).bind(ORG, iso(now)).all<Row>();
+      const { results } = await env.DB.prepare(`SELECT id, status, sender_id FROM fax_records WHERE org = ?1 AND ((status = 'Queued' AND (scheduled_at IS NULL OR scheduled_at <= ?2)) OR (status = 'Retrying' AND next_retry_at <= ?2)) ORDER BY COALESCE(scheduled_at, submitted_at) LIMIT 20`).bind(ORG, iso(now)).all<Row>();
       for (const f of results) if (await submitOne(env, s, p, f.id, f.status === 'Queued' ? f.sender_id : null, now)) out.submitted++;
       await flushSimulated(env);
       out.events += await processEvents(env, s, p);

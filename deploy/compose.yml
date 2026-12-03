@@ -44,7 +44,21 @@ services:
       - data:/data
       - ./litestream.yml:/etc/litestream.yml:ro
 
+  # Virus scanning for the Fax Centre (ClamAV). Uses about 1.2 GB of memory: turn on only with 4 GB or more on the server,
+  # by adding "antivirus" to COMPOSE_PROFILES and CLAMAV_HOST=clamav in .env (GO-LIVE.md section 14.6).
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    profiles: [antivirus]
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    expose:
+      - "3310"
+    volumes:
+      - clamav_db:/var/lib/clamav
+
 volumes:
   data:
   caddy_data:
   caddy_config:
+  clamav_db:

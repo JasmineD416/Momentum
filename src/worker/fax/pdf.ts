@@ -1,5 +1,7 @@
-import { PDFDocument, PDFName, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import type { Env } from '../env';
 import { fail } from '../util';
+import { officeMatches, officeToPdf, OFFICE_EXTS, tiffToPdf } from './convert';
 import { displayNumber, refLabel, torontoDateTime, type FaxSettings } from './core';
 
 /**
@@ -19,18 +21,21 @@ const MUTED = rgb(0.38, 0.38, 0.42);
 const RED = rgb(0.72, 0.1, 0.12);
 
 const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.slice(from, to));
-export type FaxFileKind = { type: 'application/pdf' | 'image/png' | 'image/jpeg'; ext: string };
+export type FaxFileKind = { type: 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/tiff' | 'office'; ext: string };
+export const FAX_FILE_TYPES = 'PDF, JPG, PNG, TIFF, Word, Excel, PowerPoint, OpenDocument, RTF or plain text';
 
-/** Decide the type from the file's contents. Formats a fax can't be made from yet get a clear message. */
+/** Decide the type from the file's contents (Office files by extension plus a contents check). */
 export function faxFileKind(b: Uint8Array, name: string): FaxFileKind {
   const ext = (name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? '').toLowerCase();
   if (ascii(b, 0, 5) === '%PDF-') return { type: 'application/pdf', ext: 'pdf' };
   if (b[0] === 0x89 && ascii(b, 1, 4) === 'PNG') return { type: 'image/png', ext: 'png' };
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { type: 'image/jpeg', ext: 'jpg' };
-  if (ascii(b, 0, 4) === 'II*\0' || ascii(b, 0, 4) === 'MM\0*') fail(415, 'TIFF files can’t be added yet. Open it and save or print it as a PDF, then add the PDF.');
-  if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'rtf', 'txt', 'odt'].includes(ext))
-    return fail(415, 'Save Word, Excel and other Office files as PDF first (File › Save As › PDF), then add the PDF, so you can check exactly what will be sent.');
-  return fail(415, 'Add PDF, JPG or PNG files.');
+  if (ascii(b, 0, 4) === 'II*\0' || ascii(b, 0, 4) === 'MM\0*') return { type: 'image/tiff', ext: 'tif' };
+  if ((OFFICE_EXTS as readonly string[]).includes(ext)) {
+    if (!officeMatches(b, ext)) fail(415, `That file isn’t a valid .${ext} file. Open it and save it again, or save it as PDF.`);
+    return { type: 'office', ext };
+  }
+  return fail(415, `Add ${FAX_FILE_TYPES} files.`);
 }
 
 /** Characters the built-in PDF fonts can draw (Windows-1252); anything else becomes "?". */
@@ -55,8 +60,13 @@ async function loadPdf(bytes: Uint8Array) {
   return src;
 }
 
-/** Turn an upload into a fax-ready PDF and count its pages. */
-export async function normalizeUpload(bytes: Uint8Array, kind: FaxFileKind): Promise<{ pdf: Uint8Array; pages: number }> {
+/** Turn an upload into a fax-ready PDF and count its pages. TIFF and Office files are converted first. */
+export async function normalizeUpload(bytes: Uint8Array, kind: FaxFileKind, env?: Env): Promise<{ pdf: Uint8Array; pages: number }> {
+  if (kind.type === 'image/tiff') return normalizeUpload(await tiffToPdf(bytes), { type: 'application/pdf', ext: 'pdf' });
+  if (kind.type === 'office') {
+    if (!env) fail(415, 'Office files can’t be converted here.');
+    return normalizeUpload(await officeToPdf(env!, bytes, kind.ext), { type: 'application/pdf', ext: 'pdf' });
+  }
   const out = await PDFDocument.create();
   if (kind.type === 'application/pdf') {
     const src = await loadPdf(bytes);
@@ -73,6 +83,20 @@ export async function normalizeUpload(bytes: Uint8Array, kind: FaxFileKind): Pro
   const pages = out.getPageCount();
   if (pages > MAX_FAX_PAGES) fail(413, `A fax can have up to ${MAX_FAX_PAGES} pages.`);
   return { pdf: await out.save(), pages };
+}
+
+/** Pages to send from one document, in order, each with an extra rotation. */
+export type PageOp = { p: number; r: 0 | 90 | 180 | 270 };
+export async function applyPageOps(bytes: Uint8Array, ops: PageOp[] | null) {
+  if (!ops) return bytes;
+  const src = await PDFDocument.load(bytes);
+  const out = await PDFDocument.create();
+  const copied = await out.copyPages(src, ops.map(o => o.p));
+  copied.forEach((page, i) => {
+    if (ops[i].r) page.setRotation(degrees((page.getRotation().angle + ops[i].r) % 360));
+    out.addPage(page);
+  });
+  return out.save();
 }
 
 function scrub(p: PDFPage) {

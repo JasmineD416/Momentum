@@ -7,6 +7,8 @@ COPY . .
 RUN npm run build
 
 FROM node:24-alpine
+# LibreOffice converts Word, Excel and PowerPoint files to PDF for the Fax Centre (headless; macros never run).
+RUN apk add --no-cache libreoffice-writer libreoffice-calc libreoffice-impress font-liberation font-dejavu
 ENV NODE_ENV=production \
     ENVIRONMENT=production \
     HOST=0.0.0.0 \
@@ -14,7 +16,8 @@ ENV NODE_ENV=production \
     TRUST_PROXY=1 \
     DATABASE_PATH=/data/momentum.db \
     STATIC_DIR=/app/client \
-    MIGRATIONS_DIR=/app/migrations
+    MIGRATIONS_DIR=/app/migrations \
+    OFFICE_CONVERTER=soffice
 WORKDIR /app
 COPY --from=build /src/dist/server ./server
 COPY --from=build /src/dist/client ./client

@@ -55,6 +55,9 @@ const env: Env = {
   BOX_CLIENT_ID: cfg.BOX_CLIENT_ID,
   BOX_CLIENT_SECRET: cfg.BOX_CLIENT_SECRET,
   BOX_ENTERPRISE_ID: cfg.BOX_ENTERPRISE_ID,
+  CLAMAV_HOST: cfg.CLAMAV_HOST,
+  CLAMAV_PORT: cfg.CLAMAV_PORT,
+  OFFICE_CONVERTER: cfg.OFFICE_CONVERTER,
 };
 if (env.ENVIRONMENT !== 'production' && env.ENVIRONMENT !== 'development') throw new Error('ENVIRONMENT must be "production" or "development".');
 
