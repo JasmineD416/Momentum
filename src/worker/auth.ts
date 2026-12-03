@@ -53,6 +53,9 @@ const UPLOADS = [
   { path: /^\/api\/claims\/[^/]+\/invoices$/, max: MAX_INVOICE_BYTES },
   { path: /^\/api\/chat\/[^/]+\/files$/, max: MAX_TEAM_FILE_BYTES },
   { path: /^\/api\/library\/[^/]+\/file$/, max: MAX_TEAM_FILE_BYTES },
+  { path: /^\/api\/faxes\/[^/]+\/documents$/, max: MAX_TEAM_FILE_BYTES },
+  { path: /^\/api\/fax\/settings\/logo$/, max: 2 * 1024 * 1024 },
+  { path: /^\/api\/fax\/simulate\/incoming$/, max: MAX_TEAM_FILE_BYTES },
 ];
 
 /** Mutations must come from this site as JSON (blocks cross-site form posts). */

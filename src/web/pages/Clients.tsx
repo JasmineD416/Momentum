@@ -5,6 +5,7 @@ import { clientName, fmtDate, money } from '../format';
 import { go, href } from '../router';
 import { memberOptions, useSession } from '../session';
 import { DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { ClientFaxHistory } from './Fax';
 
 type ClientRow = { id: string; lastName: string; firstName: string; dob: string; email: string; phone: string; address: string; instructions: string; rev: number; files: { id: string; fileNumber: string; status: string }[] };
 type Matter = { id: string; clientId: string; fileNumber: string; caseType: string; lossDate: string; lawyerId: string | null; staffId: string | null; status: string; opened: string; closed: string; closingReason: string; boxLink: string; notes: string; rev: number; lawyerName?: string; staffName?: string; checklistTotal: number; checklistDone: number };
@@ -113,6 +114,7 @@ export function ClientDetail({ id }: { id: string }) {
               ]} />
           ) : <Empty>No matters yet.</Empty>}
         </section>
+        {matters.length > 0 && <ClientFaxHistory clientId={client.id} matters={matters} />}
         {editing && <ClientForm client={client} onClose={() => setEditing(false)} onSaved={() => d.reload()} />}
         {matterForm && <MatterForm clientId={client.id} matter={matterForm === 'new' ? undefined : matterForm} onClose={() => setMatterForm(null)} onSaved={d.reload} />}
       </>

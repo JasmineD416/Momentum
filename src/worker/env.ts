@@ -40,6 +40,22 @@ export interface Env {
   PUBLIC_BASE_URL?: string;
   /** Messages sent per scheduler run (once a minute). Default 100. */
   SEND_BATCH_SIZE?: string;
+
+  /* ---------- Fax Centre (see GO-LIVE.md, "Fax Centre") ---------- */
+  /** "telnyx" sends real faxes; "simulated" pretends to (development and tests only). Unset = Fax Centre can't send yet. */
+  FAX_PROVIDER?: string;
+  /** Secret: Telnyx API v2 key (Mission Control › API keys). */
+  TELNYX_API_KEY?: string;
+  /** The Telnyx fax application (connection) id used to send. */
+  TELNYX_CONNECTION_ID?: string;
+  /** Telnyx webhook signing public key (Mission Control › Keys & credentials › Public key), base64. */
+  TELNYX_PUBLIC_KEY?: string;
+  /** Secret (at least 32 characters): signs the short-lived links Telnyx uses to fetch a fax document. */
+  FAX_MEDIA_SECRET?: string;
+  /** Optional Box filing: a Box Custom App using Client Credentials Grant, with access to the matter folders. */
+  BOX_CLIENT_ID?: string;
+  BOX_CLIENT_SECRET?: string;
+  BOX_ENTERPRISE_ID?: string;
 }
 
 export interface Member {

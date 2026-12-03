@@ -30,16 +30,22 @@ import { Programs } from './pages/Programs';
 import { Properties, PropertyDetail } from './pages/Properties';
 import { TeamWorkspace } from './pages/Team';
 import { TaskTrackers } from './pages/Trackers';
+import { FaxContacts, FaxDetail, FaxList, FaxOverview, FaxReports, FaxSend, FaxSettings, PrinterIcon, useFaxUnread } from './pages/Fax';
 import { StaffUpdates } from './pages/Updates';
 
-type NavItem = { path: string; label: string } | { heading: string };
-type NavGroup = { title: string; division?: string; admin?: boolean; items: NavItem[] };
+type NavItem = { path: string; label: string; admin?: boolean } | { heading: string };
+type NavGroup = { title: string; division?: string; admin?: boolean; icon?: ReactNode; items: NavItem[] };
 
 const NAV: NavGroup[] = [
   { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
     { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
     { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
   { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
+  { title: 'Fax Centre', division: 'jdco', icon: <PrinterIcon />, items: [
+    { path: 'fax', label: 'Overview' }, { path: 'fax-send', label: 'Send fax' }, { path: 'fax-list/inbox', label: 'Inbox' }, { path: 'fax-list/sent', label: 'Sent' },
+    { path: 'fax-list/outbox', label: 'Outbox' }, { path: 'fax-list/failed', label: 'Failed' }, { path: 'fax-list/drafts', label: 'Drafts' }, { path: 'fax-contacts', label: 'Contacts' },
+    { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
+  ] },
   { title: 'Marketing', division: 'marketing', items: [
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
     { heading: 'Planning and spend' }, { path: 'campaigns', label: 'Campaigns and results' }, { path: 'programs', label: 'Marketing programs' }, { path: 'mk-expenses', label: 'Marketing expenses' },
@@ -65,6 +71,8 @@ const MARKETING_PAGES = ['mk-contacts', 'mk-contact', 'companies', 'opportunitie
 /** Screens mirror the server's rules so people never see a page they can't use (the server still checks every request). */
 function allowed(me: Me, p: string, id: string) {
   if (['clients', 'client', 'checklist', 'pncs', 'pnc', 'counsel', 'expenses'].includes(p)) return hasDiv(me, 'jdco');
+  if (p === 'fax-reports' || p === 'fax-settings') return hasDiv(me, 'jdco') && isAdmin(me);
+  if (p.startsWith('fax')) return hasDiv(me, 'jdco');
   if (MARKETING_PAGES.includes(p)) return hasDiv(me, 'marketing');
   if (p === 'properties' || p === 'property') return hasDiv(me, 'properties');
   if (p === 'contacts') return hasDiv(me, id);
@@ -113,6 +121,13 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'mailing': return { active: 'mailings', page: <MailingDetail key={id} id={id} /> };
     case 'properties': return id === 'former' ? { active: 'properties/former', page: <Properties key="former" former /> } : { active: 'properties', page: <Properties key="current" /> };
     case 'property': return { active: 'properties', page: <PropertyDetail key={id} id={id} /> };
+    case 'fax': return id ? { active: 'fax', page: <FaxDetail key={id} id={id} /> } : { active: 'fax', page: <FaxOverview /> };
+    case 'fax-send': return { active: 'fax-send', page: <FaxSend key={id || 'new'} id={id || undefined} /> };
+    case 'fax-send-matter': return { active: 'fax-send', page: <FaxSend key={`m-${id}`} matterId={id} /> };
+    case 'fax-list': return { active: `fax-list/${id || 'all'}`, page: <FaxList key={parts.join('/')} box={id || 'all'} preset={parts[2] ?? ''} /> };
+    case 'fax-contacts': return { active: 'fax-contacts', page: <FaxContacts /> };
+    case 'fax-reports': return { active: 'fax-reports', page: <FaxReports key={parts.join('/')} from={parts[1]} to={parts[2]} /> };
+    case 'fax-settings': return { active: 'fax-settings', page: <FaxSettings /> };
     case 'imports': return { active: 'imports', page: <Imports /> };
     case 'people': return { active: 'people', page: <People /> };
     default: return { active: 'overview', page: <Overview /> };
@@ -129,7 +144,8 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
   const heroKey = allowed(me, parts[0] || 'overview', parts[1] || '') ? HERO[parts[0] || 'overview'] : undefined;
   const unread = useUnreadAnnouncements(parts.join('/'));
   const unreadMessages = useUnreadMessages(parts.join('/'));
-  const badges: Record<string, number> = { announcements: unread, messages: unreadMessages };
+  const unreadFaxes = useFaxUnread(hasDiv(me, 'jdco'), parts.join('/'));
+  const badges: Record<string, number> = { announcements: unread, messages: unreadMessages, 'fax-list/inbox': unreadFaxes };
   const groups = NAV.filter(g => (!g.division || hasDiv(me, g.division)) && (!g.admin || isAdmin(me)));
   return (
     <>
@@ -139,8 +155,8 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
           <div className="brand"><div className="wordmark">MOMENTUM</div><div className="byline">By Jasmine Daya, Law Girl</div></div>
           {groups.map(g => (
             <div className="navg" key={g.title}>
-              <h4>{g.title}</h4>
-              {g.items.map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
+              <h4>{g.icon}{g.title}</h4>
+              {g.items.filter(i => !('admin' in i && i.admin) || isAdmin(me)).map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
                 <a key={i.path} href={href(i.path)} className={i.path === active ? 'on' : undefined} aria-current={i.path === active ? 'page' : undefined}><span>{i.label}</span>{badges[i.path] > 0 && <span className="nav-badge" aria-label={`${badges[i.path]} unread`}>{badges[i.path]}</span>}</a>
               ))}
             </div>

@@ -5,6 +5,7 @@ import type { AppEnv } from '../env';
 import { checkStaff, hasDivision, hasFirm, isAdmin } from '../policy';
 import { audit, body, dateStr, fail, newId, nowIso, rev, rowsToApi, text } from '../util';
 import { canSeeProgram } from './campaigns';
+import { faxRole, loadSettings as loadFaxSettings, seesAll as seesAllFaxes } from '../fax/core';
 
 /**
  * The attention centre: alerts derived from work the person is allowed to see, plus personal reminders.
@@ -56,6 +57,23 @@ attention.get('/attention', async c => {
       const d = JSON.parse(p.data || '{}') as Record<string, string>;
       for (const [k, label] of [['limitationDate', 'Limitation date'], ['noticeDate', 'Notice date']] as const)
         if (d[k] && d[k] >= today && d[k] <= addDays(today, 30)) alerts.push({ key: `pnc-${k}:${p.id}:${d[k]}`, kind: label, title: p.name, detail: 'Within 30 days', date: d[k], link: `pnc/${p.id}` });
+    }
+    // Fax Centre: unassigned incoming faxes (intake and management), faxes assigned to this person, unresolved failures and Box filing problems.
+    const fs = await loadFaxSettings(db);
+    const all = seesAllFaxes(faxRole(m, fs));
+    const { results: faxes } = await db.prepare(`SELECT id, ref_no, direction, status, from_number, to_number, organization, pages, assigned_id, sender_id, failure_reason, box_status, box_error,
+        received_at, updated_at, COALESCE(received_at, submitted_at, created_at) AS at FROM fax_records
+      WHERE (direction = 'in' AND status = 'Received' AND processed_at IS NULL AND ((assigned_id IS NULL AND ?1) OR assigned_id = ?2))
+         OR (direction = 'out' AND status IN ('Failed', 'Unknown') AND resolved_at IS NULL AND (?1 OR sender_id = ?2))
+         OR (box_status = 'Failed' AND (?1 OR assigned_id = ?2 OR sender_id = ?2))`).bind(all ? 1 : 0, m.id).all<Record<string, any>>();
+    for (const f of faxes) {
+      const ref = String(f.ref_no).padStart(6, '0'), date = String(f.at).slice(0, 10);
+      if (f.box_status === 'Failed') alerts.push({ key: `fax-box:${f.id}:${f.updated_at}`, kind: 'Fax not filed in Box', title: `Fax ${ref}`, detail: String(f.box_error).slice(0, 160), date, link: `fax/${f.id}` });
+      if (f.direction === 'in' && f.status === 'Received') alerts.push(f.assigned_id === m.id
+        ? { key: `fax-assigned:${f.id}`, kind: 'Fax assigned to you', title: `Fax ${ref}${f.organization ? ` from ${f.organization}` : ''}`, detail: `${f.pages} pages · mark it processed when done`, date, link: `fax/${f.id}` }
+        : { key: `fax-unassigned:${f.id}`, kind: 'Unassigned fax', title: `Fax ${ref}${f.organization ? ` from ${f.organization}` : ''}`, detail: `${f.pages} pages · needs assigning`, date, link: `fax/${f.id}` });
+      if (f.direction === 'out' && (f.status === 'Failed' || f.status === 'Unknown')) alerts.push({ key: `fax-failed:${f.id}:${f.updated_at}`, kind: f.status === 'Unknown' ? 'Fax status unknown' : 'Fax failed',
+        title: `Fax ${ref} to ${f.organization}`, detail: String(f.failure_reason).slice(0, 160), date, link: `fax/${f.id}` });
     }
   }
   // Missing staff updates: daily from 5 p.m. New York on weekdays; weekly from Friday 5 p.m.

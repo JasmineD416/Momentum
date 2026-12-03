@@ -62,17 +62,36 @@ export function providerReady(env: Env) {
 }
 
 export async function sendRaw(env: Env, m: Outgoing): Promise<SendResult> {
-  const raw = buildMime(m);
+  return deliver(env, m.fromEmail, m.to, m.subject, buildMime(m));
+}
+
+/**
+ * A one-to-one staff notice (fax alerts and reports): no list headers, since it isn't bulk mail and can't be
+ * unsubscribed from. Sent through the same Amazon SES account.
+ */
+export async function sendNotice(env: Env, n: { fromName: string; fromEmail: string; to: string; subject: string; html: string; text: string }): Promise<SendResult> {
+  const boundary = `=_momentum_${newId().replace(/-/g, '')}`;
+  const raw = [
+    `From: ${addr(n.fromName, n.fromEmail)}`, `To: ${n.to}`, `Subject: ${word(n.subject)}`, `Date: ${new Date().toUTCString()}`, 'MIME-Version: 1.0',
+    'Auto-Submitted: auto-generated', `Content-Type: multipart/alternative; boundary="${boundary}"`, '',
+    `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(n.text)),
+    `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(n.html)),
+    `--${boundary}--`, '',
+  ].join('\r\n');
+  return deliver(env, n.fromEmail, n.to, n.subject, raw);
+}
+
+async function deliver(env: Env, fromEmail: string, to: string, subject: string, raw: string): Promise<SendResult> {
   if (env.EMAIL_PROVIDER === 'log') {
     if (env.ENVIRONMENT !== 'development') return { ok: false, error: 'The log provider only works in development.', retry: false };
-    outbox.push({ to: m.to, subject: m.subject, raw });
+    outbox.push({ to, subject, raw });
     return { ok: true, id: `log-${newId()}` };
   }
   if (env.EMAIL_PROVIDER !== 'ses') return { ok: false, error: 'EMAIL_PROVIDER must be "ses".', retry: false };
   const { client, base } = ses(env);
   const res = await client.fetch(`${base}/outbound-emails`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ FromEmailAddress: m.fromEmail, Destination: { ToAddresses: [m.to] }, Content: { Raw: { Data: b64(raw) } }, ...(env.SES_CONFIGURATION_SET ? { ConfigurationSetName: env.SES_CONFIGURATION_SET } : {}) }),
+    body: JSON.stringify({ FromEmailAddress: fromEmail, Destination: { ToAddresses: [to] }, Content: { Raw: { Data: b64(raw) } }, ...(env.SES_CONFIGURATION_SET ? { ConfigurationSetName: env.SES_CONFIGURATION_SET } : {}) }),
   });
   const data = (await res.json().catch(() => ({}))) as { MessageId?: string; message?: string; Message?: string };
   if (res.ok && data.MessageId) return { ok: true, id: data.MessageId };

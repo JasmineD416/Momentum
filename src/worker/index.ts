@@ -13,6 +13,8 @@ import { campaigns } from './routes/campaigns';
 import { directory } from './routes/directory';
 import { email } from './routes/email';
 import { expenses } from './routes/expenses';
+import { fax } from './routes/fax';
+import { faxHooks } from './fax/public';
 import { firm } from './routes/firm';
 import { imports } from './routes/imports';
 import { marketing } from './routes/marketing';
@@ -31,15 +33,17 @@ app.use('/api/*', async (c, next) => {
   await next();
   c.header('Cache-Control', 'no-store');
   c.header('X-Content-Type-Options', 'nosniff');
-  c.header('X-Frame-Options', 'DENY');
+  // Fax PDFs may be shown inside Momentum's own pages (the preview before sending); nothing else may be framed.
+  c.header('X-Frame-Options', c.res.headers.get('x-frame-options') === 'SAMEORIGIN' ? 'SAMEORIGIN' : 'DENY');
   c.header('Referrer-Policy', 'no-referrer');
 });
 app.use('/api/*', sameOriginJson, requireMember);
 
-// Signing in, health checks, unsubscribe links and Amazon SES notifications: the only routes that don't require a member.
+// Signing in, health checks, unsubscribe links, Amazon SES notifications and the fax carrier (signed webhooks, signed document links): the only routes that don't require a member.
 app.route('/auth', signIn);
 app.get('/healthz', c => c.text('ok'));
 app.route('/', publicEmail);
+app.route('/', faxHooks);
 
 app.route('/api', people);
 app.route('/api', firm);
@@ -59,6 +63,7 @@ app.route('/api/announcements', announcements);
 app.route('/api/claims', claims);
 app.route('/api/chat', chat);
 app.route('/api/library', library);
+app.route('/api', fax);
 
 app.notFound(c => (c.req.path.startsWith('/api/') ? c.json({ error: 'Not found.' }, 404) : c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Not found.', 404)));
 

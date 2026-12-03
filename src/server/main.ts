@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { Database } from '../worker/db';
 import { runScheduler } from '../worker/email/scheduler';
+import { runFaxScheduler } from '../worker/fax/engine';
 import type { Env } from '../worker/env';
 import { app } from '../worker/index';
 import { applyMigrations } from '../worker/migrate';
@@ -46,6 +47,14 @@ const env: Env = {
   SES_TOPIC_ARN: cfg.SES_TOPIC_ARN,
   PUBLIC_BASE_URL: cfg.PUBLIC_BASE_URL,
   SEND_BATCH_SIZE: cfg.SEND_BATCH_SIZE,
+  FAX_PROVIDER: cfg.FAX_PROVIDER,
+  TELNYX_API_KEY: cfg.TELNYX_API_KEY,
+  TELNYX_CONNECTION_ID: cfg.TELNYX_CONNECTION_ID,
+  TELNYX_PUBLIC_KEY: cfg.TELNYX_PUBLIC_KEY,
+  FAX_MEDIA_SECRET: cfg.FAX_MEDIA_SECRET,
+  BOX_CLIENT_ID: cfg.BOX_CLIENT_ID,
+  BOX_CLIENT_SECRET: cfg.BOX_CLIENT_SECRET,
+  BOX_ENTERPRISE_ID: cfg.BOX_ENTERPRISE_ID,
 };
 if (env.ENVIRONMENT !== 'production' && env.ENVIRONMENT !== 'development') throw new Error('ENVIRONMENT must be "production" or "development".');
 
@@ -64,7 +73,7 @@ const server = serve({ fetch: fetchHandler, port, hostname: cfg.HOST || '127.0.0
   console.log(`Momentum (${env.ENVIRONMENT}) listening on http://${info.address}:${info.port}`);
 });
 
-// Every minute: start scheduled mailings and send the next batch of queued messages.
+// Every minute: start scheduled mailings and send the next batch of queued messages; then the Fax Centre run (carrier events, retries, status checks, reminders, reports).
 let running = false;
 const tick = async () => {
   if (running) return;
@@ -74,6 +83,12 @@ const tick = async () => {
     if (r.sent || r.failed) console.log('Email queue', r);
   } catch (e) {
     console.error('Email queue failed', e);
+  }
+  try {
+    const f = await runFaxScheduler(env);
+    if (f.events || f.submitted) console.log('Fax centre', f);
+  } catch (e) {
+    console.error('Fax centre run failed', (e as Error).message);
   } finally {
     running = false;
   }

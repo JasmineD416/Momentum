@@ -299,3 +299,43 @@ main.wide{padding-block:18px 18px}
 .fb-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .fb-ask{border-left:3px solid var(--bad);background:var(--badbg);border-radius:6px;padding:8px 12px;margin:0 0 14px}
 .rev-note{margin-top:4px;font-size:12.5px;color:var(--bad);overflow-wrap:anywhere}
+
+/* ---------- Fax Centre ---------- */
+.navg h4 svg{flex:none}
+.fax-banner{border:1px solid var(--line);border-left:3px solid var(--info);padding:8px 12px;background:#fff;margin:0 0 14px}
+.fax-banner.warn{border-left-color:var(--warn);background:var(--warnbg)}
+a.fax-tile{border-radius:4px;border-top:3px solid var(--line)}
+a.fax-tile:hover{background:var(--soft)}
+a.fax-tile.info{border-top-color:var(--info)}
+a.fax-tile.warn{border-top-color:var(--warn)}
+a.fax-tile.bad{border-top-color:var(--bad)}
+tr.unread td{font-weight:600}
+.fax-dir{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:1px 6px;border:1px solid var(--line);border-radius:3px}
+.fax-dir.in{color:var(--info);border-color:var(--info)}
+.fax-dir.out{color:var(--muted)}
+.fax-send{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+.fax-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:1000px){.fax-send,.fax-detail{grid-template-columns:1fr}}
+.fax-docs{margin:0 0 4px;padding-left:22px}
+.fax-docs li{display:flex;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}
+.fax-docs .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.picker{border:1px solid var(--line);border-radius:4px;margin-top:4px;max-height:240px;overflow:auto;background:#fff}
+.picker button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:7px 10px;cursor:pointer}
+.picker button:hover{background:var(--soft)}
+.linkish{border:0;background:none;color:var(--violet);cursor:pointer;padding:0;text-decoration:underline}
+.form-actions.sticky{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 0;z-index:2}
+.fax-preview{width:100%;height:70vh;min-height:420px;border:1px solid var(--line);background:var(--soft);margin-top:12px}
+.fax-alert{border-left:4px solid var(--warn)}
+.fax-alert.bad{border-left-color:var(--bad)}
+.fax-steps{display:flex;gap:18px;flex-wrap:wrap}
+.fax-step{display:flex;gap:8px;align-items:flex-start;color:var(--muted)}
+.fax-step .dot{width:22px;height:22px;border:1.5px solid var(--line);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.fax-step.done{color:var(--ink)}
+.fax-step.done .dot{background:var(--ok);border-color:var(--ok);color:#fff}
+.fax-step.bad .dot{background:var(--bad);border-color:var(--bad);color:#fff}
+.fax-h4{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+code.hash{font-size:11.5px;overflow-wrap:anywhere;color:var(--muted)}
+.fax-events{margin-top:12px}
+.fax-events ul{margin:8px 0 0;padding-left:18px;font-size:13px}
+.fax-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media print{.side,.mbar,.toolbar,.ph .acts,.hero-img{display:none!important}.shell{display:block}main{padding:0}}

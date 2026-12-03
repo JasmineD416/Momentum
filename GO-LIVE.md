@@ -305,6 +305,44 @@ The server sends queued mail once a minute, `SEND_BATCH_SIZE` messages at a time
 6. Register each domain with **Google Postmaster Tools** (postmaster.google.com) to watch your Gmail reputation.
 7. Keep Sender and HubSpot until each business has sent a few clean mailings from Momentum, then cancel them.
 
+## 14. Fax Centre (Telnyx)
+
+Momentum's Fax Centre (sidebar › Fax Centre) sends and receives faxes through Telnyx Programmable Fax. Until the steps below are done it works in **draft-only** mode: staff can prepare faxes, but nothing is sent. Don't publish the number until the acceptance tests in the developer brief (section 25) have passed.
+
+### 14.1 Telnyx account and number (You)
+
+1. Create a Telnyx account in the firm's name (the firm owns the account and the number). Before buying, confirm with Telnyx: a Toronto (416) number with inbound and outbound fax, Canadian per-page rates, where documents are processed and stored, and their data processing agreement and subprocessors.
+2. In Mission Control: **Programmable Fax › Fax applications › Add**. Set the webhook URL to `https://<your Momentum address>/hooks/fax/telnyx` (Fax Centre › Settings shows the exact address). Turn off Telnyx's own email delivery and media storage.
+3. Buy the number and assign it to that fax application.
+4. **API keys › Create API key** (this is a secret). **Keys & credentials › Public key**: copy the public key (not secret).
+5. Set a daily spending limit on the outbound profile as a backstop.
+
+### 14.2 Connect Momentum (You or a developer)
+
+Add to `/opt/momentum/.env` on the server, then restart (`docker compose up -d`):
+
+```
+FAX_PROVIDER=telnyx
+TELNYX_API_KEY=<API key>
+TELNYX_CONNECTION_ID=<fax application id>
+TELNYX_PUBLIC_KEY=<public key, base64>
+FAX_MEDIA_SECRET=<generate: openssl rand -base64 48>
+```
+
+Telnyx fetches each outgoing fax from a signed Momentum link that expires after two hours; incoming faxes are downloaded straight away (Telnyx's own link lasts about ten minutes). Webhooks are checked with the public key and refused if they're more than five minutes old.
+
+### 14.3 Settings in Momentum (You)
+
+Fax Centre › Settings › Edit settings: the fax number, cover sheet details, management emails, intake staff, the "Send notices from" address (on a domain verified in Amazon SES, section 13), retries, the Box correspondence folder name and the rates. Upload the approved JD&Co logo for the cover sheet and check **Preview cover sheet**.
+
+### 14.4 Box filing (optional)
+
+Without it, staff file faxes in Box themselves and paste the link. To let Momentum file them: in the Box Developer Console create a **Custom App** with **Server Authentication (Client Credentials Grant)**, scope *Write all files and folders*, have a Box admin authorize it, and make its service account a collaborator (Editor) on the client folders. Then add `BOX_CLIENT_ID`, `BOX_CLIENT_SECRET` and `BOX_ENTERPRISE_ID` to the server's .env. Each matter needs its Box folder link, with a subfolder named as in Settings (default "Correspondence").
+
+### 14.5 Test before publishing the number
+
+Send single- and multi-page faxes to a Canadian and a US fax machine; receive from a fax machine and an online fax service; send to a busy line and a wrong number; check the cover sheet, the confirmation PDF, emails, the daily report and Box filing. Record the results.
+
 ## Updating the app later
 
 Make changes on a branch and open a pull request; the **Test** workflow runs on it. Merge to `main` and **Deploy** does the rest.
