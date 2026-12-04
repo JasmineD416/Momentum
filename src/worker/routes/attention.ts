@@ -5,6 +5,7 @@ import type { AppEnv } from '../env';
 import { checkStaff, hasDivision, hasFirm, isAdmin } from '../policy';
 import { audit, body, dateStr, fail, newId, nowIso, rev, rowsToApi, text } from '../util';
 import { canSeeProgram } from './campaigns';
+import { fileChartDeadlines } from './filechart';
 import { faxRole, loadSettings as loadFaxSettings, seesAll as seesAllFaxes } from '../fax/core';
 
 /**
@@ -58,6 +59,9 @@ attention.get('/attention', async c => {
       for (const [k, label] of [['limitationDate', 'Limitation date'], ['noticeDate', 'Notice date']] as const)
         if (d[k] && d[k] >= today && d[k] <= addDays(today, 30)) alerts.push({ key: `pnc-${k}:${p.id}:${d[k]}`, kind: label, title: p.name, detail: 'Within 30 days', date: d[k], link: `pnc/${p.id}` });
     }
+    // File chart: this person's files with a next deadline that has passed or is due by tomorrow.
+    for (const f of await fileChartDeadlines(db, m.id, soon))
+      alerts.push({ key: `filechart:${f.id}:${f.next_deadline}`, kind: f.next_deadline < today ? 'File deadline passed' : 'File deadline', title: f.file_number ? `${f.file_number} ${f.client_matter}` : f.client_matter, detail: (f.next_action || '').slice(0, 160), date: f.next_deadline, link: 'file-chart' });
     // Fax Centre: unassigned incoming faxes (intake and management), faxes assigned to this person, unresolved failures and Box filing problems.
     const fs = await loadFaxSettings(db);
     const all = seesAllFaxes(faxRole(m, fs));

@@ -1,6 +1,6 @@
 # Momentum
 
-Jasmine Daya's private staff platform: the JD&Co Law Firm workspace (clients, matters, PNC tracker, opening checklist, client expenses), direct messages and channels, team documents (employee handbook, policies), letterhead and logos for every business, the staff directory, the Marketing workspace (contacts, companies, opportunities, follow-ups, campaigns, programs, marketing expenses), email lists and mass mailings for each business, team work and approvals, the team calendar, daily and weekly staff updates, the attention centre and reminders, division contact directories, Office and JD Publishing folders, imports, and people and division access.
+Jasmine Daya's private staff platform: the JD&Co Law Firm workspace (clients, matters, PNC tracker, master file chart with Excel import and export, opening checklist, client expenses), direct messages and channels, team documents (employee handbook, policies), letterhead and logos for every business, the staff directory, the Marketing workspace (contacts, companies, opportunities, follow-ups, campaigns, programs, marketing expenses), email lists and mass mailings for each business, team work and approvals, the team calendar, daily and weekly staff updates, the attention centre and reminders, division contact directories, Office and JD Publishing folders, imports, and people and division access.
 
 Rebuilt in October 2026 from *Momentum Complete Website Handoff* (Box › W Momentum) because the original source on ChatGPT Sites wasn't available. Phases 1 (firm core) and 2 (marketing and team) are built. What's still open is listed at the end.
 
@@ -44,7 +44,7 @@ The sidebar footer has a **View as** switcher (local only) for checking what eac
 ## Tests
 
 ```bash
-npm test        # 143 API tests against a fresh in-memory database
+npm test        # 147 API tests against a fresh in-memory database
 npm run check   # TypeScript
 npm run build   # web app (dist/client) and bundled server (dist/server/main.mjs)
 npm start       # run the built server

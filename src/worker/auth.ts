@@ -55,6 +55,7 @@ const UPLOADS = [
   { path: /^\/api\/library\/[^/]+\/file$/, max: MAX_TEAM_FILE_BYTES },
   { path: /^\/api\/faxes\/[^/]+\/documents$/, max: MAX_TEAM_FILE_BYTES },
   { path: /^\/api\/fax\/settings\/logo$/, max: 2 * 1024 * 1024 },
+  { path: /^\/api\/file-chart\/import$/, max: 10 * 1024 * 1024 },
   { path: /^\/api\/fax\/simulate\/incoming$/, max: MAX_TEAM_FILE_BYTES },
 ];
 
