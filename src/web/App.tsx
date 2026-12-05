@@ -33,8 +33,10 @@ import { TeamWorkspace } from './pages/Team';
 import { TaskTrackers } from './pages/Trackers';
 import { FaxContacts, FaxDetail, FaxList, FaxOverview, FaxReports, FaxSend, FaxSettings, PrinterIcon, useFaxUnread } from './pages/Fax';
 import { StaffUpdates } from './pages/Updates';
+import { StudioActions, StudioCalendar, StudioDashboard, StudioDesk, StudioLibrary, StudioSettings, StudioShelf, StudioTracker } from './pages/Studio';
+import { StudioBook } from './pages/StudioBook';
 
-type NavItem = { path: string; label: string; admin?: boolean } | { heading: string };
+type NavItem = { path: string; label: string; admin?: boolean; marketingOnly?: boolean } | { heading: string; marketingOnly?: boolean };
 type NavGroup = { title: string; division?: string; admin?: boolean; icon?: ReactNode; items: NavItem[] };
 
 const NAV: NavGroup[] = [
@@ -51,8 +53,15 @@ const NAV: NavGroup[] = [
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
     { heading: 'Planning and spend' }, { path: 'campaigns', label: 'Campaigns and results' }, { path: 'programs', label: 'Marketing programs' }, { path: 'mk-expenses', label: 'Marketing expenses' },
     { heading: 'Email' }, { path: 'email', label: 'Email lists' }, { path: 'mailings', label: 'Mailings' },
+    { heading: 'JD Publishing', marketingOnly: true }, { path: 'studio-calendar', label: 'Release calendar', marketingOnly: true }, { path: 'studio-library', label: 'Published library', marketingOnly: true },
   ] },
-  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties').map(d => ({
+  { title: 'JD Publishing', division: 'publishing', items: [
+    { heading: 'Publishing Studio' }, { path: 'studio', label: 'Dashboard' }, { path: 'studio-shelf', label: 'The Bookshelf' }, { path: 'studio-tracker', label: 'Production tracker' },
+    { path: 'studio-actions', label: 'My action items' }, { path: 'studio-desk', label: 'Editorial desk' }, { path: 'studio-calendar', label: 'Release calendar' },
+    { path: 'studio-library', label: 'Published library' }, { path: 'studio-settings', label: 'Studio settings', admin: true },
+    { heading: 'Files and contacts' }, { path: 'contacts/publishing', label: 'Contacts' }, ...FOLDERS.filter(f => f.division === 'publishing').map(f => ({ path: `folder/${f.id}`, label: f.name })),
+  ] },
+  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing').map(d => ({
     title: d.name, division: d.id,
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
@@ -76,6 +85,9 @@ function allowed(me: Me, p: string, id: string) {
   if (p.startsWith('fax')) return hasDiv(me, 'jdco');
   if (MARKETING_PAGES.includes(p)) return hasDiv(me, 'marketing');
   if (p === 'properties' || p === 'property') return hasDiv(me, 'properties');
+  if (p === 'studio-calendar' || p === 'studio-library') return hasDiv(me, 'publishing') || hasDiv(me, 'marketing');
+  if (p === 'studio-settings') return hasDiv(me, 'publishing') && isAdmin(me);
+  if (p === 'studio' || p.startsWith('studio-')) return hasDiv(me, 'publishing');
   if (p === 'contacts') return hasDiv(me, id);
   if (p === 'folder') { const f = FOLDERS.find(x => x.id === id); return !f?.division || hasDiv(me, f.division); }
   if (p === 'imports' || p === 'people') return isAdmin(me);
@@ -130,6 +142,15 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'fax-contacts': return { active: 'fax-contacts', page: <FaxContacts /> };
     case 'fax-reports': return { active: 'fax-reports', page: <FaxReports key={parts.join('/')} from={parts[1]} to={parts[2]} /> };
     case 'fax-settings': return { active: 'fax-settings', page: <FaxSettings /> };
+    case 'studio': return { active: 'studio', page: <StudioDashboard /> };
+    case 'studio-shelf': return { active: 'studio-shelf', page: <StudioShelf /> };
+    case 'studio-tracker': return { active: 'studio-tracker', page: <StudioTracker key={id} preset={id} /> };
+    case 'studio-actions': return { active: 'studio-actions', page: <StudioActions /> };
+    case 'studio-desk': return { active: 'studio-desk', page: <StudioDesk /> };
+    case 'studio-calendar': return { active: 'studio-calendar', page: <StudioCalendar /> };
+    case 'studio-library': return { active: 'studio-library', page: <StudioLibrary /> };
+    case 'studio-settings': return { active: 'studio-settings', page: <StudioSettings /> };
+    case 'studio-book': return { active: 'studio-shelf', page: <StudioBook key={id} id={id} tab={parts[2] ?? ''} /> };
     case 'imports': return { active: 'imports', page: <Imports /> };
     case 'people': return { active: 'people', page: <People /> };
     default: return { active: 'overview', page: <Overview /> };
@@ -147,7 +168,8 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
   const unread = useUnreadAnnouncements(parts.join('/'));
   const unreadMessages = useUnreadMessages(parts.join('/'));
   const unreadFaxes = useFaxUnread(hasDiv(me, 'jdco'), parts.join('/'));
-  const badges: Record<string, number> = { announcements: unread, messages: unreadMessages, 'fax-list/inbox': unreadFaxes };
+  const studioUnread = useStudioUnread(hasDiv(me, 'publishing'), parts.join('/'));
+  const badges: Record<string, number> = { announcements: unread, messages: unreadMessages, 'fax-list/inbox': unreadFaxes, 'studio-actions': studioUnread };
   const groups = NAV.filter(g => (!g.division || hasDiv(me, g.division)) && (!g.admin || isAdmin(me)));
   return (
     <>
@@ -158,7 +180,7 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
           {groups.map(g => (
             <div className="navg" key={g.title}>
               <h4>{g.icon}{g.title}</h4>
-              {g.items.filter(i => !('admin' in i && i.admin) || isAdmin(me)).map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
+              {g.items.filter(i => (!('admin' in i && i.admin) || isAdmin(me)) && (!i.marketingOnly || !hasDiv(me, 'publishing'))).map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
                 <a key={i.path} href={href(i.path)} className={i.path === active ? 'on' : undefined} aria-current={i.path === active ? 'page' : undefined}><span>{i.label}</span>{badges[i.path] > 0 && <span className="nav-badge" aria-label={`${badges[i.path]} unread`}>{badges[i.path]}</span>}</a>
               ))}
             </div>
@@ -181,6 +203,21 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
         onClose={() => setProfile(false)} onSubmit={async v => { await api.patch('/api/me', { title: v.title }); toast('Title saved.'); location.reload(); }} />}
     </>
   );
+}
+
+/** Unread Publishing Studio notifications for the menu badge: every minute, on page changes, and when notifications are read. */
+function useStudioUnread(on: boolean, page: string) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    const check = () => api.get<{ unread: number }>('/api/studio/notices/unread').then(d => live && setN(d.unread), () => undefined);
+    check();
+    const t = setInterval(check, 60_000);
+    window.addEventListener('momentum:studio', check);
+    return () => { live = false; clearInterval(t); window.removeEventListener('momentum:studio', check); };
+  }, [on, page]);
+  return n;
 }
 
 /** Unread announcements for the menu badge: checked on every page change, every minute, and when announcements change. */

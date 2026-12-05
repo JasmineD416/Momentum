@@ -156,3 +156,35 @@ export const TEAM_DOC_SECTIONS = [
   { id: 'brand', name: 'Letterhead & logos' },
 ] as const;
 export const BRAND_FILE_KINDS = ['Letterhead', 'Logo', 'Email signature', 'Brand guide', 'Template', 'Other'] as const;
+
+/* ---------------- JD Publishing › Publishing Studio ---------------- */
+/** Workflow statuses, in order, and whose action each one waits on by default ('author' or 'production'; null = no one). */
+export const PUB_STATUSES = [
+  ['To confirm', null], ['In development', null], ['Concept / Planned', 'author'], ['Manuscript in Progress', 'author'], ['Manuscript Submitted', 'production'],
+  ['Formatting in Progress', 'production'], ['Awaiting Author Review', 'author'], ['Revisions Requested', 'production'], ['Final Approval Required', 'author'],
+  ['Approved for Publication', 'production'], ['Submitted to KDP', 'production'], ['Published', null], ['On Hold', null], ['Discontinued', null], ['Superseded', null],
+] as const satisfies readonly (readonly [string, 'author' | 'production' | null])[];
+export type PubStatus = (typeof PUB_STATUSES)[number][0];
+export const PUB_STATUS_NAMES = PUB_STATUSES.map(s => s[0]) as PubStatus[];
+/** Hidden from the production tracker by default (still searchable). */
+export const PUB_CLOSED: readonly string[] = ['Published', 'Discontinued', 'Superseded'];
+/** Statuses with no workflow yet, or paused: no next-action owner is required. */
+export const PUB_UNASSIGNED_OK: readonly string[] = ['To confirm', 'In development', 'On Hold', ...PUB_CLOSED];
+export const PUB_PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'] as const;
+/** File categories. The manuscript ones count as revisions (V01, V02…) and can be approved. */
+export const PUB_FILE_CATEGORIES = [
+  ['original', 'Original manuscript', true], ['working', 'Working manuscript', true], ['print', 'Print interior', true], ['ebook', 'Ebook interior', true],
+  ['cover', 'Cover', false], ['proof', 'Proof', false], ['promo', 'Promotional asset', false], ['other', 'Other production file', false],
+] as const;
+export const PUB_MANUSCRIPT_CATEGORIES: readonly string[] = PUB_FILE_CATEGORIES.filter(c => c[2]).map(c => c[0]);
+export const PUB_FORMATS = ['Kindle eBook', 'Paperback', 'Hardcover', 'Audiobook', 'Other'] as const;
+export const PUB_FORMAT_STATUSES = ['Planned', 'Submitted', 'Live', 'Not planned', 'Unpublished'] as const;
+export const PUB_MARKETPLACES = ['Amazon.com', 'Amazon.ca', 'Amazon.co.uk', 'Other'] as const;
+export const PUB_COUNTRIES = [['', 'General (no jurisdiction)'], ['CA', 'Canada'], ['US', 'United States']] as const;
+/** The standard KDP readiness checklist for a new edition. */
+export const PUB_CHECKLIST: readonly (readonly [string, 'pre' | 'post'])[] = [
+  ['Manuscript complete', 'pre'], ['Copyright and disclaimer pages approved', 'pre'], ['Interior formatting complete', 'pre'], ['Cover approved', 'pre'],
+  ['Author bio and book description approved', 'pre'], ['Keywords and categories selected', 'pre'], ['ISBN assigned (where applicable)', 'pre'],
+  ['Digital preview and print proof reviewed (where applicable)', 'pre'], ['Pricing approved', 'pre'], ['Final author approval', 'pre'],
+  ['KDP upload', 'post'], ['Publication verified', 'post'], ['Amazon listing and identifiers recorded', 'post'], ['Marketing notified', 'post'],
+];

@@ -3,7 +3,7 @@ import { fail } from './util';
 /** Uploads for messages and team documents (the reverse proxy allows 25 MB per request). */
 export const MAX_TEAM_FILE_BYTES = 20 * 1024 * 1024;
 
-type Kind = { type: string; ext: string; test: (b: Uint8Array, ext: string) => boolean };
+export type Kind = { type: string; ext: string; test: (b: Uint8Array, ext: string) => boolean };
 const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.slice(from, to));
 const startsWith = (b: Uint8Array, bytes: number[]) => bytes.every((x, i) => b[i] === x);
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
@@ -35,8 +35,11 @@ const KINDS: Kind[] = [
 ];
 export const TEAM_FILE_TYPES = 'PDF, Word, Excel, PowerPoint, images (JPG, PNG, GIF, WebP, HEIC, SVG), EPS, AI or ZIP';
 
+/** EPUB ebooks (a zip whose first entry is the "mimetype" file): accepted only where a route asks for them. */
+export const EPUB: Kind = { type: 'application/epub+zip', ext: 'epub', test: (b, e) => e === 'epub' && startsWith(b, ZIP) };
+
 /** Read a raw upload: checks size and type, and cleans the name sent in x-file-name. */
-export async function readUpload(req: { arrayBuffer: () => Promise<ArrayBuffer>; header: (n: string) => string | undefined }, max = MAX_TEAM_FILE_BYTES) {
+export async function readUpload(req: { arrayBuffer: () => Promise<ArrayBuffer>; header: (n: string) => string | undefined }, max = MAX_TEAM_FILE_BYTES, extra: Kind[] = []) {
   const bytes = new Uint8Array(await req.arrayBuffer());
   if (!bytes.length) fail(400, 'The file is empty.');
   if (bytes.length > max) fail(413, `Files can be up to ${Math.round(max / 1024 / 1024)} MB.`);
@@ -44,8 +47,8 @@ export async function readUpload(req: { arrayBuffer: () => Promise<ArrayBuffer>;
   try { name = decodeURIComponent(req.header('x-file-name') || ''); } catch { /* use the default below */ }
   name = name.replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ').trim().slice(0, 150);
   const ext = (name.match(/\.([a-z0-9]{1,5})$/i)?.[1] ?? '').toLowerCase();
-  const kind = KINDS.find(k => k.test(bytes, ext));
-  if (!kind) fail(415, `That type of file can’t be uploaded. Use ${TEAM_FILE_TYPES}.`);
+  const kind = [...extra, ...KINDS].find(k => k.test(bytes, ext));
+  if (!kind) fail(415, `That type of file can’t be uploaded. Use ${TEAM_FILE_TYPES}${extra.length ? ` or ${extra.map(k => k.ext.toUpperCase()).join(', ')}` : ''}.`);
   return { bytes, type: kind!.type, name: name || `file.${kind!.ext}` };
 }
 

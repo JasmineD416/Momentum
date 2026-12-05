@@ -88,6 +88,9 @@ attention.get('/attention', async c => {
     if (due.weekly && !results.some(r => r.kind === 'weekly' && r.period_start === due.weekStart))
       alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'Staff update', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
   }
+  // Publishing Studio: unread notices (assignments, feedback, revision requests, deadlines, releases).
+  const { results: pub } = await db.prepare('SELECT id, kind, title, detail, link, created_at FROM pub_notices WHERE member_id = ? AND read_at IS NULL ORDER BY created_at DESC LIMIT 50').bind(m.id).all<Record<string, string>>();
+  for (const n of pub) alerts.push({ key: `pub:${n.id}`, kind: n.kind, title: n.title, detail: n.detail, date: n.created_at.slice(0, 10), link: n.link });
   // Announcements this person hasn't read yet. Reading one (Announcements › Mark as read) clears the alert.
   const { results: news } = await db.prepare(`SELECT a.id, a.title, a.posted_at, p.name AS posted_by FROM announcements a LEFT JOIN members p ON p.id = a.posted_by
     WHERE a.status = 'Published' AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.member_id = ?)`).bind(m.id).all<Record<string, string>>();

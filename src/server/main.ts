@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Database } from '../worker/db';
 import { runScheduler } from '../worker/email/scheduler';
 import { runFaxScheduler } from '../worker/fax/engine';
+import { runStudioScheduler } from '../worker/routes/studio';
 import type { Env } from '../worker/env';
 import { app } from '../worker/index';
 import { applyMigrations } from '../worker/migrate';
@@ -76,7 +77,8 @@ const server = serve({ fetch: fetchHandler, port, hostname: cfg.HOST || '127.0.0
   console.log(`Momentum (${env.ENVIRONMENT}) listening on http://${info.address}:${info.port}`);
 });
 
-// Every minute: start scheduled mailings and send the next batch of queued messages; then the Fax Centre run (carrier events, retries, status checks, reminders, reports).
+// Every minute: start scheduled mailings and send the next batch of queued messages; then the Fax Centre run (carrier events, retries, status checks, reminders, reports);
+// then Publishing Studio reminders and notice emails.
 let running = false;
 const tick = async () => {
   if (running) return;
@@ -92,6 +94,12 @@ const tick = async () => {
     if (f.events || f.submitted) console.log('Fax centre', f);
   } catch (e) {
     console.error('Fax centre run failed', (e as Error).message);
+  }
+  try {
+    const p = await runStudioScheduler(env);
+    if (p.reminders || p.emailed) console.log('Publishing Studio', p);
+  } catch (e) {
+    console.error('Publishing Studio run failed', (e as Error).message);
   } finally {
     running = false;
   }
