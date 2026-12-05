@@ -188,3 +188,11 @@ export const PUB_CHECKLIST: readonly (readonly [string, 'pre' | 'post'])[] = [
   ['Digital preview and print proof reviewed (where applicable)', 'pre'], ['Pricing approved', 'pre'], ['Final author approval', 'pre'],
   ['KDP upload', 'post'], ['Publication verified', 'post'], ['Amazon listing and identifiers recorded', 'post'], ['Marketing notified', 'post'],
 ];
+
+/* ---------------- Accounting › Corporations ---------------- */
+/** Active; Inactive once its asset is sold; Closed once the corporation is shut down. */
+export const CORP_STATUSES = [['active', 'Active'], ['inactive', 'Inactive'], ['closed', 'Closed']] as const;
+export const TAX_STATUSES = ['Not started', 'Gathering records', 'With accountant', 'Ready for review', 'Extension filed', 'Filed', 'Assessed', 'Not required'] as const;
+/** Filings that need nothing more (not shown as due or overdue). Filed returns still wait for the notice of assessment. */
+export const TAX_DONE: readonly string[] = ['Filed', 'Assessed', 'Not required'];
+export const TAX_FORMS = { CRA: ['T2', 'T2 (final return)', 'T106', 'T5', 'T4'], IRS: ['1120', '1120 (final return)', '5472', '1120-S', '1065', '7004 (extension)'] } as const;

@@ -6,6 +6,7 @@ import { checkStaff, hasDivision, hasFirm, isAdmin } from '../policy';
 import { audit, body, dateStr, fail, newId, nowIso, rev, rowsToApi, text } from '../util';
 import { canSeeProgram } from './campaigns';
 import { fileChartDeadlines } from './filechart';
+import { taxFilingsDue } from './corporations';
 import { faxRole, loadSettings as loadFaxSettings, seesAll as seesAllFaxes } from '../fax/core';
 
 /**
@@ -88,6 +89,9 @@ attention.get('/attention', async c => {
     if (due.weekly && !results.some(r => r.kind === 'weekly' && r.period_start === due.weekStart))
       alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'Staff update', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
   }
+  // Accounting: income tax filings due within two weeks or overdue (the person responsible, or accounting administrators when no one is).
+  if (hasDivision(m, 'accounting')) for (const f of await taxFilingsDue(db, m, addDays(today, 14)))
+    alerts.push({ key: `tax:${f.id}:${f.due}:${f.status}`, kind: f.due < today ? 'Tax filing overdue' : 'Tax filing due', title: `${f.name}: ${f.authority} ${f.form}`, detail: `Year ending ${f.year_end} · ${f.status}`, date: f.due, link: 'tax-filings' });
   // Publishing Studio: unread notices (assignments, feedback, revision requests, deadlines, releases).
   const { results: pub } = await db.prepare('SELECT id, kind, title, detail, link, created_at FROM pub_notices WHERE member_id = ? AND read_at IS NULL ORDER BY created_at DESC LIMIT 50').bind(m.id).all<Record<string, string>>();
   for (const n of pub) alerts.push({ key: `pub:${n.id}`, kind: n.kind, title: n.title, detail: n.detail, date: n.created_at.slice(0, 10), link: n.link });

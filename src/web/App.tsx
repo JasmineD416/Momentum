@@ -35,6 +35,7 @@ import { FaxContacts, FaxDetail, FaxList, FaxOverview, FaxReports, FaxSend, FaxS
 import { StaffUpdates } from './pages/Updates';
 import { StudioActions, StudioCalendar, StudioDashboard, StudioDesk, StudioLibrary, StudioSettings, StudioShelf, StudioTracker } from './pages/Studio';
 import { StudioBook } from './pages/StudioBook';
+import { Corporations, TaxFilings } from './pages/Corporations';
 
 type NavItem = { path: string; label: string; admin?: boolean; marketingOnly?: boolean } | { heading: string; marketingOnly?: boolean };
 type NavGroup = { title: string; division?: string; admin?: boolean; icon?: ReactNode; items: NavItem[] };
@@ -61,10 +62,11 @@ const NAV: NavGroup[] = [
     { path: 'studio-library', label: 'Published library' }, { path: 'studio-settings', label: 'Studio settings', admin: true },
     { heading: 'Files and contacts' }, { path: 'contacts/publishing', label: 'Contacts' }, ...FOLDERS.filter(f => f.division === 'publishing').map(f => ({ path: `folder/${f.id}`, label: f.name })),
   ] },
-  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing').map(d => ({
+  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing' && d.id !== 'accounting').map(d => ({
     title: d.name, division: d.id,
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
+  { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
   { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'contacts/properties', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
 ];
@@ -88,6 +90,7 @@ function allowed(me: Me, p: string, id: string) {
   if (p === 'studio-calendar' || p === 'studio-library') return hasDiv(me, 'publishing') || hasDiv(me, 'marketing');
   if (p === 'studio-settings') return hasDiv(me, 'publishing') && isAdmin(me);
   if (p === 'studio' || p.startsWith('studio-')) return hasDiv(me, 'publishing');
+  if (p === 'corporations' || p === 'tax-filings') return hasDiv(me, 'accounting');
   if (p === 'contacts') return hasDiv(me, id);
   if (p === 'folder') { const f = FOLDERS.find(x => x.id === id); return !f?.division || hasDiv(me, f.division); }
   if (p === 'imports' || p === 'people') return isAdmin(me);
@@ -151,6 +154,8 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'studio-library': return { active: 'studio-library', page: <StudioLibrary /> };
     case 'studio-settings': return { active: 'studio-settings', page: <StudioSettings /> };
     case 'studio-book': return { active: 'studio-shelf', page: <StudioBook key={id} id={id} tab={parts[2] ?? ''} /> };
+    case 'corporations': return { active: 'corporations', page: <Corporations /> };
+    case 'tax-filings': return { active: 'tax-filings', page: <TaxFilings /> };
     case 'imports': return { active: 'imports', page: <Imports /> };
     case 'people': return { active: 'people', page: <People /> };
     default: return { active: 'overview', page: <Overview /> };

@@ -1,6 +1,6 @@
 # Momentum
 
-Jasmine Daya's private staff platform: the JD&Co Law Firm workspace (clients, matters, PNC tracker, master file chart with Excel import and export, opening checklist, client expenses), direct messages and channels, team documents (employee handbook, policies), letterhead and logos for every business, the staff directory, the Marketing workspace (contacts, companies, opportunities, follow-ups, campaigns, programs, marketing expenses), email lists and mass mailings for each business, team work and approvals, the team calendar, daily and weekly staff updates, the attention centre and reminders, division contact directories, the JD Publishing Publishing Studio (series, books, jurisdictional versions and editions from manuscript through feedback, version-specific approval, KDP readiness and the published library), Office and JD Publishing folders, imports, and people and division access.
+Jasmine Daya's private staff platform: the JD&Co Law Firm workspace (clients, matters, PNC tracker, master file chart with Excel import and export, opening checklist, client expenses), direct messages and channels, team documents (employee handbook, policies), letterhead and logos for every business, the staff directory, the Marketing workspace (contacts, companies, opportunities, follow-ups, campaigns, programs, marketing expenses), email lists and mass mailings for each business, team work and approvals, the team calendar, daily and weekly staff updates, the attention centre and reminders, division contact directories, the JD Publishing Publishing Studio (series, books, jurisdictional versions and editions from manuscript through feedback, version-specific approval, KDP readiness and the published library), the Accounting corporations chart (Active, Inactive, Closed) and income tax filing tracker (CRA and IRS), Office and JD Publishing folders, imports, and people and division access.
 
 Rebuilt in October 2026 from *Momentum Complete Website Handoff* (Box › W Momentum) because the original source on ChatGPT Sites wasn't available. Phases 1 (firm core) and 2 (marketing and team) are built. What's still open is listed at the end.
 
@@ -44,7 +44,7 @@ The sidebar footer has a **View as** switcher (local only) for checking what eac
 ## Tests
 
 ```bash
-npm test        # 154 API tests against a fresh in-memory database
+npm test        # 159 API tests against a fresh in-memory database
 npm run check   # TypeScript
 npm run build   # web app (dist/client) and bundled server (dist/server/main.mjs)
 npm start       # run the built server
@@ -77,7 +77,7 @@ GO-LIVE.md           step-by-step deployment
 
 ## Phases
 
-- **Phase 1 (built):** sign-in, people and division access, JD&Co clients, matters, PNCs, opening checklist and client expenses, division contacts, Office and JD Publishing folders, imports.
+- **Phase 1 (built):** sign-in, people and division access, JD&Co clients, matters, PNCs, opening checklist and client expenses, division contacts, the Accounting corporations chart (Active, Inactive, Closed) and income tax filing tracker (CRA and IRS), Office and JD Publishing folders, imports.
 - **Phase 2 (built):** Marketing workspace (contacts with brands and email permission, companies, opportunities in six pipelines with stage history, follow-up queue, campaigns with budget, UTM link builder and linked results, marketing programs, marketing expenses), team workspace with administrator approval and publishing (plus a feedback thread on each work item, and administrators can send work back for revisions; migration `0012_work_feedback.sql`), team calendar, daily and weekly staff updates with review, and the attention centre with reminders. Migration `0003_marketing_team.sql` adds the tables.
 - **Email (built):** per-business lists, bulk CSV import from Sender, HubSpot or spreadsheets (any size, in batches of 500), consent tracking with implied-consent expiry, mailings with a live preview and spam checks, test sends, scheduling, daily limits for warm-up, one-click unsubscribe, bounce and complaint suppression through Amazon SES, and automatic pausing. Migration `0004_email.sql`; setup is in GO-LIVE.md section 12. Not built: open and click tracking, A/B tests, automated sequences, sign-up forms on the websites.
 - **Fax Centre (built, not yet connected to Telnyx):** see Access rules above and GO-LIVE.md section 14. Not built: attaching files straight from Box, OCR, suggested matters, AI summaries, email-to-fax and a second entity. Virus scanning is built but off until the server has 4 GB of memory (GO-LIVE.md 14.6). Migration `0015_fax_documents_schedule_scan.sql`.
