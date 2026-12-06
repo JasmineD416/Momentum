@@ -45,7 +45,7 @@ async function counters(db: D1Database, m: Member, scope: Scope, start: string, 
   if (scope === 'general' && hasDivision(m, 'marketing'))
     res.marketingActivities = await n("SELECT COUNT(*) AS n FROM mk_activities WHERE actor_id = ? AND kind = 'Activity' AND created_at >= ? AND created_at < ?", m.id, from, to);
   if (scope === 'firm') {
-    res.pncAttempts = await n('SELECT COUNT(*) AS n FROM attempts WHERE actor_id = ? AND created_at >= ? AND created_at < ?', m.id, from, to);
+    res.pncAttempts = await n("SELECT COUNT(*) AS n FROM attempts WHERE actor_id = ? AND direction = 'out' AND created_at >= ? AND created_at < ?", m.id, from, to);
     res.checklistCompleted = await n('SELECT COUNT(*) AS n FROM checklist WHERE completed_by = ? AND completed_at >= ? AND completed_at < ?', m.id, from, to);
   }
   return res;

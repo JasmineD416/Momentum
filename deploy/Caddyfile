@@ -7,7 +7,12 @@
 	request_body {
 		max_size 25MB
 	}
-	reverse_proxy app:8787
+	# While a deploy restarts the app (a few seconds), hold requests instead of failing them, so Telnyx's phone
+	# webhooks and staff pages carry on. Only requests that never reached the app are retried.
+	reverse_proxy app:8787 {
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
 }
 
 # Other addresses (for example the bare domain and the old sslip.io address) forward to the main one.

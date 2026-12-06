@@ -79,6 +79,8 @@ function pick(f: Form, ids: string[], label: RegExp, max: number) {
   return '';
 }
 const clean = (s: string, max: number) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max);
+/** A Momentum case type for what a caller or form said the matter is (Other when unclear). */
+export const caseTypeFor = (s: string) => mapOne(MATTER_MAP, s, 'Other');
 const mapOne = (map: [RegExp, string][], s: string, dflt: string) => (s ? map.find(([re]) => re.test(s))?.[1] ?? dflt : dflt);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

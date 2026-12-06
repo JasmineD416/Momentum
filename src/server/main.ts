@@ -5,6 +5,7 @@ import { Database } from '../worker/db';
 import { runScheduler } from '../worker/email/scheduler';
 import { runFaxScheduler } from '../worker/fax/engine';
 import { runStudioScheduler } from '../worker/routes/studio';
+import { runPhoneScheduler } from '../worker/phone/engine';
 import type { Env } from '../worker/env';
 import { app } from '../worker/index';
 import { applyMigrations } from '../worker/migrate';
@@ -53,6 +54,7 @@ const env: Env = {
   TELNYX_CONNECTION_ID: cfg.TELNYX_CONNECTION_ID,
   TELNYX_PUBLIC_KEY: cfg.TELNYX_PUBLIC_KEY,
   FAX_MEDIA_SECRET: cfg.FAX_MEDIA_SECRET,
+  PHONE_WEBHOOK_TOKEN: cfg.PHONE_WEBHOOK_TOKEN,
   BOX_CLIENT_ID: cfg.BOX_CLIENT_ID,
   BOX_CLIENT_SECRET: cfg.BOX_CLIENT_SECRET,
   BOX_ENTERPRISE_ID: cfg.BOX_ENTERPRISE_ID,
@@ -94,6 +96,12 @@ const tick = async () => {
     if (f.events || f.submitted) console.log('Fax centre', f);
   } catch (e) {
     console.error('Fax centre run failed', (e as Error).message);
+  }
+  try {
+    const ph = await runPhoneScheduler(env);
+    if (ph.recordings || ph.emailed || ph.reports) console.log('Phone', ph);
+  } catch (e) {
+    console.error('Phone run failed', (e as Error).message);
   }
   try {
     const p = await runStudioScheduler(env);

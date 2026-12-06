@@ -347,6 +347,107 @@ Send single- and multi-page faxes to a Canadian and a US fax machine; receive fr
 
 Momentum can scan every uploaded file and every received fax with ClamAV before using it. ClamAV needs about 1.2 GB of memory and the server has 2 GB, so first resize the Linode to 4 GB (Akamai Cloud Manager › the Linode › Resize; a few minutes of downtime). Then in `/opt/momentum/.env` set `COMPOSE_PROFILES=antivirus` (add it to any existing profiles, e.g. `backup,antivirus`) and `CLAMAV_HOST=clamav`, and run `docker compose up -d`. The first start downloads virus definitions (a few minutes); they update themselves after that. While scanning is on, a file that can't be scanned is refused, an infected upload is refused, and an infected received fax is kept but can't be opened. Fax Centre › Settings shows whether scanning is on.
 
+## 15. Phone system (Telnyx, replaces RingCentral)
+
+Momentum answers the Ontario and Alberta lines through a Telnyx TeXML application: it decides who rings (Phone settings), records every call, takes voicemails, turns new callers into PNCs and sends the nightly and weekly emails. Staff answer on a SIP softphone app. Menu names in the Telnyx portal change from time to time: if a step looks different, look for the closest match.
+
+The order matters: set everything up on **new Telnyx test numbers**, test with real calls (15.8), and only then port the RingCentral numbers (15.9). **Keep RingCentral active until Telnyx confirms the port is complete**, or the numbers can be lost.
+
+### 15.1 Server setting (You)
+
+Make the webhook secret and add it to `/opt/momentum/.env` on the server, then run `docker compose up -d` in `/opt/momentum`:
+
+```
+openssl rand -hex 32
+```
+```
+PHONE_WEBHOOK_TOKEN=<the 64 characters it printed>
+```
+
+`TELNYX_API_KEY` and `TELNYX_PUBLIC_KEY` are already there from the Fax Centre (section 14.2); the phone system uses the same ones (the key lets Momentum copy voicemail audio; the public key checks Telnyx's signatures). Phone settings › Connection to Telnyx should then say **Ready**, and shows the exact web addresses for the steps below. The token is a secret: it's in those addresses, so don't paste them anywhere but Telnyx.
+
+### 15.2 Test numbers (You)
+
+**Numbers › Search & Buy**: one Ontario number (416, 647 or 437) and one Alberta number (403, 587 or 825 for Calgary, 780 for Edmonton), voice enabled. In Momentum, Phone settings › Lines › Edit: put each in **Telnyx number**.
+
+### 15.3 The TeXML application (You)
+
+1. **Voice › Programmable Voice › TeXML Applications › Add**. Name: **Momentum Phones**.
+2. **Voice URL** (POST): the TeXML Voice URL from Phone settings, `https://www.momentumjd.com/hooks/phone/<token>/inbound`.
+3. **Status callback** (POST): `https://www.momentumjd.com/hooks/phone/<token>/call-status`.
+4. **Fallback URL**: see 15.6.
+5. Assign the outbound voice profile (the fax one is fine) and save.
+6. **Numbers › My Numbers**: set both test numbers' connection to **Momentum Phones**.
+
+### 15.4 A phone login for each person (You)
+
+For Nerissa, Jomel and Rachelle:
+
+1. **Voice › SIP Trunking › Add**, type **Credentials**. Username: `momentumnerissa` (and so on); a strong password, kept by that person (it's their phone login; Momentum never sees it).
+2. **Outbound**: the outbound voice profile, and the **caller ID number** of the line they usually call from, so clients see Momentum's number.
+3. In Momentum, Phone settings › People › Edit: link each person to their staff member and type the same SIP username.
+
+Each person installs a softphone on their computer and cell and signs in with their username, password and server `sip.telnyx.com`. Zoiper is free on desktop; on a cell, choose an app with **push notifications** (Zoiper's paid version or Groundwire), or the phone can miss calls while the app is in the background. In every app: **call waiting OFF** (a second caller then rolls over to the backup instead of beeping in), ringtone and notifications **ON**, allowed to run in the background. Incoming calls show **Momentum Ontario** or **Momentum Alberta**, so staff know which greeting to use.
+
+### 15.5 After-hours AI assistant (You)
+
+1. **AI › AI Assistants › Create**. Paste the greeting and instructions from `deploy/phone-ai-assistant.md`, and add its `save_message` webhook tool.
+2. Pick a natural voice and test it with the portal's **Call** button.
+3. Copy the assistant ID (starts with `assistant-`) into Phone settings › General › **After-hours AI assistant ID**. Until it's set, after-hours callers reach the line's general voicemail instead.
+
+### 15.6 Safety net: forward to a cell phone if Momentum can't answer (You)
+
+If Momentum doesn't answer Telnyx (server down, or slow to respond), Telnyx uses the TeXML application's **Fallback URL**. Point it at an instruction kept at Telnyx, not on Momentum's server, that forwards the call to a cell phone:
+
+1. In Telnyx, create a **TeXML Bin** with (the cell number in place of the 10 digits):
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <Response><Dial timeout="25"><Number>+14165550123</Number></Dial></Response>
+   ```
+2. Copy its address into the TeXML application's **Fallback URL** and save.
+3. If the portal has no TeXML Bins, use each number's **call forwarding › on failure** setting (Numbers › My Numbers › the number › Voice) to the same cell number, and tell Claude, which can add the fallback another way.
+
+Deploys don't need the fallback: `scripts/deploy.sh` builds the new version first, waits until no call is ringing or leaving a voicemail, then switches over in a few seconds while Caddy holds Telnyx's requests. Answered calls stay connected through a deploy.
+
+### 15.7 Settings in Momentum (You)
+
+Phone settings: shifts and backups (already the brief's schedule), ring time (20 seconds), each line's voicemail greeting, holidays for each province, the **intake person** and alert sender address (**Intake alerts**; an address on a domain verified in Amazon SES, like the Fax Centre's), and the **report recipients** and times (**Nightly and weekly emails**).
+
+### 15.8 Test with real calls before porting (You and the team)
+
+With everyone's app signed in, on the test numbers. Times are Eastern; Phone calls (JD&Co › Phone calls) shows each call as it happens.
+
+- [ ] **Morning (8–11):** call Ontario. Nerissa rings. Hang up without answering: after 20 seconds it goes to the Ontario greeting; leave a voicemail.
+- [ ] **Morning, Alberta:** call Alberta. Nerissa rings, then Rachelle after 20 seconds.
+- [ ] **On a call:** while Nerissa is on a call, call Alberta: Rachelle rings straight away. Call Ontario: it goes straight to voicemail.
+- [ ] **Midday (11–5):** call Ontario while Jomel is on a call: Nerissa rings. After 5 pm: Rachelle rings instead.
+- [ ] **Nobody free:** with the primary and backup both busy or not answering, the caller hears the general voicemail greeting.
+- [ ] **Voicemail:** in Momentum, the voicemail plays on the Phone calls page and on the PNC; the transcript appears within a few minutes.
+- [ ] **New caller:** from a cell that isn't on any PNC or client, leave a voicemail. A New PNC appears, assigned to intake, and intake gets the attention-centre alert and email (caller and number only).
+- [ ] **Hang-up:** call, let it ring, hang up before voicemail. A missed call shows under Needs a call back, and intake is alerted.
+- [ ] **Known caller:** call from a number on an existing PNC. The call appears in that PNC's contact history; its status doesn't change.
+- [ ] **Answered unknown caller:** answer a call from an unknown number. It shows in PNC tracker › Unmatched calls (Create PNC or Not a client), and no PNC is made on its own.
+- [ ] **After hours (after 8 pm, or a weekend):** the AI assistant answers and takes a message. The message shows on the call, a New PNC is made for a new caller, intake is alerted.
+- [ ] **Holiday:** add today as an Alberta holiday, call Alberta: the AI assistant answers. Remove it again.
+- [ ] **Safety net:** in the TeXML application, briefly change the Voice URL to end in `/wrong`, call: the cell phone rings. Put the Voice URL back and call again to check.
+- [ ] **Deploy during a call:** while on an answered call, run a deploy. The call stays up, and the next call routes normally.
+- [ ] **Signatures:** Phone settings › General › tick **Require Telnyx signatures**, make a call. If it routes normally, leave it on. If callers reach the cell-phone fallback instead, untick it and tell Claude.
+- [ ] **Emails:** at 9 pm the nightly call log arrives (or use **Send today's call log now**); the next Monday at 7 am, the weekly numbers.
+- [ ] **Outgoing:** each person calls their own cell from the app. The cell shows the Momentum number.
+
+Record the results and fix anything before porting.
+
+### 15.9 Port the RingCentral numbers (You)
+
+1. **Numbers › Port Numbers**: the Ontario and Alberta RingCentral numbers. You'll need a recent RingCentral bill and the account PIN. **Don't cancel RingCentral**: the port moves the numbers away when it completes.
+2. Before the port date, add each RingCentral number to its line in Phone settings › Lines › Edit › **Other numbers for this line**. From the moment a number arrives at Telnyx, its calls ring exactly like the test number's.
+3. When Telnyx confirms the port is complete: set both ported numbers' connection to **Momentum Phones** (15.3 step 6), call each one to check, and update each person's outbound caller ID (15.4 step 2) to the ported number.
+4. Then, optionally, make the ported number the line's **Telnyx number** and remove the test number (release it in Telnyx to stop paying for it). Only then cancel RingCentral.
+
+### 15.10 Costs (Telnyx list prices, December 2026; check current pricing)
+
+About $1 a month per number; incoming and outgoing calls well under 1¢ a minute; the AI assistant about 5–6¢ a minute, only after hours. Set a monthly spending limit on the outbound voice profile as a backstop.
+
 ## Updating the app later
 
 Make changes on a branch and open a pull request; the **Test** workflow runs on it. Merge to `main` and **Deploy** does the rest.

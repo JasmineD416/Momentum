@@ -61,6 +61,10 @@ export interface Env {
   CLAMAV_PORT?: string;
   /** The LibreOffice command used to convert Office files to PDF (default "soffice"). */
   OFFICE_CONVERTER?: string;
+
+  /* ---------- Phone system (see GO-LIVE.md, "Phone system") ---------- */
+  /** Secret (at least 32 characters): must appear in every Telnyx phone webhook address (/hooks/phone/<token>/…). Uses TELNYX_API_KEY and TELNYX_PUBLIC_KEY above. */
+  PHONE_WEBHOOK_TOKEN?: string;
 }
 
 export interface Member {

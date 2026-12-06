@@ -4,17 +4,21 @@ import { api, ApiError } from '../api';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { isAdmin, memberOptions, useSession } from '../session';
+import { CallList, UnmatchedCalls } from './Phone';
 import { Confirm, copyText, DataTable, DefList, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast, type Field, type Values } from '../ui';
 
-type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; webLinkId?: string | null; webLinkName?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
-type Attempt = { id: string; at: string; method: string; outcome: string; notes: string; actorName: string; historicalStaff: string };
+type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; webLinkId?: string | null; webLinkName?: string | null; createdBy?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
+type Attempt = { id: string; at: string; method: string; outcome: string; notes: string; actorName: string | null; historicalStaff: string; direction: 'in' | 'out'; callId: string | null };
 
 /** "Phone", or for Other the description given, e.g. "Other (walk-in)". */
 const methodText = (d: Record<string, any>) => (d.contactMethod === 'Other' && d.contactMethodOther ? `Other (${d.contactMethodOther})` : d.contactMethod || '');
 
-const DATA_KEYS = ['dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'contactMethod', 'contactMethodOther', 'intakeStaffId', 'summary', 'opposingParty', 'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType', 'limitationDate', 'noticeDate', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason'];
+const DATA_KEYS = ['dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'contactMethod', 'contactMethodOther', 'intakeStaffId', 'summary', 'opposingParty', 'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType', 'limitationDate', 'noticeDate', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason', 'createdFrom'];
 
-function PncForm({ pnc, onClose, onSaved }: { pnc?: Pnc; onClose: () => void; onSaved: (id: string) => void }) {
+/** Created by Momentum itself (website form, phone call): the intake person can be chosen once someone has spoken with them. */
+const systemMade = (p?: Pnc) => !!p && (!!p.webLinkId || !p.createdBy);
+
+export function PncForm({ pnc, prefill, onClose, onSaved }: { pnc?: Pnc; prefill?: Values; onClose: () => void; onSaved: (id: string) => void }) {
   const { members, me } = useSession();
   const toast = useToast();
   const staff = memberOptions(members, 'jdco');
@@ -30,7 +34,7 @@ function PncForm({ pnc, onClose, onSaved }: { pnc?: Pnc; onClose: () => void; on
     { k: 'caseType', l: 'Case type', t: 'select', o: CASE_TYPES }, { k: 'lossDate', l: 'Date of loss', t: 'date' },
     { k: 'firstContact', l: 'Date they contacted us', t: 'date' }, { k: 'contactMethod', l: 'How they contacted us', t: 'select', o: PNC_CONTACT_METHODS },
     { k: 'contactMethodOther', l: 'Other: how did they contact us?', when: v => v.contactMethod === 'Other' }, { k: 'urgency', l: 'Urgency', t: 'select', blank: false, o: URGENCIES },
-    { k: 'intakeStaffId', l: 'Intake call taken by', t: 'select', o: intakeOpts, req: !pnc?.webLinkId, help: pnc?.webLinkId ? 'Came in through the website form. Choose who handled the intake call once someone has spoken with them.' : 'The person at the firm who handled the intake call.' }, { k: 'assignedStaffId', l: 'Assigned staff', t: 'select', o: staff },
+    { k: 'intakeStaffId', l: 'Intake call taken by', t: 'select', o: intakeOpts, req: !systemMade(pnc), help: systemMade(pnc) ? `Came in through ${pnc?.webLinkId ? 'the website form' : 'the phone system'}. Choose who handled the intake call once someone has spoken with them.` : 'The person at the firm who handled the intake call.' }, { k: 'assignedStaffId', l: 'Assigned staff', t: 'select', o: staff },
     { k: 'summary', l: 'Summary', t: 'textarea' }, { k: 'opposingParty', l: 'Opposing party' }, { k: 'jurisdiction', l: 'Jurisdiction (Province/State)' },
     { k: 'h3', l: 'Lending and property', t: 'h' },
     { k: 'propertyAddress', l: 'Property address', full: true }, { k: 'lendingCompany', l: 'Company' }, { k: 'loanAmountCents', l: 'Loan amount', t: 'money' },
@@ -43,7 +47,7 @@ function PncForm({ pnc, onClose, onSaved }: { pnc?: Pnc; onClose: () => void; on
     { k: 'status', l: 'Status', t: 'select', blank: false, o: PNC_EDITABLE_STATUSES, help: 'Retained and Referred are set through their own workflows.' },
     { k: 'nonRetainerSent', l: 'Non-retainer letter sent', t: 'date' }, { k: 'letterLink', l: 'Letter link', t: 'url' }, { k: 'closingReason', l: 'Closing reason' },
   ];
-  const initial: Values = pnc ? { ...pnc.data, ...pnc, loanAmountCents: pnc.data.loanAmountCents ?? '' } : { status: 'New', urgency: 'Normal', intakeStaffId: me.id, firstContact: businessToday() };
+  const initial: Values = pnc ? { ...pnc.data, ...pnc, loanAmountCents: pnc.data.loanAmountCents ?? '' } : { status: 'New', urgency: 'Normal', intakeStaffId: me.id, firstContact: businessToday(), ...prefill };
   return (
     <FormModal title={pnc ? 'Edit PNC' : 'Add PNC'} fields={fields} initial={initial} onClose={onClose}
       note="Momentum doesn’t calculate limitation or notice periods. Enter only dates a lawyer has verified."
@@ -72,6 +76,7 @@ export function Pncs() {
     <>
       <PageHead title="PNC tracker" sub="Potential new clients, from first contact to retainer, referral or non-retainer." actions={<>{isAdmin(me) && <button className="btn" onClick={() => setLinks(true)}>Website form</button>}<button className="btn primary" onClick={() => setAdding(true)}>Add PNC</button></>} />
       <div className="tabs">{FILTERS.map(s => <button key={s} type="button" className={s === filter ? 'on' : ''} aria-pressed={s === filter} onClick={() => setFilter(s)}>{s}</button>)}</div>
+      <UnmatchedCalls onCreated={() => list.reload()} />
       <Loaded state={list}>{d => (
         <DataTable rows={d.pncs} rowKey={p => p.id} empty="No PNCs match." search={{ placeholder: 'Search PNCs', text: p => [p.name, p.email, p.phone, p.caseType, p.nextAction, methodText(p.data)].join(' ') }}
           rowClass={p => (p.followUp && p.followUp < today && !['Retained', 'Referred', 'Not retained', 'Closed'].includes(p.status) ? 'overdue' : '')}
@@ -80,7 +85,7 @@ export function Pncs() {
             { label: 'Contacted us', render: p => p.data.firstContact || p.data.contactMethod ? <>{fmtDate(p.data.firstContact)}<div className="muted">{methodText(p.data) || '—'}</div></> : '—' },
             { label: 'Name', render: p => <><a className="name" href={href(`pnc/${p.id}`)}>{p.name}</a><div className="muted">{p.phone || p.email}</div></> },
             { label: 'Case type', render: p => p.caseType || '—' }, { label: 'Date of loss', render: p => fmtDate(p.data.lossDate) }, { label: 'Urgency', render: p => <Status s={p.urgency} /> },
-            { label: 'Intake call by', render: p => p.intakeName ?? (p.webLinkId ? <Pill>Website</Pill> : '—') }, { label: 'Assigned', render: p => p.assignedName ?? '—' }, { label: 'Status', render: p => <Status s={p.status} /> },
+            { label: 'Intake call by', render: p => p.intakeName ?? (p.webLinkId ? <Pill>Website</Pill> : !p.createdBy ? <Pill>Phone</Pill> : '—') }, { label: 'Assigned', render: p => p.assignedName ?? '—' }, { label: 'Status', render: p => <Status s={p.status} /> },
             { label: 'Next action', render: p => p.nextAction ? <>{p.nextAction}<div className="muted">{fmtDate(p.followUp)}</div></> : '—' },
             { label: 'Attempts', num: true, render: p => p.attemptCount ?? 0 },
           ]} />
@@ -149,17 +154,18 @@ export function PncDetail({ id }: { id: string }) {
             <div className="dl-h">Contact and source</div>
             <DefList items={[['Phone', p.phone], ['Email', p.email], ['Date of birth', x.dob ? fmtDate(x.dob) : ''], ['Address', x.address], ['Preferred contact', x.preferredContact], ['Source', x.source], ['Referred by', x.referrer]]} />
             <div className="dl-h">Intake</div>
-            <DefList items={[['Case type', p.caseType], ['Date of loss', x.lossDate ? fmtDate(x.lossDate) : ''], ['Date they contacted us', x.firstContact ? fmtDate(x.firstContact) : ''], ['How they contacted us', methodText(x)], ['Intake call taken by', p.intakeName ?? (p.webLinkId ? <span className="muted">Not yet (website enquiry)</span> : '')], ['Came in through', p.webLinkName ?? ''], ['Assigned staff', p.assignedName ?? ''], ['Opposing party', x.opposingParty], ['Jurisdiction (Province/State)', x.jurisdiction], ['Summary', <span style={{ whiteSpace: 'pre-wrap' }}>{x.summary}</span>]]} />
+            <DefList items={[['Case type', p.caseType], ['Date of loss', x.lossDate ? fmtDate(x.lossDate) : ''], ['Date they contacted us', x.firstContact ? fmtDate(x.firstContact) : ''], ['How they contacted us', methodText(x)], ['Intake call taken by', p.intakeName ?? (systemMade(p) ? <span className="muted">Not yet ({p.webLinkId ? 'website enquiry' : 'phone'})</span> : '')], ['Came in through', p.webLinkName ?? x.createdFrom ?? ''], ['Assigned staff', p.assignedName ?? ''], ['Opposing party', x.opposingParty], ['Jurisdiction (Province/State)', x.jurisdiction], ['Summary', <span style={{ whiteSpace: 'pre-wrap' }}>{x.summary}</span>]]} />
             {(x.propertyAddress || x.lendingCompany || x.loanAmountCents) && <><div className="dl-h">Lending and property</div>
               <DefList items={[['Property', x.propertyAddress], ['Company', x.lendingCompany], ['Loan amount', x.loanAmountCents ? money(x.loanAmountCents) : ''], ['Lender or borrower', x.lenderOrBorrower], ['Closing date', x.closingDate ? fmtDate(x.closingDate) : ''], ['Licence type', x.licenceType]]} /></>}
             <div className="dl-h">Follow-ups and dates</div>
             <DefList items={[['Next action', p.nextAction], ['Follow-up', p.followUp ? fmtDate(p.followUp) : ''], ['Limitation date', x.limitationDate ? fmtDate(x.limitationDate) : ''], ['Notice date', x.noticeDate ? fmtDate(x.noticeDate) : ''], ['Verified by', x.verifiedBy], ['Basis', x.verifiedBasis]]} />
           </section>
+          <CallList pncId={p.id} />
           <section className="card"><h3>Contact attempts <button className="btn sm primary" onClick={() => setModal('attempt')}>Log attempt</button></h3>
             <DataTable rows={attempts} rowKey={a => a.id} empty="No contact attempts logged."
               columns={[
                 { label: 'When', render: a => fmtDateTime(a.at) }, { label: 'Method', render: a => a.method }, { label: 'Outcome', render: a => a.outcome }, { label: 'Notes', render: a => a.notes || '—' },
-                { label: 'Staff', render: a => a.historicalStaff ? <>{a.historicalStaff} <Pill>Imported</Pill><div className="muted">Imported by {a.actorName}</div></> : a.actorName },
+                { label: 'Staff', render: a => a.direction === 'in' ? <><Pill cls="info">Inbound</Pill>{a.actorName && <div className="muted">{a.actorName}</div>}</> : a.historicalStaff ? <>{a.historicalStaff} <Pill>Imported</Pill><div className="muted">Imported by {a.actorName}</div></> : a.actorName },
               ]} />
           </section>
           <div className="cols2">

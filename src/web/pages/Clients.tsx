@@ -5,6 +5,7 @@ import { clientName, fmtDate, money } from '../format';
 import { go, href } from '../router';
 import { memberOptions, useSession } from '../session';
 import { DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { CallList } from './Phone';
 import { ClientFaxHistory } from './Fax';
 
 type ClientRow = { id: string; lastName: string; firstName: string; dob: string; email: string; phone: string; address: string; instructions: string; rev: number; files: { id: string; fileNumber: string; status: string }[] };
@@ -114,6 +115,7 @@ export function ClientDetail({ id }: { id: string }) {
               ]} />
           ) : <Empty>No matters yet.</Empty>}
         </section>
+        <CallList clientId={client.id} />
         {matters.length > 0 && <ClientFaxHistory clientId={client.id} matters={matters} />}
         {editing && <ClientForm client={client} onClose={() => setEditing(false)} onSaved={() => d.reload()} />}
         {matterForm && <MatterForm clientId={client.id} matter={matterForm === 'new' ? undefined : matterForm} onClose={() => setMatterForm(null)} onSaved={d.reload} />}

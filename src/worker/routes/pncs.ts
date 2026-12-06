@@ -19,7 +19,7 @@ const dataShape = z.object({
   jurisdiction: text(120), propertyAddress: text(500), lendingCompany: text(200), loanAmountCents: z.number().int().nonnegative().nullable().default(null),
   lenderOrBorrower: z.union([z.enum(['Lender', 'Borrower']), z.literal('')]).default(''), closingDate: optDate, licenceType: text(120),
   limitationDate: optDate, noticeDate: optDate, verifiedBy: text(120), verifiedBasis: text(500),
-  nonRetainerSent: optDate, letterLink: httpsUrl, closingReason: text(300),
+  nonRetainerSent: optDate, letterLink: httpsUrl, closingReason: text(300), createdFrom: text(200),
 }).strict();
 
 const pncInput = z.object({
@@ -31,9 +31,9 @@ const pncInput = z.object({
 
 const INTAKE_JOIN = "LEFT JOIN members ik ON ik.id = json_extract(p.data, '$.intakeStaffId') LEFT JOIN intake_links wl ON wl.id = p.web_link_id";
 
-/** Every PNC records who at the firm took the intake call (website enquiries may leave it blank). A new choice must be active JD&Co staff; an earlier choice can stay. */
-async function checkIntake(c: Context<AppEnv>, v: z.infer<typeof pncInput>, before: unknown = null, fromWebsite = false) {
-  if (!v.data.intakeStaffId) { if (fromWebsite) return; fail(400, 'Choose who took the intake call.'); }
+/** Every PNC records who at the firm took the intake call (PNCs Momentum created itself, from the website form or a phone call, may leave it blank). A new choice must be active JD&Co staff; an earlier choice can stay. */
+async function checkIntake(c: Context<AppEnv>, v: z.infer<typeof pncInput>, before: unknown = null, systemCreated = false) {
+  if (!v.data.intakeStaffId) { if (systemCreated) return; fail(400, 'Choose who took the intake call.'); }
   if (v.data.intakeStaffId !== before) await checkStaff(c.env.DB, v.data.intakeStaffId, 'jdco', 'the person who took the intake call');
 }
 
@@ -75,9 +75,9 @@ pncs.patch('/:id', async c => {
   const v = await body(c, pncInput.extend({ rev }));
   checkPncRules(v);
   const db = c.env.DB, id = c.req.param('id');
-  const cur = await db.prepare('SELECT status, data, web_link_id FROM pncs WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  const cur = await db.prepare('SELECT status, data, web_link_id, created_by FROM pncs WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!cur) fail(404, 'PNC not found.');
-  await checkIntake(c, v, parseData(cur!.data).intakeStaffId ?? null, !!cur!.web_link_id);
+  await checkIntake(c, v, parseData(cur!.data).intakeStaffId ?? null, !!cur!.web_link_id || !cur!.created_by);
   // Retained and Referred are set only through their own workflows; referral and retainer fields are kept.
   const status = ['Retained', 'Referred'].includes(String(cur!.status)) ? String(cur!.status) : v.status;
   const data = { ...parseData(cur!.data), ...v.data };

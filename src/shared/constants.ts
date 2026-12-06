@@ -65,6 +65,7 @@ export const PNC_DATA_FIELDS = [
   'limitationDate', 'noticeDate', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason',
   'receivingLawyerId', 'consentDate', 'consentLawyerId', 'consentEvidence', 'referralOutcome', 'referralReason', 'feeNotes',
   'retainerDate', 'responsibleLawyerId',
+  'createdFrom',          // set when Momentum created the PNC itself, e.g. "Phone: voicemail on Momentum Ontario"
 ] as const;
 
 export const CURRENCIES = ['CAD', 'USD'] as const;

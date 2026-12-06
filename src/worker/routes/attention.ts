@@ -8,6 +8,9 @@ import { canSeeProgram } from './campaigns';
 import { fileChartDeadlines } from './filechart';
 import { taxFilingsDue } from './corporations';
 import { faxRole, loadSettings as loadFaxSettings, seesAll as seesAllFaxes } from '../fax/core';
+import { CALL_KIND, callLink, callsNeedingCallBack, callTitle, displayNumber, intakeMemberId } from '../phone/intake';
+import { lineName } from '../phone/engine';
+import { loadPhoneSettings } from '../phone/settings';
 
 /**
  * The attention centre: alerts derived from work the person is allowed to see, plus personal reminders.
@@ -63,6 +66,11 @@ attention.get('/attention', async c => {
     // Website enquiries no one has picked up yet: everyone at JD&Co sees them until someone is assigned or the status moves on from New.
     const { results: web } = await db.prepare("SELECT id, name, case_type, created_at FROM pncs WHERE web_link_id IS NOT NULL AND status = 'New' AND assigned_staff_id IS NULL ORDER BY created_at DESC LIMIT 50").all<Record<string, string>>();
     for (const p of web) alerts.push({ key: `pnc-web:${p.id}`, kind: 'Website enquiry', title: p.name, detail: `${p.case_type || 'New enquiry'} · needs someone assigned`, date: p.created_at.slice(0, 10), link: `pnc/${p.id}` });
+    // Phone: missed calls, voicemails and after-hours messages still needing a call back go to the intake person (administrators, if no one is set).
+    const ps = await loadPhoneSettings(db);
+    const intake = await intakeMemberId(c.env, ps);
+    if (intake ? intake === m.id : isAdmin(m)) for (const r of await callsNeedingCallBack(c.env, 50))
+      alerts.push({ key: `call:${r.id}:${r.outcome}`, kind: CALL_KIND[r.outcome!] ?? 'Call', title: callTitle(r), detail: `${displayNumber(r.from_number || '') || 'Blocked number'} · ${lineName(ps, r.line!)} · call back`, date: r.started_at!.slice(0, 10), link: callLink(r) });
     // File chart: this person's files with a next deadline that has passed or is due by tomorrow.
     for (const f of await fileChartDeadlines(db, m.id, soon))
       alerts.push({ key: `filechart:${f.id}:${f.next_deadline}`, kind: f.next_deadline < today ? 'File deadline passed' : 'File deadline', title: f.file_number ? `${f.file_number} ${f.client_matter}` : f.client_matter, detail: (f.next_action || '').slice(0, 160), date: f.next_deadline, link: 'file-chart' });
