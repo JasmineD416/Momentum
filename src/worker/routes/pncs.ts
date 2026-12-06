@@ -29,11 +29,11 @@ const pncInput = z.object({
   data: dataShape.default({}),
 });
 
-const INTAKE_JOIN = "LEFT JOIN members ik ON ik.id = json_extract(p.data, '$.intakeStaffId')";
+const INTAKE_JOIN = "LEFT JOIN members ik ON ik.id = json_extract(p.data, '$.intakeStaffId') LEFT JOIN intake_links wl ON wl.id = p.web_link_id";
 
-/** Every PNC records who at the firm took the intake call. A new choice must be active JD&Co staff; an earlier choice can stay. */
-async function checkIntake(c: Context<AppEnv>, v: z.infer<typeof pncInput>, before: unknown = null) {
-  if (!v.data.intakeStaffId) fail(400, 'Choose who took the intake call.');
+/** Every PNC records who at the firm took the intake call (website enquiries may leave it blank). A new choice must be active JD&Co staff; an earlier choice can stay. */
+async function checkIntake(c: Context<AppEnv>, v: z.infer<typeof pncInput>, before: unknown = null, fromWebsite = false) {
+  if (!v.data.intakeStaffId) { if (fromWebsite) return; fail(400, 'Choose who took the intake call.'); }
   if (v.data.intakeStaffId !== before) await checkStaff(c.env.DB, v.data.intakeStaffId, 'jdco', 'the person who took the intake call');
 }
 
@@ -45,7 +45,7 @@ function checkPncRules(v: z.infer<typeof pncInput>) {
 
 pncs.get('/', async c => {
   const filter = c.req.query('status') || 'Active';
-  const { results } = await c.env.DB.prepare(`SELECT p.*, s.name AS assigned_name, ik.name AS intake_name, (SELECT COUNT(*) FROM attempts a WHERE a.pnc_id = p.id) AS attempt_count
+  const { results } = await c.env.DB.prepare(`SELECT p.*, s.name AS assigned_name, ik.name AS intake_name, wl.name AS web_link_name, (SELECT COUNT(*) FROM attempts a WHERE a.pnc_id = p.id) AS attempt_count
     FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id ${INTAKE_JOIN} ORDER BY CASE WHEN p.follow_up = '' THEN 1 ELSE 0 END, p.follow_up, p.name LIMIT 500`).all<Record<string, unknown>>();
   const rows = results.filter(r => filter === 'All' || (filter === 'Active' ? !DONE.includes(String(r.status)) : r.status === filter));
   return c.json({ pncs: rows.map(pncOut) });
@@ -53,7 +53,7 @@ pncs.get('/', async c => {
 
 pncs.get('/:id', async c => {
   const db = c.env.DB, id = c.req.param('id');
-  const p = await db.prepare(`SELECT p.*, s.name AS assigned_name, ik.name AS intake_name FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id ${INTAKE_JOIN} WHERE p.id = ?`).bind(id).first<Record<string, unknown>>();
+  const p = await db.prepare(`SELECT p.*, s.name AS assigned_name, ik.name AS intake_name, wl.name AS web_link_name FROM pncs p LEFT JOIN members s ON s.id = p.assigned_staff_id ${INTAKE_JOIN} WHERE p.id = ?`).bind(id).first<Record<string, unknown>>();
   if (!p) fail(404, 'PNC not found.');
   const { results } = await db.prepare('SELECT a.*, m.name AS actor_name FROM attempts a LEFT JOIN members m ON m.id = a.actor_id WHERE a.pnc_id = ? ORDER BY a.at DESC').bind(id).all();
   return c.json({ pnc: pncOut(p!), attempts: rowsToApi(results) });
@@ -75,9 +75,9 @@ pncs.patch('/:id', async c => {
   const v = await body(c, pncInput.extend({ rev }));
   checkPncRules(v);
   const db = c.env.DB, id = c.req.param('id');
-  const cur = await db.prepare('SELECT status, data FROM pncs WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  const cur = await db.prepare('SELECT status, data, web_link_id FROM pncs WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!cur) fail(404, 'PNC not found.');
-  await checkIntake(c, v, parseData(cur!.data).intakeStaffId ?? null);
+  await checkIntake(c, v, parseData(cur!.data).intakeStaffId ?? null, !!cur!.web_link_id);
   // Retained and Referred are set only through their own workflows; referral and retainer fields are kept.
   const status = ['Retained', 'Referred'].includes(String(cur!.status)) ? String(cur!.status) : v.status;
   const data = { ...parseData(cur!.data), ...v.data };

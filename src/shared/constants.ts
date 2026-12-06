@@ -47,14 +47,14 @@ export const CHECKLIST_ITEMS = [
 export const CHECKLIST_STATUSES = ['Not started', 'In progress', 'Complete', 'Not applicable'] as const;
 
 export const MATTER_STATUSES = ['Open', 'Transferred', 'Closed'] as const;
-export const CASE_TYPES = ['Motor vehicle accident', 'Personal injury', 'Slip and fall', 'Long-term disability', 'Accident benefits', 'Medical malpractice', 'Elder abuse', 'Assault', 'Vaccine injury (VISP)', 'Mortgage or lending dispute', 'Real estate', 'Employment', 'Breach of contract', 'Other'] as const;
+export const CASE_TYPES = ['Motor vehicle accident', 'Personal injury', 'Slip and fall', 'Long-term disability', 'Accident benefits', 'Medical malpractice', 'Elder abuse', 'Assault', 'Vaccine injury (VISP)', 'Property insurance claim', 'Mortgage or lending dispute', 'Cross-border private lending', 'Real estate', 'Employment', 'Breach of contract', 'Other'] as const;
 
 export const PNC_STATUSES = ['New', 'Contacting', 'Consult booked', 'Retained', 'Referred', 'Not retained', 'Closed'] as const;
 /** Statuses staff can choose directly; Retained and Referred come from their own workflows. */
 export const PNC_EDITABLE_STATUSES = ['New', 'Contacting', 'Consult booked', 'Not retained', 'Closed'] as const;
 export const URGENCIES = ['Low', 'Normal', 'High', 'Urgent'] as const;
 /** How a potential new client first reached the firm. */
-export const PNC_CONTACT_METHODS = ['Phone', 'Email', 'Social media', 'Other'] as const;
+export const PNC_CONTACT_METHODS = ['Phone', 'Email', 'Website form', 'Social media', 'Other'] as const;
 export const ATTEMPT_METHODS = ['Call', 'Email', 'Voicemail', 'Text', 'Meeting', 'Other'] as const;
 export const ATTEMPT_OUTCOMES = ['Reached', 'No answer', 'Left message', 'Wrong number', 'Consult booked', 'Other'] as const;
 

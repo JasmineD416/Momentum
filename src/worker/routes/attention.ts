@@ -60,6 +60,9 @@ attention.get('/attention', async c => {
       for (const [k, label] of [['limitationDate', 'Limitation date'], ['noticeDate', 'Notice date']] as const)
         if (d[k] && d[k] >= today && d[k] <= addDays(today, 30)) alerts.push({ key: `pnc-${k}:${p.id}:${d[k]}`, kind: label, title: p.name, detail: 'Within 30 days', date: d[k], link: `pnc/${p.id}` });
     }
+    // Website enquiries no one has picked up yet: everyone at JD&Co sees them until someone is assigned or the status moves on from New.
+    const { results: web } = await db.prepare("SELECT id, name, case_type, created_at FROM pncs WHERE web_link_id IS NOT NULL AND status = 'New' AND assigned_staff_id IS NULL ORDER BY created_at DESC LIMIT 50").all<Record<string, string>>();
+    for (const p of web) alerts.push({ key: `pnc-web:${p.id}`, kind: 'Website enquiry', title: p.name, detail: `${p.case_type || 'New enquiry'} · needs someone assigned`, date: p.created_at.slice(0, 10), link: `pnc/${p.id}` });
     // File chart: this person's files with a next deadline that has passed or is due by tomorrow.
     for (const f of await fileChartDeadlines(db, m.id, soon))
       alerts.push({ key: `filechart:${f.id}:${f.next_deadline}`, kind: f.next_deadline < today ? 'File deadline passed' : 'File deadline', title: f.file_number ? `${f.file_number} ${f.client_matter}` : f.client_matter, detail: (f.next_action || '').slice(0, 160), date: f.next_deadline, link: 'file-chart' });

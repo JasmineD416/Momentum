@@ -16,6 +16,7 @@ import { email } from './routes/email';
 import { expenses } from './routes/expenses';
 import { fax } from './routes/fax';
 import { faxHooks } from './fax/public';
+import { webIntake, webIntakeHooks } from './routes/webintake';
 import { fileChart } from './routes/filechart';
 import { firm } from './routes/firm';
 import { imports } from './routes/imports';
@@ -42,14 +43,17 @@ app.use('/api/*', async (c, next) => {
 });
 app.use('/api/*', sameOriginJson, requireMember);
 
-// Signing in, health checks, unsubscribe links, Amazon SES notifications and the fax carrier (signed webhooks, signed document links): the only routes that don't require a member.
+// Signing in, health checks, unsubscribe links, Amazon SES notifications, the fax carrier (signed webhooks, signed document links)
+// and the website contact form (secret link): the only routes that don't require a member.
 app.route('/auth', signIn);
 app.get('/healthz', c => c.text('ok'));
 app.route('/', publicEmail);
 app.route('/', faxHooks);
+app.route('/', webIntakeHooks);
 
 app.route('/api', people);
 app.route('/api', firm);
+app.route('/api/web-intake', webIntake);
 app.route('/api/pncs', pncs);
 app.route('/api/file-chart', fileChart);
 app.route('/api/studio', studio);
