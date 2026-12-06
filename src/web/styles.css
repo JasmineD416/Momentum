@@ -40,8 +40,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand{padding:0 8px 18px;border-bottom:1px solid var(--line);margin-bottom:12px}
 .brand .wordmark{font-size:20px}
 .brand .byline{font-size:19px;margin-top:6px;white-space:nowrap}
-.navg{margin:12px 0 4px}
-.navg h4{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--violet);padding:0 8px 6px;display:flex;align-items:center;gap:6px}
+.navg{margin:2px 0}
+.navg h4{margin:0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--violet)}
+.navg h4 button{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:6px;padding:8px;border-radius:8px;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.navg h4 button:hover{background:var(--soft)}
+.navg h4 button:focus-visible{outline:2px solid var(--violet);outline-offset:1px}
+.navg-title{flex:1}
+.navg-chev{font-size:16px;line-height:1;transition:transform .15s}
+.navg.open .navg-chev{transform:rotate(90deg)}
+.navg.open{margin-bottom:8px}
 .lock{font-size:10px;letter-spacing:.04em;text-transform:none;padding:1px 6px;border-radius:99px;background:var(--infobg);color:var(--info)}
 .navg a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none}
 .navg a:hover{background:var(--soft)}

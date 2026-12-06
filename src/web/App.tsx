@@ -41,17 +41,19 @@ import { Corporations, TaxFilings } from './pages/Corporations';
 type NavItem = { path: string; label: string; admin?: boolean; marketingOnly?: boolean } | { heading: string; marketingOnly?: boolean };
 type NavGroup = { title: string; division?: string; admin?: boolean; icon?: ReactNode; items: NavItem[] };
 
+const NAV_OPEN_KEY = 'momentum.nav.open';
+
 const NAV: NavGroup[] = [
   { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
     { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
     { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
-  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
+  { title: 'Phone Centre', division: 'jdco', icon: <PhoneIcon />, items: [{ path: 'phone', label: 'Calls' }, { path: 'phone-settings', label: 'Settings', admin: true }] },
   { title: 'Fax Centre', division: 'jdco', icon: <PrinterIcon />, items: [
     { path: 'fax', label: 'Overview' }, { path: 'fax-send', label: 'Send fax' }, { path: 'fax-list/inbox', label: 'Inbox' }, { path: 'fax-list/sent', label: 'Sent' },
     { path: 'fax-list/outbox', label: 'Outbox' }, { path: 'fax-list/failed', label: 'Failed' }, { path: 'fax-list/drafts', label: 'Drafts' }, { path: 'fax-contacts', label: 'Contacts' },
     { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
   ] },
-  { title: 'Phone Centre', division: 'jdco', icon: <PhoneIcon />, items: [{ path: 'phone', label: 'Calls' }, { path: 'phone-settings', label: 'Settings', admin: true }] },
+  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing', division: 'marketing', items: [
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
     { heading: 'Planning and spend' }, { path: 'campaigns', label: 'Campaigns and results' }, { path: 'programs', label: 'Marketing programs' }, { path: 'mk-expenses', label: 'Marketing expenses' },
@@ -180,20 +182,34 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
   const studioUnread = useStudioUnread(hasDiv(me, 'publishing'), parts.join('/'));
   const badges: Record<string, number> = { announcements: unread, messages: unreadMessages, 'fax-list/inbox': unreadFaxes, 'studio-actions': studioUnread };
   const groups = NAV.filter(g => (!g.division || hasDiv(me, g.division)) && (!g.admin || isAdmin(me)));
+  // Each heading opens and closes its group; the group with the current page opens by itself. Remembered on this device.
+  const [openGroups, setOpenGroups] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); } catch { return []; } });
+  const keepOpen = (next: string[]) => { setOpenGroups(next); try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify(next)); } catch { /* private browsing */ } };
+  const activeGroup = groups.find(g => g.items.some(i => 'path' in i && i.path === active))?.title;
+  useEffect(() => { if (activeGroup && !openGroups.includes(activeGroup)) keepOpen([...openGroups, activeGroup]); }, [activeGroup]);
+  const toggle = (t: string) => keepOpen(openGroups.includes(t) ? openGroups.filter(x => x !== t) : [...openGroups, t]);
   return (
     <>
       <div className="mbar"><button type="button" className="icon-btn" aria-label="Open menu" onClick={() => setMenuOpen(o => !o)}>☰</button><span className="wordmark">MOMENTUM</span><span /></div>
       <div className="shell">
         <nav className={`side${menuOpen ? ' open' : ''}`} aria-label="Main">
           <div className="brand"><div className="wordmark">MOMENTUM</div><div className="byline">By Jasmine Daya, Law Girl</div></div>
-          {groups.map(g => (
-            <div className="navg" key={g.title}>
-              <h4>{g.icon}{g.title}</h4>
-              {g.items.filter(i => (!('admin' in i && i.admin) || isAdmin(me)) && (!i.marketingOnly || !hasDiv(me, 'publishing'))).map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
+          {groups.map(g => {
+            const open = openGroups.includes(g.title);
+            const items = g.items.filter(i => (!('admin' in i && i.admin) || isAdmin(me)) && (!i.marketingOnly || !hasDiv(me, 'publishing')));
+            const unreadIn = items.reduce((n, i) => n + ('path' in i ? badges[i.path] || 0 : 0), 0);
+            const id = `nav-${g.title.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}`;
+            return (
+            <div className={`navg${open ? ' open' : ''}`} key={g.title}>
+              <h4><button type="button" aria-expanded={open} aria-controls={id} onClick={() => toggle(g.title)}>
+                {g.icon}<span className="navg-title">{g.title}</span>{!open && unreadIn > 0 && <span className="nav-badge" aria-label={`${unreadIn} unread`}>{unreadIn}</span>}<span className="navg-chev" aria-hidden="true">›</span>
+              </button></h4>
+              {open && <div id={id}>{items.map(i => 'heading' in i ? <div className="navsub" key={i.heading}>{i.heading}</div> : (
                 <a key={i.path} href={href(i.path)} className={i.path === active ? 'on' : undefined} aria-current={i.path === active ? 'page' : undefined}><span>{i.label}</span>{badges[i.path] > 0 && <span className="nav-badge" aria-label={`${badges[i.path]} unread`}>{badges[i.path]}</span>}</a>
-              ))}
+              ))}</div>}
             </div>
-          ))}
+            );
+          })}
           <div className="side-foot">
             <div className="me">{me.name}</div>
             <div className="muted" style={{ fontSize: 12 }}>{me.title || me.role}</div>
