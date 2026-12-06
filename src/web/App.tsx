@@ -8,7 +8,7 @@ import { Overview } from './pages/Overview';
 import { Clients, ClientDetail } from './pages/Clients';
 import { Checklist } from './pages/Checklist';
 import { Pncs, PncDetail } from './pages/Pncs';
-import { PhonePage, PhoneSettings } from './pages/Phone';
+import { PhoneIcon, PhonePage, PhoneSettings } from './pages/Phone';
 import { FileChart } from './pages/FileChart';
 import { Counsel } from './pages/Counsel';
 import { ClientExpenses } from './pages/Expenses';
@@ -45,12 +45,13 @@ const NAV: NavGroup[] = [
   { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
     { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
     { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
-  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }, { path: 'phone', label: 'Phone calls' }, { path: 'phone-settings', label: 'Phone settings', admin: true }] },
+  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Fax Centre', division: 'jdco', icon: <PrinterIcon />, items: [
     { path: 'fax', label: 'Overview' }, { path: 'fax-send', label: 'Send fax' }, { path: 'fax-list/inbox', label: 'Inbox' }, { path: 'fax-list/sent', label: 'Sent' },
     { path: 'fax-list/outbox', label: 'Outbox' }, { path: 'fax-list/failed', label: 'Failed' }, { path: 'fax-list/drafts', label: 'Drafts' }, { path: 'fax-contacts', label: 'Contacts' },
     { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
   ] },
+  { title: 'Phone Centre', division: 'jdco', icon: <PhoneIcon />, items: [{ path: 'phone', label: 'Calls' }, { path: 'phone-settings', label: 'Settings', admin: true }] },
   { title: 'Marketing', division: 'marketing', items: [
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
     { heading: 'Planning and spend' }, { path: 'campaigns', label: 'Campaigns and results' }, { path: 'programs', label: 'Marketing programs' }, { path: 'mk-expenses', label: 'Marketing expenses' },

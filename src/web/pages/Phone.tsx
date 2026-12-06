@@ -7,6 +7,13 @@ import { Confirm, DataTable, DefList, FormModal, Loaded, PageHead, Pill, useLoad
 
 /* Phone system: the Phone page (today, calls needing a call back, the call log), call records on PNC and client pages, unmatched calls on the PNC tracker, and the administrators' Phone settings. */
 
+/** The Phone Centre heading in the sidebar. */
+export const PhoneIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" />
+  </svg>
+);
+
 const toronto = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const dur = (s?: number | null) => (s ? (s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} sec` : ''}`.trim()) : '');
 export const phoneNumber = (n?: string | null) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(n ?? ''); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : n || 'Unknown number'; };

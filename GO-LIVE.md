@@ -415,7 +415,7 @@ Phone settings: shifts and backups (already the brief's schedule), ring time (20
 
 ### 15.8 Test with real calls before porting (You and the team)
 
-With everyone's app signed in, on the test numbers. Times are Eastern; Phone calls (JD&Co › Phone calls) shows each call as it happens.
+With everyone's app signed in, on the test numbers. Times are Eastern; Phone calls (Phone Centre › Calls) shows each call as it happens.
 
 - [ ] **Morning (8–11):** call Ontario. Nerissa rings. Hang up without answering: after 20 seconds it goes to the Ontario greeting; leave a voicemail.
 - [ ] **Morning, Alberta:** call Alberta. Nerissa rings, then Rachelle after 20 seconds.

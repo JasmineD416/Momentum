@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { LINE_KEYS, normalizeNumber, type LineKey, type RoutingConfig } from './routing';
 
 /**
- * Phone settings, edited by administrators in Momentum (JD&Co › Phone settings). The defaults are the reference
+ * Phone settings, edited by administrators in Momentum (Phone Centre › Settings). The defaults are the reference
  * momentum-phone config/momentum.config.js. All times are Eastern (America/Toronto).
  */
 
