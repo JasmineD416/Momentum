@@ -8,6 +8,7 @@ import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
 import { CampaignResults } from './Campaigns';
+import { ObjectivesPanel } from './Analytics';
 import { SpecialistPanel, hasSpecialist } from './Reporting';
 
 /* Marketing Command Centre, Phase 2: My Work, Campaign Manager, content production, the content calendar, the Approval Centre and settings. */
@@ -413,7 +414,7 @@ export function CampaignPage({ id }: { id: string }) {
             ]} />
           </section>}
           {tab === 'specialist' && <SpecialistPanel campaignId={ca.id} />}
-          {tab === 'results' && <CampaignResults id={ca.id} />}
+          {tab === 'results' && <><ObjectivesPanel type="campaign" id={ca.id} /><CampaignResults id={ca.id} /></>}
           {tab === 'history' && <section className="card"><HistoryList items={x.history} /></section>}
           {act && <FormModal title={act.label} fields={act.fields ?? []} submitLabel={act.label} onClose={() => setAct(null)}
             intro={!act.fields ? <p style={{ marginTop: 0 }}>{act.label}: {ca.name}?</p> : undefined}

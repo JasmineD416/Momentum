@@ -733,7 +733,7 @@ mcc.get('/imports', async c => {
   const a = await access(c);
   if (!canEditBrands(a)) fail(403, 'Only the marketing executive and managers can see imports.');
   const { results } = await c.env.DB.prepare(`SELECT i.*, m.name AS created_by_name, u.name AS undone_by_name FROM mc_imports i LEFT JOIN members m ON m.id = i.created_by
-    LEFT JOIN members u ON u.id = i.undone_by ORDER BY i.created_at DESC LIMIT 50`).all<Row>();
+    LEFT JOIN members u ON u.id = i.undone_by WHERE i.kind = 'channels' ORDER BY i.created_at DESC LIMIT 50`).all<Row>();
   return c.json({ imports: results.map(r => toApi(r)) });
 });
 
@@ -742,7 +742,7 @@ mcc.post('/imports/:id/undo', async c => {
   const a = await access(c);
   if (!canEditBrands(a)) fail(403, 'Only the marketing executive and managers can undo imports.');
   const db = c.env.DB;
-  const imp = await db.prepare('SELECT * FROM mc_imports WHERE id = ?').bind(c.req.param('id')).first<Row>();
+  const imp = await db.prepare("SELECT * FROM mc_imports WHERE id = ? AND kind = 'channels'").bind(c.req.param('id')).first<Row>();
   if (!imp) fail(404, 'Import not found.');
   if (imp!.undone_at) fail(409, 'This import was already undone.');
   const { results: chans } = await db.prepare('SELECT id, platform, account_name, handle, url, rev FROM mc_channels WHERE import_id = ?').bind(imp!.id).all<Row>();

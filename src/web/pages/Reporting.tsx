@@ -4,6 +4,7 @@ import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field } from '../ui';
+import { KpiCell, ObjectivesPanel, SourceLink } from './Analytics';
 import { HistoryList, Stage, brandOptions, isEditor, people, plural, useBrands, useMe, type McMe } from './Operations';
 
 /* Marketing Command Centre, Phase 3: executive dashboard, brand launch tracker, asset library, specialist trackers, team workload,
@@ -81,9 +82,9 @@ export function ExecutiveDashboard() {
               { label: 'Next milestone', render: (r: J) => r.nextMilestone ? <a href={href(r.nextMilestone.link)}>{fmtDate(r.nextMilestone.date)}: {r.nextMilestone.title}</a> : <span className="muted">None scheduled</span> },
               { label: 'Last verified activity', render: (r: J) => r.lastVerified ? fmtDate(r.lastVerified.slice(0, 10)) : <span className="muted">None</span> },
               { label: 'Overdue', num: true, render: (r: J) => r.overdue },
-              { label: 'KPI vs target', render: () => unavailable },
+              { label: 'KPI vs target', render: (r: J) => <KpiCell k={r.kpi} /> },
             ]} />
-            <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>KPI figures come with the analytics connection (Phase 4); until then they show as unavailable, never as zero. Health: red for a critical blocker, missed launch or overdue critical task; amber for other overdue work, failures, a missing owner or no verified activity in 30 days; grey before launch or without enough data.</p>
+            <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>KPI: the brand’s approved objective for now, against results recorded with their source and date (<a href={href('mc-analytics')}>Analytics</a>); without them it shows as unavailable, never as zero. Health: red for a critical blocker, missed launch or overdue critical task; amber for other overdue work, failures, a missing owner or no verified activity in 30 days; grey before launch or without enough data.</p>
           </section>
           <div className="cols2">
             <section className="card"><h3>Exceptions ({x.exceptions.length})</h3>
@@ -123,7 +124,7 @@ export function ExecutiveDashboard() {
 export function BrandWork({ id }: { id: string }) {
   const d = useLoad(() => api.get<J>(`/api/mcc/brands/${id}/work`), [id]);
   return (
-    <Loaded state={d}>{x => (
+    <><Loaded state={d}>{x => (
       <section className="card">
         <h3>Work <Stage s={x.health.level} /></h3>
         {x.launch && <div className="infobox">Not launched yet. {x.launch.length ? `Still needed: ${x.launch.join(' ')}` : 'Ready to make active.'} <a href={href(`mc-launch/${id}`)}>Launch tracker →</a></div>}
@@ -132,7 +133,7 @@ export function BrandWork({ id }: { id: string }) {
           ['Next milestone', x.nextMilestone ? <a href={href(x.nextMilestone.link)}>{fmtDate(x.nextMilestone.date)}: {x.nextMilestone.title}</a> : 'None scheduled'],
           ['Last verified publication', x.lastVerified ? fmtDate(x.lastVerified.slice(0, 10)) : 'None'],
           ['Open tasks', `${x.openTasks}`], ['Approvals waiting', `${x.approvalsPending}`],
-          ['Approved budget (share)', monies(x.budget.approved)], ['Spend (share)', monies(x.budget.actual)], ['Analytics', unavailable],
+          ['Approved budget (share)', monies(x.budget.approved)], ['Spend (share)', monies(x.budget.actual)],
         ]} />
         <h4>Campaigns ({x.campaigns.length})</h4>
         {!x.campaigns.length ? <Empty>No campaigns.</Empty> : <ul className="mc-log">{x.campaigns.map((c: J) => (
@@ -143,6 +144,7 @@ export function BrandWork({ id }: { id: string }) {
         {!x.assets.length ? <Empty>No assets recorded.</Empty> : <ul className="mc-log">{x.assets.map((s: J) => <li key={s.id}>{s.title} <span className="muted">· {s.type}{s.inherited ? ' · from a parent brand' : ''}</span> <Stage s={s.status} /></li>)}</ul>}
       </section>
     )}</Loaded>
+    <ObjectivesPanel type="brand" id={id} /></>
   );
 }
 
@@ -273,7 +275,7 @@ export function AssetLibrary() {
             { label: 'Rights', render: s => <>{s.usageRights ? <span style={{ fontSize: 13 }}>{s.usageRights}</span> : <span style={{ color: 'var(--warn)' }}>Not recorded</span>}
               {s.expiresOn && <div style={{ fontSize: 12, color: s.expired ? 'var(--bad)' : s.expiresSoon ? 'var(--warn)' : undefined }}>{s.expired ? 'Expired' : 'Expires'} {fmtDate(s.expiresOn)}</div>}</> },
             { label: 'Approval', render: s => <><Stage s={s.status} />{s.approvedAt && <div className="muted" style={{ fontSize: 12 }}>{s.approvedByName}, {fmtDate(s.approvedAt.slice(0, 10))}</div>}</> },
-            { label: 'File', render: s => s.link ? <a href={s.link} target="_blank" rel="noopener noreferrer">Open ↗</a> : s.docTitle ? <a href={href(s.docSection === 'brand' ? 'brand' : 'documents')}>{s.docTitle}</a> : '' },
+            { label: 'File', render: s => s.link ? <SourceLink url={s.link} /> : s.docTitle ? <a href={href(s.docSection === 'brand' ? 'brand' : 'documents')}>{s.docTitle}</a> : '' },
           ]} />
       )}</Loaded>
       {adding && me.data && brands.data && <AssetForm me={me.data} brandsOpts={brandOptions(brands.data.brands)} onClose={() => setAdding(false)} onDone={d.reload} />}
@@ -331,7 +333,7 @@ function AssetModal({ id, me, brandsOpts, onClose, onChange }: { id: string; me?
           {s.status === 'Draft' && !s.canApprove && <p className="muted" style={{ fontSize: 13 }}>Waiting for approval{['Logo', 'Colour palette', 'Font', 'Tagline', 'Disclaimer'].includes(s.assetType) ? ' by the executive (brand identity and disclaimers)' : ''}.</p>}
           <h4>Versions</h4>
           <ul className="mc-log">{versions.map((v: J) => (
-            <li key={v.id}>v{v.version} · {v.link ? <a href={v.link} target="_blank" rel="noopener noreferrer">link ↗</a> : v.docTitle} <span className="muted">· {v.createdByName}, {fmtDate(v.createdAt.slice(0, 10))}{v.note ? ` · ${v.note}` : ''}{v.approvedAt ? ` · approved by ${v.approvedByName}` : ''}</span></li>
+            <li key={v.id}>v{v.version} · {v.link ? <SourceLink url={v.link} /> : v.docTitle} <span className="muted">· {v.createdByName}, {fmtDate(v.createdAt.slice(0, 10))}{v.note ? ` · ${v.note}` : ''}{v.approvedAt ? ` · approved by ${v.approvedByName}` : ''}</span></li>
           ))}</ul>
           <h4>History</h4><HistoryList items={history} />
           {modal === 'edit' && me && <AssetForm me={me} brandsOpts={brandsOpts} asset={s} onClose={() => setModal('')} onDone={done} />}
@@ -591,10 +593,18 @@ export function ReportPage({ id }: { id: string }) {
               { label: 'Brand', render: (b: J) => b.name }, { label: 'Health', render: (b: J) => <Stage s={b.health} /> }, { label: 'Active', num: true, render: (b: J) => b.activeCampaigns },
               { label: 'Completed', num: true, render: (b: J) => b.completed }, { label: 'Verified posts', num: true, render: (b: J) => b.verifiedPublications }, { label: 'Tasks done', num: true, render: (b: J) => b.tasksDone },
               { label: 'On time', num: true, render: (b: J) => b.onTimePct == null ? unavailable : `${b.onTimePct}%` }, { label: 'Overdue', num: true, render: (b: J) => b.overdueNow },
-              { label: 'Spend in month', render: (b: J) => monies(b.spend) },
+              { label: 'Spend in month', render: (b: J) => monies(b.spend) }, { label: 'KPI vs target', render: (b: J) => <KpiCell k={b.kpi} /> },
             ]} />
-            <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>On time = tasks done by their due date ÷ tasks done that had a due date. Analytics figures arrive with the Phase 4 connections.</p>
+            <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>On time = tasks done by their due date ÷ tasks done that had a due date. KPI: the brand’s approved objective, with results recorded within the month.</p>
           </section>
+          {s.objectives && <section className="card"><h3>Objectives</h3>
+            <DataTable empty="No approved objectives covered this month." rows={s.objectives} rowKey={(o: J) => o.objectiveId} columns={[
+              { label: 'Measure', render: (o: J) => <b>{o.metric}</b> }, { label: 'For', render: (o: J) => o.label },
+              { label: 'Result in month', num: true, render: (o: J) => o.actual == null ? unavailable : `${o.actual}${o.unit ? ` ${o.unit}` : ''}` },
+              { label: 'Target', num: true, render: (o: J) => o.target == null ? '—' : `${o.target}${o.unit ? ` ${o.unit}` : ''}` },
+              { label: 'Period', render: (o: J) => `${fmtDate(o.periodStart)} – ${fmtDate(o.periodEnd)}` }, { label: 'Source', render: (o: J) => o.source ?? <span className="muted">Nothing recorded</span> },
+            ]} />
+          </section>}
           <div className="cols2">
             <section className="card"><h3>Completed ({(s.completed ?? []).length})</h3>
               {!(s.completed ?? []).length ? <Empty>None this month.</Empty> : <ul className="mc-log">{s.completed.map((c: J, i: number) => (

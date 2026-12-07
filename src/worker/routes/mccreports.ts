@@ -10,6 +10,7 @@ import {
   approvalContext, canDecide, canEditCampaign, descendantsOf, isEditor, inScope, json, loadCampaigns, loadSettings, loadTasks, notice, seeCampaign, type Campaign, type TaskOut,
 } from './mccops';
 import { FIELDS, loadSpecialist, specialistProblems, type Check } from './mccspecial';
+import { headlineKpi, kpiOut } from './mcckpi';
 
 /**
  * Marketing Command Centre, Phase 3: brand launch gates, the asset library, specialist workflows, team workload, budget against
@@ -636,6 +637,8 @@ mccReports.get('/dashboard', async c => {
   const budgeted = campaigns.filter(ca => ca.approved_at && ca.stage !== 'Cancelled');
   for (const ca of budgeted) { addTo(approved, ca.currency, Number(ca.budget_cents)); for (const [cur, n] of Object.entries(spend.get(ca.id) ?? {})) addTo(actual, cur, n); }
 
+  const kpis = new Map<string, Awaited<ReturnType<typeof headlineKpi>>>();
+  for (const b of tops(a)) kpis.set(b.id, await headlineKpi(c.env.DB, 'brand', b.id, d));
   const brandRows = tops(a).filter(b => !set || set.has(b.id) || descendantsOf(a, b.id).includes(brand)).map(b => {
     const bs = new Set(descendantsOf(a, b.id));
     const h = health(w, b.id);
@@ -643,7 +646,7 @@ mccReports.get('/dashboard', async c => {
       id: b.id, name: b.name, status: b.status, owner: nameOf(w.people, b.owner_id), objective: b.objectives || null,
       nextMilestone: nextMilestone(w, bs), lastVerified: lastVerified(w, bs),
       overdue: w.tasks.filter(t => t.overdue && taskBrands(t, w.campaigns).some(id => bs.has(id))).length,
-      kpi: null as null, // external analytics arrive in Phase 4; until then the measure is unavailable, never zero
+      kpi: kpis.get(b.id) ?? null, // the approved target and recorded results; null (unavailable, never zero) without them
       health: h,
     };
   });
@@ -714,7 +717,7 @@ const periodEnd = (p: string) => { const [y, m] = p.split('-').map(Number); retu
 const priorPeriod = (p: string) => { const [y, m] = p.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 
 /** Everything a monthly report shows, worked out from live records. Restricted (property) records are always left out. */
-async function buildSnapshot(c: Context<AppEnv>, full: Access, period: string) {
+export async function buildSnapshot(c: Context<AppEnv>, full: Access, period: string) {
   const a: Access = { ...full, visible: id => full.byId.has(id) && !full.isRestricted(id) };
   const from = `${period}-01`, to = periodEnd(period), db = c.env.DB;
   const w = await world(c, a);
@@ -723,6 +726,8 @@ async function buildSnapshot(c: Context<AppEnv>, full: Access, period: string) {
   const overlaps = (ca: Campaign) => !!ca.approved_at && String(ca.approved_at).slice(0, 10) <= to && (!ca.start_date || String(ca.start_date) <= to) && (!ca.end_date || String(ca.end_date) >= from);
   const verified = w.delivs.filter(x => x.verified_at && String(x.verified_at).slice(0, 10) >= from && String(x.verified_at).slice(0, 10) <= to);
   const campBrands = (id: unknown) => w.campaigns.find(ca => ca.id === id)?.brandIds ?? [];
+  const kpis = new Map<string, Awaited<ReturnType<typeof headlineKpi>>>();
+  for (const b of tops(a)) kpis.set(b.id, await headlineKpi(db, 'brand', b.id, to, from));
   const scorecard = tops(a).map(b => {
     const set = new Set(descendantsOf(a, b.id));
     const cs = w.campaigns.filter(ca => ca.brandIds.some(id => set.has(id)));
@@ -736,7 +741,7 @@ async function buildSnapshot(c: Context<AppEnv>, full: Access, period: string) {
       verifiedPublications: verified.filter(x => set.has(String(x.brand_id))).length, tasksDone: done.length,
       onTimePct: withDue.length ? Math.round((withDue.filter(t => String(t.completed_at).slice(0, 10) <= String(t.due_date)).length / withDue.length) * 100) : null,
       overdueNow: w.tasks.filter(t => t.overdue && taskBrands(t, w.campaigns).some(id => set.has(id))).length,
-      spend: spent,
+      spend: spent, kpi: kpis.get(b.id) ?? null,
     };
   });
   const completed = w.campaigns.filter(ca => ca.stage === 'Completed' && String(ca.closed_at ?? '').slice(0, 10) >= from && String(ca.closed_at ?? '').slice(0, 10) <= to)
@@ -757,7 +762,14 @@ async function buildSnapshot(c: Context<AppEnv>, full: Access, period: string) {
     tasksDone: doneRows.filter(t => (t.campaign_id ? campBrands(t.campaign_id) : t.brand_id ? [String(t.brand_id)] : ['']).every(id => !id || a.visible(id))).length,
     overdueNow: w.tasks.filter(t => t.overdue).length, pendingApprovals: decisions.length,
   };
-  return { period, from, to, generatedAt: nowIso(), excludesRestricted: true, totals, scorecard, completed, delayed, platforms, budget, risks, decisionsRequired: decisions };
+  // Every approved objective that overlaps the month, with the results recorded within the month.
+  const { results: objs } = await db.prepare("SELECT * FROM mc_objectives WHERE status = 'Approved' AND period_start <= ? AND period_end >= ? ORDER BY entity_type, metric").bind(to, from).all<Row>();
+  const objectives = [];
+  for (const o of objs) {
+    const label = o.entity_type === 'brand' ? (a.visible(String(o.entity_id)) ? pathOf(a, String(o.entity_id)) : '') : (w.campaigns.find(ca => ca.id === o.entity_id)?.name ?? '');
+    if (label) objectives.push({ label, entityType: o.entity_type, ...(await kpiOut(db, o, from, to)) });
+  }
+  return { period, from, to, generatedAt: nowIso(), excludesRestricted: true, totals, scorecard, objectives, completed, delayed, platforms, budget, risks, decisionsRequired: decisions };
 }
 
 type Report = Row & { id: string; period: string; status: string; rev: number; snapshot: string };
@@ -857,8 +869,9 @@ mccReports.get('/reports/:id/csv', async c => {
   const row = (cells: unknown[]) => cells.map(x => csvCell(x == null ? 'Unavailable' : String(x))).join(',');
   const money = (m: unknown) => Object.entries((m ?? {}) as Money).map(([k, n]) => `${k} ${(n / 100).toFixed(2)}`).join('; ') || 'None recorded';
   const out = [row([`Marketing report ${r.period}`, r.status, `Generated ${String(r.generated_at).slice(0, 16)}`]), '',
-    row(['Brand', 'Status', 'Health', 'Active campaigns', 'Completed', 'Verified publications', 'Tasks done', 'On-time %', 'Overdue now', 'Spend in month']),
-    ...(s.scorecard ?? []).map(b => row([b.name, b.status, b.health, b.activeCampaigns, b.completed, b.verifiedPublications, b.tasksDone, b.onTimePct, b.overdueNow, money(b.spend)])), '',
+    row(['Brand', 'Status', 'Health', 'Active campaigns', 'Completed', 'Verified publications', 'Tasks done', 'On-time %', 'Overdue now', 'Spend in month', 'KPI', 'Result', 'Target']),
+    ...(s.scorecard ?? []).map(b => { const k = b.kpi as Row | null; return row([b.name, b.status, b.health, b.activeCampaigns, b.completed, b.verifiedPublications, b.tasksDone, b.onTimePct, b.overdueNow, money(b.spend), k?.metric ?? 'No approved target', k?.actual, k?.target]); }), '',
+    row(['Objective', 'For', 'Result in month', 'Target', 'Unit', 'Source']), ...((s as { objectives?: Row[] }).objectives ?? []).map(o => row([o.metric, o.label, o.actual, o.target, o.unit, o.source])), '',
     row(['Completed campaign', 'Metric', 'Target', 'Actual']), ...(s.completed ?? []).map(x => row([x.name, x.metric, x.target, x.actual])), '',
     row(['Delayed campaign', 'Stage', 'End date', 'Reason']), ...(s.delayed ?? []).map(x => row([x.name, x.stage, x.endDate, x.reason])), '',
     row(['Channel', 'Verified publications', 'With results recorded']), ...(s.platforms ?? []).map(x => row([x.platform, x.verified, x.withResults])), '',

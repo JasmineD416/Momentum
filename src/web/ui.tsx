@@ -91,7 +91,7 @@ export function DataTable<T>({ columns, rows, empty, search, rowClass, rowKey, f
       {!rows.length ? <Empty>{empty}</Empty> : !shown.length ? <Empty>Nothing matches “{q}”.</Empty> : (
         <div className="tblwrap"><table>
           <thead><tr>{columns.map((c, i) => <th key={i} className={c.num ? 'num' : undefined}>{c.label || <span className="sr">Actions</span>}</th>)}</tr></thead>
-          <tbody>{shown.map((r, ri) => <tr key={rowKey(r)} className={rowClass?.(r)}>{columns.map((c, i) => <td key={i} className={c.num ? 'num' : undefined}>{c.render(r, ri)}</td>)}</tr>)}</tbody>
+          <tbody>{shown.map((r, ri) => <tr key={rowKey(r)} className={rowClass?.(r)}>{columns.map((c, i) => <td key={i} className={c.num ? 'num' : undefined} data-label={c.label || undefined}>{c.render(r, ri)}</td>)}</tr>)}</tbody>
           {foot}
         </table></div>
       )}

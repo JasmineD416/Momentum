@@ -22,6 +22,7 @@ import { ExpenseClaims } from './pages/Claims';
 import { Messages } from './pages/Messages';
 import { BrandFiles, StaffDirectory, TeamDocuments } from './pages/TeamLibrary';
 import { TeamCalendar } from './pages/Calendar';
+import { AnalyticsPage, IntegrationsPage } from './pages/Analytics';
 import { AssetLibrary, BudgetPage, ExecutiveDashboard, LaunchPage, LaunchTracker, REPORT_PAGES, ReportPage, Reports, SpecialistTrackers, TeamWorkload } from './pages/Reporting';
 import { ApprovalCentre, CampaignManager, CampaignPage, CommandCentreSettings, ContentCalendar, ContentPage, ContentProduction, MyWork, OPS_PAGES } from './pages/Operations';
 import { Companies, FollowUps, MarketingContactDetail, MarketingContacts } from './pages/Marketing';
@@ -62,9 +63,9 @@ const NAV: NavGroup[] = [
     { heading: 'Specialist trackers' }, { path: 'mc-specialist', label: 'Specialist trackers' }, { path: 'email', label: 'Email lists' }, { path: 'mailings', label: 'Mailings' },
     { path: 'studio-calendar', label: 'Release calendar', marketingOnly: true }, { path: 'studio-library', label: 'Published library', marketingOnly: true },
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
-    { heading: 'Resources and reporting' }, { path: 'mc-assets', label: 'Brand asset library' }, { path: 'mc-workload', label: 'Team workload' }, { path: 'mc-reports', label: 'Monthly reports' },
+    { heading: 'Resources and reporting' }, { path: 'mc-assets', label: 'Brand asset library' }, { path: 'mc-workload', label: 'Team workload' }, { path: 'mc-reports', label: 'Monthly reports' }, { path: 'mc-analytics', label: 'Analytics and results' },
     { path: 'mc-budget', label: 'Budget and spend' }, { path: 'mk-expenses', label: 'Marketing expenses' }, { path: 'programs', label: 'Marketing programs' },
-    { heading: 'Settings' }, { path: 'mc-roles', label: 'Marketing roles' }, { path: 'mc-settings', label: 'Command Centre settings' },
+    { heading: 'Settings' }, { path: 'mc-roles', label: 'Marketing roles' }, { path: 'mc-settings', label: 'Command Centre settings' }, { path: 'mc-integrations', label: 'Integrations and automations' },
   ] },
   { title: 'JD Publishing', division: 'publishing', items: [
     { heading: 'Publishing Studio' }, { path: 'studio', label: 'Dashboard' }, { path: 'studio-shelf', label: 'The Bookshelf' }, { path: 'studio-tracker', label: 'Production tracker' },
@@ -106,6 +107,10 @@ function allowed(me: Me, p: string, id: string) {
   if (p === 'imports' || p === 'people') return isAdmin(me);
   return true;
 }
+
+/** Marketing Command Centre pages: their tables become a card per record on phones. */
+const MC_STACK = new Set(['mc-dashboard', 'mc-brands', 'mc-matrix', 'mc-launches', 'mc-channels', 'my-work', 'campaigns', 'mc-calendar', 'mc-production', 'approvals', 'mc-specialist',
+  'mc-assets', 'mc-workload', 'mc-reports', 'mc-analytics', 'mc-budget', 'mc-roles', 'mc-settings', 'mc-integrations']);
 
 function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
   const [p = 'overview', id = ''] = parts;
@@ -160,6 +165,8 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'mc-calendar': return { active: 'mc-calendar', page: <ContentCalendar /> };
     case 'approvals': return { active: 'approvals', page: <ApprovalCentre /> };
     case 'mc-settings': return { active: 'mc-settings', page: <CommandCentreSettings /> };
+    case 'mc-analytics': return { active: 'mc-analytics', page: <AnalyticsPage /> };
+    case 'mc-integrations': return { active: 'mc-integrations', page: <IntegrationsPage /> };
     case 'programs': return { active: 'programs', page: <Programs /> };
     case 'mk-expenses': return { active: 'mk-expenses', page: <MarketingExpenses /> };
     case 'email': return { active: 'email', page: <EmailHome /> };
@@ -246,7 +253,7 @@ function Shell({ me, members }: { me: Me; members: MemberLite[] }) {
           </div>
         </nav>
         <div className={`scrim${menuOpen ? ' on' : ''}`} onClick={() => setMenuOpen(false)} />
-        <main id="main" className={parts[0] === 'messages' ? 'wide' : undefined}>
+        <main id="main" className={parts[0] === 'messages' ? 'wide' : MC_STACK.has(active) ? 'mc' : undefined}>
           {heroKey && <img className="hero-img" src={`/brand/${heroKey}.jpg`} alt="" />}
           {page}
         </main>

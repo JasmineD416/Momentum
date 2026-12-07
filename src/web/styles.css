@@ -479,3 +479,15 @@ tr.ps-old td{color:var(--muted)}
 .mc-tl-bar.s-draft,.mc-tl-bar.s-cancelled,.mc-tl-bar.s-archived{background:#eee;color:var(--muted)}
 .mc-tl-today{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--pink);z-index:1}
 @media (max-width:700px){.mc-tl-row{grid-template-columns:1fr}}
+
+/* Marketing Command Centre on phones: each table row becomes a card, every value labelled with its column. */
+@media (max-width:640px){
+  main.mc .tblwrap{border:0;border-radius:0;overflow:visible}
+  main.mc .tblwrap table,main.mc .tblwrap tbody,main.mc .tblwrap tr,main.mc .tblwrap td{display:block;width:auto;min-width:0}
+  main.mc .tblwrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  main.mc .tblwrap tr{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+  main.mc .tblwrap td{border:0;padding:3px 0;text-align:left}
+  main.mc .toolbar select,main.mc .toolbar input{max-width:100%;min-width:0}
+  main.mc .tblwrap td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+}
+.tabs button[aria-selected="true"]{background:#111;color:#fff;border-color:#111}

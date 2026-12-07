@@ -959,6 +959,9 @@ mccOps.post('/deliverables/:id/action', async c => {
       const problems = await scheduleProblems(c, a, d, co);
       if (problems.length) fail(409, problems.join(' '));
       if (from === 'Failed' && !v.confirmNoDuplicate) fail(409, 'Check that the failed post isn’t already live before scheduling it again.');
+      // One external post per deliverable: the same SocialPilot post ID can't be recorded twice on a channel.
+      if (v.externalId && await db.prepare('SELECT 1 FROM mc_deliverables WHERE external_id = ? AND channel_id = ? AND id <> ?').bind(v.externalId, d.channel_id, d.id).first())
+        fail(409, 'That post ID is already recorded on another deliverable for this channel.');
       set('Scheduled', ", scheduled_at = ?, external_id = ?, failure_reason = ''", v.scheduledAt, v.externalId);
       action = `Scheduled for ${v.scheduledAt.replace('T', ' ')} (${d.timezone})${v.externalId ? `, ${v.externalId}` : ''}`;
       break;

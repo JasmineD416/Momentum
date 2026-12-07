@@ -5,6 +5,7 @@ import { Database } from '../worker/db';
 import { runScheduler } from '../worker/email/scheduler';
 import { runFaxScheduler } from '../worker/fax/engine';
 import { runStudioScheduler } from '../worker/routes/studio';
+import { runMarketingScheduler } from '../worker/routes/mccintegrations';
 import { runPhoneScheduler } from '../worker/phone/engine';
 import type { Env } from '../worker/env';
 import { app } from '../worker/index';
@@ -108,6 +109,12 @@ const tick = async () => {
     if (p.reminders || p.emailed) console.log('Publishing Studio', p);
   } catch (e) {
     console.error('Publishing Studio run failed', (e as Error).message);
+  }
+  try {
+    const mk = await runMarketingScheduler(env);
+    if (mk.created) console.log('Marketing automations', mk);
+  } catch (e) {
+    console.error('Marketing automations failed', (e as Error).message);
   } finally {
     running = false;
   }

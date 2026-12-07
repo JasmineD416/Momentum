@@ -52,6 +52,21 @@ export const DONE_DELIVERABLE_STAGES: readonly string[] = ['Published – verifi
 
 /* ---------------- Phase 3: launches, assets, specialist workflows, reporting ---------------- */
 
+/** Where a link opens, so it can be labelled ("Open in Canva"). Empty for an ordinary website. */
+export function linkSource(url: string): string {
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return ''; }
+  const is = (d: string) => host === d || host.endsWith('.' + d);
+  if (is('canva.com') || is('canva.link')) return 'Canva';
+  if (is('box.com') || is('app.box.com')) return 'Box';
+  if (is('drive.google.com') || is('docs.google.com')) return 'Google Drive';
+  if (is('dropbox.com')) return 'Dropbox';
+  if (is('socialpilot.co')) return 'SocialPilot';
+  if (is('kdp.amazon.com')) return 'KDP';
+  if (is('sharepoint.com') || is('onedrive.live.com')) return 'OneDrive';
+  return '';
+}
+
 export const ASSET_TYPES = ['Logo', 'Colour palette', 'Font', 'Tagline', 'Photography', 'Canva template', 'Brochure', 'Website copy', 'Video', 'Book cover', 'Disclaimer', 'Folder link', 'Other'] as const;
 /** Brand identity and disclaimers: only the executive approves these. */
 export const EXEC_ASSET_TYPES: readonly string[] = ['Logo', 'Colour palette', 'Font', 'Tagline', 'Disclaimer'];
