@@ -491,3 +491,15 @@ tr.ps-old td{color:var(--muted)}
   main.mc .tblwrap td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
 }
 .tabs button[aria-selected="true"]{background:#111;color:#fff;border-color:#111}
+
+/* Staff updates: feedback and replies */
+.report-thread{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.report-thread h4{margin:0 0 6px}
+.report-comments{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.report-comments li{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.report-comments li.mine{background:var(--tint)}
+.report-quote{font-size:12px;color:var(--violet);margin:2px 0}
+.report-reply{display:grid;gap:6px}
+.report-reply select{justify-self:start;max-width:100%}
+.report-reply textarea{width:100%}
+.pill.new{background:var(--violet);color:#fff;border-radius:99px;padding:0 6px;font-size:11px}

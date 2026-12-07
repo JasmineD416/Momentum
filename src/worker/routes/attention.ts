@@ -13,6 +13,7 @@ import { lineName } from '../phone/engine';
 import { loadPhoneSettings } from '../phone/settings';
 import { mccAlerts } from './mccops';
 import { mccAlerts3 } from './mccreports';
+import { unreadThreads } from './reports';
 import { mccAlerts4 } from './mccintegrations';
 
 /**
@@ -104,6 +105,12 @@ attention.get('/attention', async c => {
       alerts.push({ key: `report:daily:${today}`, kind: 'Staff update', title: 'Submit today’s daily update', detail: 'Due by end of day', date: today, link: 'updates' });
     if (due.weekly && !results.some(r => r.kind === 'weekly' && r.period_start === due.weekStart))
       alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'Staff update', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
+  }
+  // New feedback on my staff updates, and replies on updates I review.
+  for (const r of await unreadThreads(db, m)) {
+    const mine = r.member_id === m.id, when = r.kind === 'daily' ? String(r.period_start) : `week of ${r.period_start}`;
+    alerts.push({ key: `report-thread:${r.id}:${r.last_at}`, kind: mine ? 'Feedback on your update' : 'Reply on a staff update', title: mine ? `Your ${r.kind} update (${when})` : `${r.author_name}’s ${r.kind} update (${when})`,
+      detail: `${r.n} new comment${Number(r.n) === 1 ? '' : 's'}`, date: String(r.last_at).slice(0, 10), link: `updates/${r.id}` });
   }
   // Accounting: income tax filings due within two weeks or overdue (the person responsible, or accounting administrators when no one is).
   if (hasDivision(m, 'accounting')) for (const f of await taxFilingsDue(db, m, addDays(today, 14)))

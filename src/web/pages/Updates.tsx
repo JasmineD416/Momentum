@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { REPORT_FIELDS } from '../../shared/constants';
 import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
+import { href } from '../router';
 import { hasDiv, isAdmin, useSession } from '../session';
 import { Empty, FormModal, Loaded, PageHead, Status, useLoad, useToast } from '../ui';
 
@@ -9,7 +10,69 @@ type FieldKey = (typeof REPORT_FIELDS)[number][0];
 type Report = Record<FieldKey, string> & {
   id: string; memberId: string; kind: string; scope: string; periodStart: string; periodEnd: string; status: string; counters: Record<string, number>;
   submittedAt: string | null; reviewedBy: string | null; reviewedByName: string | null; reviewedAt: string | null; reviewNote: string; updatedAt: string; rev: number;
+  comments: Comment[]; unread: number;
 };
+type Comment = { id: string; memberId: string; memberName: string; section: string; body: string; createdAt: string; mine: boolean };
+const sectionLabel = (k: string) => REPORT_FIELDS.find(([f]) => f === k)?.[1] ?? '';
+
+/**
+ * Feedback and replies on one update. Reviewers write feedback or answer a part of it (often "Decisions needed from Jasmine");
+ * the author replies. Opening the conversation marks it read.
+ */
+function Conversation({ r, section, setSection, onChange, author }: { r: Report; section: string; setSection: (s: string) => void; onChange: () => void; author: boolean }) {
+  const toast = useToast();
+  const [text, setText] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
+  const firstNew = r.comments.length - r.unread;
+  useEffect(() => { if (r.unread) api.post(`/api/reports/${r.id}/read`).catch(() => undefined); }, [r.id, r.unread]);
+  useEffect(() => { if (section) box.current?.focus(); }, [section]);
+  const send = async () => {
+    setBusy(true); setErr('');
+    try { await api.post(`/api/reports/${r.id}/comments`, { body: text, section }); setText(''); setSection(''); toast(author ? 'Reply sent.' : 'Feedback sent.'); onChange(); }
+    catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const remove = (c: Comment) => { if (confirm('Remove your comment?')) api.del(`/api/reports/${r.id}/comments/${c.id}`).then(() => { toast('Removed.'); onChange(); }).catch(e => toast(e.message)); };
+  const filled = REPORT_FIELDS.filter(([k]) => r[k]);
+  return (
+    <div className="report-thread">
+      <h4>Feedback and replies{r.comments.length > 0 && <span className="muted" style={{ fontWeight: 400 }}> ({r.comments.length}{r.unread ? `, ${r.unread} new` : ''})</span>}</h4>
+      {r.comments.length > 0 && <ul className="report-comments">{r.comments.map((c, i) => (
+        <li key={c.id} className={c.mine ? 'mine' : undefined}>
+          <div className="muted" style={{ fontSize: 12 }}><b style={{ color: 'var(--ink)' }}>{c.mine ? 'You' : c.memberName}</b> · {fmtDateTime(c.createdAt)}{i >= firstNew && !c.mine && <> · <span className="pill new">New</span></>}
+            {c.mine && <> · <button className="linkbtn" onClick={() => remove(c)}>Remove</button></>}</div>
+          {c.section && <div className="report-quote">On “{sectionLabel(c.section)}”</div>}
+          <div style={{ whiteSpace: 'pre-wrap' }}>{c.body}</div>
+        </li>
+      ))}</ul>}
+      <div className="report-reply">
+        <label className="sr" htmlFor={`about-${r.id}`}>About</label>
+        <select id={`about-${r.id}`} value={section} onChange={e => setSection(e.target.value)}>
+          <option value="">The whole update</option>{filled.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <label className="sr" htmlFor={`reply-${r.id}`}>{author ? 'Your reply' : 'Your feedback'}</label>
+        <textarea id={`reply-${r.id}`} ref={box} rows={2} value={text} onChange={e => setText(e.target.value)}
+          placeholder={author ? 'Reply or ask a follow-up question…' : section === 'decisions' ? 'Your answer or decision…' : 'Feedback, an answer or a question…'} />
+        {err && <p className="err" role="alert">{err}</p>}
+        <div><button className="btn sm primary" disabled={busy || !text.trim()} onClick={send}>{author ? 'Send reply' : 'Send feedback'}</button></div>
+      </div>
+    </div>
+  );
+}
+
+/** A submitted update as a reviewer reads it: each part with an "Answer" link, then the conversation. */
+function ReportBody({ r, onChange, author }: { r: Report; onChange: () => void; author: boolean }) {
+  const [section, setSection] = useState('');
+  return (
+    <>
+      {REPORT_FIELDS.map(([k, label]) => r[k] ? <div key={k} style={{ marginBottom: 8 }}>
+        <div className="muted" style={{ fontSize: 12 }}>{label}{!author && <> · <button className="linkbtn" style={{ color: 'var(--violet)' }} onClick={() => setSection(k)}>{k === 'decisions' ? 'Answer' : 'Reply'}</button></>}</div>
+        <div style={{ whiteSpace: 'pre-wrap' }}>{r[k]}</div></div> : null)}
+      <Counters c={r.counters} />
+      <Conversation r={r} section={section} setSection={setSection} onChange={onChange} author={author} />
+    </>
+  );
+}
 type Period = { start: string; end: string };
 /** Today in New York, or the Friday before on a weekend, so the page opens on the latest working day. */
 const latestWeekday = () => {
@@ -68,10 +131,15 @@ function MyUpdate() {
             <button className="btn" disabled={busy} onClick={() => save(false)}>{r?.status === 'Submitted' ? 'Return to draft' : 'Save draft'}</button>
             <button className="btn primary" disabled={busy} onClick={() => save(true)}>{r?.status === 'Submitted' ? 'Resubmit' : 'Submit'}</button>
           </div>
+          {r && (r.status === 'Submitted' || r.comments.length > 0) && <MyThread r={r} onChange={d.reload} />}
         </section>
       )}</Loaded>
     </>
   );
+}
+function MyThread({ r, onChange }: { r: Report; onChange: () => void }) {
+  const [section, setSection] = useState('');
+  return <Conversation r={r} section={section} setSection={setSection} onChange={onChange} author />;
 }
 
 type TeamRow = { memberId: string; name: string; title: string; status: string; report: Report | null };
@@ -91,8 +159,7 @@ function TeamReview() {
               <h3>{t.name}{t.title && <span className="muted" style={{ fontWeight: 400 }}> · {t.title}</span>} <Status s={t.status} />{t.report?.reviewedAt && <> <Status s="Reviewed" /></>}</h3>
               {t.report ? (
                 <>
-                  {REPORT_FIELDS.map(([k, label]) => t.report![k] ? <div key={k} style={{ marginBottom: 8 }}><div className="muted" style={{ fontSize: 12 }}>{label}</div><div style={{ whiteSpace: 'pre-wrap' }}>{t.report![k]}</div></div> : null)}
-                  <Counters c={t.report.counters} />
+                  <ReportBody r={t.report} onChange={d.reload} author={false} />
                   {t.report.reviewedAt && <p className="muted" style={{ fontSize: 12 }}>Reviewed by {t.report.reviewedByName} on {fmtDateTime(t.report.reviewedAt)}{t.report.reviewNote ? `: “${t.report.reviewNote}”` : ''}</p>}
                   <div className="row" style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                     <button className="btn sm primary" onClick={() => setReviewing(t)}>{t.report.reviewedAt ? 'Review again' : 'Mark reviewed'}</button>
@@ -105,7 +172,7 @@ function TeamReview() {
         </>
       )}</Loaded>
       {reviewing?.report && <FormModal title={`Review ${reviewing.name}’s update`} size="narrow" submitLabel="Mark reviewed" onClose={() => setReviewing(null)}
-        fields={[{ k: 'note', l: 'Note for them (optional)', t: 'textarea' }]}
+        fields={[{ k: 'note', l: 'Note for them (optional)', t: 'textarea', help: 'Added to the conversation on their update.' }]}
         onSubmit={async v => { await api.post(`/api/reports/${reviewing.report!.id}/review`, { note: v.note ?? '', rev: reviewing.report!.rev }); toast('Marked reviewed.'); d.reload(); }} />}
     </>
   );
@@ -135,8 +202,7 @@ function AllUpdates() {
             {!shown.length ? <Empty>No updates match.</Empty> : shown.map(r => (
               <section className="card" key={r.id}>
                 <h3>{r.memberId === me.id ? 'You' : r.authorName} · {r.kind === 'daily' ? 'Daily' : 'Weekly'} · {periodLabel(r.kind, { start: r.periodStart, end: r.periodEnd })}{r.scope === 'firm' && <span className="muted" style={{ fontWeight: 400 }}> · JD&amp;Co</span>} <Status s={r.status} />{r.reviewedAt && <> <Status s="Reviewed" /></>}</h3>
-                {REPORT_FIELDS.map(([k, label]) => r[k] ? <div key={k} style={{ marginBottom: 8 }}><div className="muted" style={{ fontSize: 12 }}>{label}</div><div style={{ whiteSpace: 'pre-wrap' }}>{r[k]}</div></div> : null)}
-                <Counters c={r.counters} />
+                <ReportBody r={r} onChange={d.reload} author={r.memberId === me.id} />
                 {r.reviewedAt && <p className="muted" style={{ fontSize: 12 }}>Reviewed by {r.reviewedByName} on {fmtDateTime(r.reviewedAt)}{r.reviewNote ? `: “${r.reviewNote}”` : ''}</p>}
                 <button className="btn sm ghost" onClick={() => api.download(`/api/reports/${r.id}/recap`, `momentum-${r.kind}-update-${r.authorName}-${r.periodStart}.txt`).catch(e => toast(e.message))}>Download recap</button>
               </section>
@@ -149,8 +215,23 @@ function AllUpdates() {
   );
 }
 
-export function StaffUpdates() {
+function OneUpdate({ id }: { id: string }) {
   const { me } = useSession();
+  const d = useLoad(() => api.get<{ report: Report & { authorName: string } }>(`/api/reports/${id}`), [id]);
+  return (
+    <Loaded state={d}>{({ report: r }) => (
+      <section className="card">
+        <h3>{r.memberId === me.id ? 'Your' : `${r.authorName}’s`} {r.kind} update · {periodLabel(r.kind, { start: r.periodStart, end: r.periodEnd })}{r.scope === 'firm' && <span className="muted" style={{ fontWeight: 400 }}> · JD&amp;Co</span>} <Status s={r.status} />{r.reviewedAt && <> <Status s="Reviewed" /></>}</h3>
+        <ReportBody r={r} onChange={d.reload} author={r.memberId === me.id} />
+        <p style={{ marginBottom: 0 }}><a href={href('updates')}>All staff updates →</a></p>
+      </section>
+    )}</Loaded>
+  );
+}
+
+export function StaffUpdates({ id = '' }: { id?: string }) {
+  const { me } = useSession();
+  if (id) return <><PageHead title="Staff update" crumb={<a href={href('updates')}>Staff updates</a>} /><OneUpdate id={id} /></>;
   const [tab, setTab] = useState<'mine' | 'team' | 'all'>('mine');
   return (
     <>

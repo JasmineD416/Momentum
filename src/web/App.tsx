@@ -136,7 +136,7 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'team': return { active: 'team', page: <TeamWorkspace /> };
     case 'trackers': return { active: 'trackers', page: <TaskTrackers /> };
     case 'calendar': return { active: 'calendar', page: <TeamCalendar /> };
-    case 'updates': return { active: 'updates', page: <StaffUpdates /> };
+    case 'updates': return { active: 'updates', page: <StaffUpdates key={id} id={id} /> };
     case 'mc-matrix': return { active: 'mc-matrix', page: <ChannelMatrix /> };
     case 'mc-brands': return { active: 'mc-brands', page: <BrandDirectory /> };
     case 'mc-brand': return { active: 'mc-brands', page: <BrandDetail key={id} id={id} /> };
