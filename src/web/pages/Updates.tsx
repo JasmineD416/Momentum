@@ -11,6 +11,11 @@ type Report = Record<FieldKey, string> & {
   submittedAt: string | null; reviewedBy: string | null; reviewedByName: string | null; reviewedAt: string | null; reviewNote: string; updatedAt: string; rev: number;
 };
 type Period = { start: string; end: string };
+/** Today in New York, or the Friday before on a weekend, so the page opens on the latest working day. */
+const latestWeekday = () => {
+  const t = businessToday(), wd = new Date(`${t}T12:00:00Z`).getUTCDay();
+  return wd === 6 || wd === 0 ? new Date(Date.parse(`${t}T12:00:00Z`) - (wd === 6 ? 1 : 2) * 86400000).toISOString().slice(0, 10) : t;
+};
 const periodLabel = (kind: string, p: Period) => (kind === 'daily' ? fmtDate(p.start) : `${fmtDate(p.start)} to ${fmtDate(p.end)}`);
 const counterLabel = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
 
@@ -32,7 +37,7 @@ function Picker({ kind, setKind, scope, setScope, date, setDate }: { kind: strin
 
 function MyUpdate() {
   const toast = useToast();
-  const [kind, setKind] = useState('daily'), [scope, setScope] = useState('general'), [date, setDate] = useState(businessToday());
+  const [kind, setKind] = useState('daily'), [scope, setScope] = useState('general'), [date, setDate] = useState(latestWeekday());
   const d = useLoad(() => api.get<{ period: Period; report: Report | null }>(`/api/reports/mine?kind=${kind}&scope=${scope}&date=${date}`), [kind, scope, date]);
   const [vals, setVals] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false), [err, setErr] = useState('');
@@ -72,7 +77,7 @@ function MyUpdate() {
 type TeamRow = { memberId: string; name: string; title: string; status: string; report: Report | null };
 function TeamReview() {
   const toast = useToast();
-  const [kind, setKind] = useState('daily'), [scope, setScope] = useState('general'), [date, setDate] = useState(businessToday());
+  const [kind, setKind] = useState('daily'), [scope, setScope] = useState('general'), [date, setDate] = useState(latestWeekday());
   const d = useLoad(() => api.get<{ period: Period; team: TeamRow[] }>(`/api/reports/team?kind=${kind}&scope=${scope}&date=${date}`), [kind, scope, date]);
   const [reviewing, setReviewing] = useState<TeamRow | null>(null);
   return (
@@ -106,14 +111,54 @@ function TeamReview() {
   );
 }
 
+type AllRow = Report & { authorName: string; authorTitle: string };
+/** Every update you can read, newest first, with filters. */
+function AllUpdates() {
+  const { me } = useSession();
+  const toast = useToast();
+  const [kind, setKind] = useState(''), [scope, setScope] = useState(''), [who, setWho] = useState(''), [q, setQ] = useState('');
+  const d = useLoad(() => api.get<{ reports: AllRow[]; people: { id: string; name: string }[]; more: boolean }>(`/api/reports/all?kind=${kind}&scope=${scope}&member=${encodeURIComponent(who)}`), [kind, scope, who]);
+  const text = (r: AllRow) => [r.authorName, ...REPORT_FIELDS.map(([k]) => r[k])].join(' ').toLowerCase();
+  return (
+    <>
+      <div className="toolbar">
+        <div className="tabs" style={{ margin: 0 }}>{[['', 'All'], ['daily', 'Daily'], ['weekly', 'Weekly']].map(([k, l]) => <button key={k} className={k === kind ? 'on' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
+        {hasDiv(me, 'jdco') && <select aria-label="Report scope" value={scope} onChange={e => setScope(e.target.value)}><option value="">General and JD&amp;Co</option><option value="general">General</option><option value="firm">JD&amp;Co Law Firm</option></select>}
+        {isAdmin(me) && <select aria-label="Person" value={who} onChange={e => setWho(e.target.value)}><option value="">Everyone</option>{(d.data?.people ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+        <input type="search" placeholder="Search updates" aria-label="Search updates" value={q} onChange={e => setQ(e.target.value)} />
+      </div>
+      <Loaded state={d}>{({ reports, more }) => {
+        const shown = q.trim() ? reports.filter(r => text(r).includes(q.trim().toLowerCase())) : reports;
+        return (
+          <>
+            <p className="muted">{shown.length} update{shown.length === 1 ? '' : 's'}, newest first. {isAdmin(me) ? 'Yours, and submitted updates from the people you review (drafts stay private).' : 'Your own updates.'}</p>
+            {!shown.length ? <Empty>No updates match.</Empty> : shown.map(r => (
+              <section className="card" key={r.id}>
+                <h3>{r.memberId === me.id ? 'You' : r.authorName} · {r.kind === 'daily' ? 'Daily' : 'Weekly'} · {periodLabel(r.kind, { start: r.periodStart, end: r.periodEnd })}{r.scope === 'firm' && <span className="muted" style={{ fontWeight: 400 }}> · JD&amp;Co</span>} <Status s={r.status} />{r.reviewedAt && <> <Status s="Reviewed" /></>}</h3>
+                {REPORT_FIELDS.map(([k, label]) => r[k] ? <div key={k} style={{ marginBottom: 8 }}><div className="muted" style={{ fontSize: 12 }}>{label}</div><div style={{ whiteSpace: 'pre-wrap' }}>{r[k]}</div></div> : null)}
+                <Counters c={r.counters} />
+                {r.reviewedAt && <p className="muted" style={{ fontSize: 12 }}>Reviewed by {r.reviewedByName} on {fmtDateTime(r.reviewedAt)}{r.reviewNote ? `: “${r.reviewNote}”` : ''}</p>}
+                <button className="btn sm ghost" onClick={() => api.download(`/api/reports/${r.id}/recap`, `momentum-${r.kind}-update-${r.authorName}-${r.periodStart}.txt`).catch(e => toast(e.message))}>Download recap</button>
+              </section>
+            ))}
+            {more && <p className="muted">Showing the latest 300. Choose a person or Daily / Weekly to see older ones.</p>}
+          </>
+        );
+      }}</Loaded>
+    </>
+  );
+}
+
 export function StaffUpdates() {
   const { me } = useSession();
-  const [tab, setTab] = useState<'mine' | 'team'>('mine');
+  const [tab, setTab] = useState<'mine' | 'team' | 'all'>('mine');
   return (
     <>
       <PageHead title="Staff updates" sub="Daily and weekly updates: completed work, work in progress, blockers, decisions needed from Jasmine and next priorities. Days and weeks (Monday to Sunday) follow New York time." />
-      {isAdmin(me) && <div className="tabs"><button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>My update</button><button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Team review</button></div>}
-      {tab === 'team' && isAdmin(me) ? <TeamReview /> : <MyUpdate />}
+      <div className="tabs"><button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>My update</button>
+        {isAdmin(me) && <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Team review</button>}
+        <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>See all updates</button></div>
+      {tab === 'all' ? <AllUpdates /> : tab === 'team' && isAdmin(me) ? <TeamReview /> : <MyUpdate />}
     </>
   );
 }

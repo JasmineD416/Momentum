@@ -130,6 +130,30 @@ async function visibleReport(c: Context<AppEnv>, id: string) {
   return r!;
 }
 
+/**
+ * Every update the person may read, newest first: their own (drafts included), and submitted updates by people
+ * they review. Same rules as the rest of the page: nobody else's draft text, firm updates only with JD&Co access.
+ */
+reports.get('/all', async c => {
+  const m = c.get('member'), db = c.env.DB;
+  const kind = c.req.query('kind'), scope = c.req.query('scope'), who = c.req.query('member');
+  const where: string[] = [], args: unknown[] = [];
+  if (kind && (REPORT_KINDS as readonly string[]).includes(kind)) { where.push('r.kind = ?'); args.push(kind); }
+  if (scope && (REPORT_SCOPES as readonly string[]).includes(scope)) { where.push('r.scope = ?'); args.push(scope); }
+  if (who) { where.push('r.member_id = ?'); args.push(who); }
+  const { results } = await db.prepare(`SELECT r.*, a.name AS author_name, a.role AS author_role, a.title AS author_title, rv.name AS reviewed_by_name
+    FROM staff_reports r JOIN members a ON a.id = r.member_id LEFT JOIN members rv ON rv.id = r.reviewed_by
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY r.period_start DESC, r.kind, a.name LIMIT 2000`).bind(...args).all<Record<string, unknown>>();
+  const visible = results.filter(r => (r.scope !== 'firm' || hasFirm(m)) &&
+    (r.member_id === m.id || (r.status === 'Submitted' && canReview(m, { id: String(r.member_id), role: String(r.author_role) }, String(r.scope)))));
+  const more = visible.length > 300;
+  return c.json({
+    reports: visible.slice(0, 300).map(r => ({ ...out(r), authorName: r.author_name, authorTitle: r.author_title ?? '' })),
+    people: [...new Map(visible.map(r => [String(r.member_id), String(r.author_name)])).entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    more,
+  });
+});
+
 reports.get('/:id', async c => c.json({ report: out(await visibleReport(c, c.req.param('id'))) }));
 
 reports.post('/:id/review', async c => {

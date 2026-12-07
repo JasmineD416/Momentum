@@ -446,3 +446,28 @@ describe('attention centre and reminders', () => {
     void (await ownerId());
   });
 });
+
+describe('staff updates: see all', () => {
+  const rep = (extra: Json = {}) => ({ kind: 'daily', scope: 'general', date: today(), completed: 'All-list work', inProgress: '', blockers: '', decisions: '', nextPriorities: '', ...extra });
+  it('lists your own updates and the submitted ones you review, never others’ drafts or firm updates without access', async () => {
+    const a = await addMember('all-a', 'Member', ['marketing']);
+    const b = await addMember('all-b', 'Member', ['jdco']);
+    const admin = await addMember('all-admin', 'Administrator', ['marketing']);
+    await put(a.email, '/api/reports/mine', rep({ submit: true, completed: 'A submitted' }));
+    await put(b.email, '/api/reports/mine', rep({ completed: 'B draft text' }));
+    await put(b.email, '/api/reports/mine', rep({ scope: 'firm', submit: true, completed: 'B firm work' }));
+    const mine = (await get(b.email, '/api/reports/all')).data.reports as any[];
+    expect(mine.map(r => r.completed).sort()).toEqual(['B draft text', 'B firm work']);
+    expect(JSON.stringify(mine)).not.toContain('A submitted');
+    const adminAll = JSON.stringify((await get(admin.email, '/api/reports/all')).data);
+    expect(adminAll).toContain('A submitted');
+    expect(adminAll).not.toContain('B draft text');
+    expect(adminAll).not.toContain('B firm work');   // no JD&Co access
+    const owner = (await get(OWNER, '/api/reports/all?scope=firm')).data.reports as any[];
+    expect(owner.some(r => r.completed === 'B firm work')).toBe(true);
+    expect(owner.every(r => r.scope === 'firm')).toBe(true);
+    const onlyA = (await get(OWNER, `/api/reports/all?member=${a.id}`)).data.reports as any[];
+    expect(onlyA.length).toBeGreaterThan(0);
+    expect(onlyA.every(r => r.memberId === a.id)).toBe(true);
+  });
+});
