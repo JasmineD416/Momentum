@@ -22,6 +22,7 @@ import { ExpenseClaims } from './pages/Claims';
 import { Messages } from './pages/Messages';
 import { BrandFiles, StaffDirectory, TeamDocuments } from './pages/TeamLibrary';
 import { TeamCalendar } from './pages/Calendar';
+import { AssetLibrary, BudgetPage, ExecutiveDashboard, LaunchPage, LaunchTracker, REPORT_PAGES, ReportPage, Reports, SpecialistTrackers, TeamWorkload } from './pages/Reporting';
 import { ApprovalCentre, CampaignManager, CampaignPage, CommandCentreSettings, ContentCalendar, ContentPage, ContentProduction, MyWork, OPS_PAGES } from './pages/Operations';
 import { Companies, FollowUps, MarketingContactDetail, MarketingContacts } from './pages/Marketing';
 import { MarketingExpenses } from './pages/MarketingExpenses';
@@ -56,12 +57,13 @@ const NAV: NavGroup[] = [
   ] },
   { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing Command Centre', division: 'marketing', items: [
+    { heading: 'Oversight' }, { path: 'mc-dashboard', label: 'Executive dashboard' }, { path: 'mc-brands', label: 'Brand directory' }, { path: 'mc-matrix', label: 'Channel matrix' }, { path: 'mc-launches', label: 'Brand launch tracker' }, { path: 'mc-channels', label: 'Channel inventory' },
     { heading: 'Execution' }, { path: 'my-work', label: 'My work' }, { path: 'campaigns', label: 'Campaign manager' }, { path: 'mc-calendar', label: 'Content calendar' }, { path: 'mc-production', label: 'Content production' }, { path: 'approvals', label: 'Approval centre' },
-    { heading: 'Oversight' }, { path: 'mc-matrix', label: 'Channel matrix' }, { path: 'mc-brands', label: 'Brand directory' }, { path: 'mc-channels', label: 'Channel inventory' },
+    { heading: 'Specialist trackers' }, { path: 'mc-specialist', label: 'Specialist trackers' }, { path: 'email', label: 'Email lists' }, { path: 'mailings', label: 'Mailings' },
+    { path: 'studio-calendar', label: 'Release calendar', marketingOnly: true }, { path: 'studio-library', label: 'Published library', marketingOnly: true },
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
-    { heading: 'Planning and spend' }, { path: 'programs', label: 'Marketing programs' }, { path: 'mk-expenses', label: 'Marketing expenses' },
-    { heading: 'Email' }, { path: 'email', label: 'Email lists' }, { path: 'mailings', label: 'Mailings' },
-    { heading: 'JD Publishing', marketingOnly: true }, { path: 'studio-calendar', label: 'Release calendar', marketingOnly: true }, { path: 'studio-library', label: 'Published library', marketingOnly: true },
+    { heading: 'Resources and reporting' }, { path: 'mc-assets', label: 'Brand asset library' }, { path: 'mc-workload', label: 'Team workload' }, { path: 'mc-reports', label: 'Monthly reports' },
+    { path: 'mc-budget', label: 'Budget and spend' }, { path: 'mk-expenses', label: 'Marketing expenses' }, { path: 'programs', label: 'Marketing programs' },
     { heading: 'Settings' }, { path: 'mc-roles', label: 'Marketing roles' }, { path: 'mc-settings', label: 'Command Centre settings' },
   ] },
   { title: 'JD Publishing', division: 'publishing', items: [
@@ -93,7 +95,7 @@ function allowed(me: Me, p: string, id: string) {
   if (['clients', 'client', 'checklist', 'pncs', 'pnc', 'file-chart', 'counsel', 'expenses', 'phone'].includes(p)) return hasDiv(me, 'jdco');
   if (p === 'fax-reports' || p === 'fax-settings' || p === 'phone-settings') return hasDiv(me, 'jdco') && isAdmin(me);
   if (p.startsWith('fax')) return hasDiv(me, 'jdco');
-  if (MARKETING_PAGES.includes(p) || MC_PAGES.includes(p) || OPS_PAGES.includes(p)) return hasDiv(me, 'marketing');
+  if (MARKETING_PAGES.includes(p) || MC_PAGES.includes(p) || OPS_PAGES.includes(p) || REPORT_PAGES.includes(p)) return hasDiv(me, 'marketing');
   if (p === 'properties' || p === 'property') return hasDiv(me, 'properties');
   if (p === 'studio-calendar' || p === 'studio-library') return hasDiv(me, 'publishing') || hasDiv(me, 'marketing');
   if (p === 'studio-settings') return hasDiv(me, 'publishing') && isAdmin(me);
@@ -143,6 +145,15 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'follow-ups': return { active: 'follow-ups', page: <FollowUps /> };
     case 'campaigns': return { active: 'campaigns', page: <CampaignManager /> };
     case 'campaign': return { active: 'campaigns', page: <CampaignPage key={id} id={id} /> };
+    case 'mc-dashboard': return { active: 'mc-dashboard', page: <ExecutiveDashboard /> };
+    case 'mc-launches': return { active: 'mc-launches', page: <LaunchTracker /> };
+    case 'mc-launch': return { active: 'mc-launches', page: <LaunchPage key={id} id={id} /> };
+    case 'mc-assets': return { active: 'mc-assets', page: <AssetLibrary /> };
+    case 'mc-specialist': return { active: 'mc-specialist', page: <SpecialistTrackers /> };
+    case 'mc-workload': return { active: 'mc-workload', page: <TeamWorkload /> };
+    case 'mc-budget': return { active: 'mc-budget', page: <BudgetPage /> };
+    case 'mc-reports': return { active: 'mc-reports', page: <Reports /> };
+    case 'mc-report': return { active: 'mc-reports', page: <ReportPage key={id} id={id} /> };
     case 'my-work': return { active: 'my-work', page: <MyWork /> };
     case 'mc-production': return { active: 'mc-production', page: <ContentProduction /> };
     case 'mc-content': return { active: 'mc-production', page: <ContentPage key={id} id={id} /> };

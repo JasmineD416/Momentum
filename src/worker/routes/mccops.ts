@@ -8,6 +8,7 @@ import {
 import { addDays } from '../../shared/time';
 import type { AppEnv } from '../env';
 import { audit, body, businessDate, fail, httpsUrl, newId, nowIso, optDate, rev, text, toApi } from '../util';
+import { specialistProblems } from './mccspecial';
 import { access, checkPerson, diff, histStmt, historyFor, marketingPeople, noSecrets, pathOf, seeBrand, type Access, type Row } from './mcc';
 
 /**
@@ -20,15 +21,15 @@ import { access, checkPerson, diff, histStmt, historyFor, marketingPeople, noSec
 export const mccOps = new Hono<AppEnv>();
 
 type Stmt = ReturnType<D1Database['prepare']>;
-const isEditor = (a: Access) => a.role === 'Executive' || a.role === 'Manager';
-const inScope = (a: Access, brandIds: string[]) => isEditor(a) || (a.role === 'Contributor' && brandIds.some(id => a.scope.has(id)));
+export const isEditor = (a: Access) => a.role === 'Executive' || a.role === 'Manager';
+export const inScope = (a: Access, brandIds: string[]) => isEditor(a) || (a.role === 'Contributor' && brandIds.some(id => a.scope.has(id)));
 const today = () => businessDate();
-const json = <T>(s: unknown, d: T): T => { try { return s ? JSON.parse(String(s)) as T : d; } catch { return d; } };
+export const json = <T>(s: unknown, d: T): T => { try { return s ? JSON.parse(String(s)) as T : d; } catch { return d; } };
 
 /* ---------------- Settings ---------------- */
 
 type Settings = { campaignLimitCents: number | null; routineContent: boolean };
-async function loadSettings(db: D1Database): Promise<Settings> {
+export async function loadSettings(db: D1Database): Promise<Settings> {
   const { results } = await db.prepare('SELECT key, value FROM mc_settings').all<{ key: string; value: string }>();
   const v = Object.fromEntries(results.map(r => [r.key, json<unknown>(r.value, null)]));
   return { campaignLimitCents: typeof v.campaignLimitCents === 'number' ? v.campaignLimitCents : null, routineContent: v.routineContent === true };
@@ -54,7 +55,7 @@ mccOps.put('/settings', async c => {
 /* ---------------- Notices ---------------- */
 
 /** One notice per event and person (repeats are ignored); never to the person who did it. */
-function notice(c: Context<AppEnv>, memberId: unknown, kind: string, title: string, detail: string, link: string, dedupe: string): Stmt[] {
+export function notice(c: Context<AppEnv>, memberId: unknown, kind: string, title: string, detail: string, link: string, dedupe: string): Stmt[] {
   if (!memberId || memberId === c.get('member').id) return [];
   return [c.env.DB.prepare('INSERT INTO mc_notices (id, member_id, kind, title, detail, link, dedupe, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (member_id, dedupe) DO NOTHING')
     .bind(newId(), memberId, kind, title.slice(0, 200), detail.slice(0, 300), link, dedupe, nowIso())];
@@ -70,7 +71,7 @@ async function approvers(c: Context<AppEnv>, managersToo: boolean) {
 /* ---------------- Legal and brand gates ---------------- */
 
 /** Legal marketing only in approved jurisdictions, and only for the practice areas authorized there. */
-function legalProblems(a: Access, brandIds: string[], practiceArea: string) {
+export function legalProblems(a: Access, brandIds: string[], practiceArea: string) {
   const out: string[] = [];
   for (const id of brandIds) for (let b = a.byId.get(id); b; b = b.parent_id ? a.byId.get(b.parent_id) : undefined) {
     if (b.category !== 'Jurisdiction') continue;
@@ -81,15 +82,15 @@ function legalProblems(a: Access, brandIds: string[], practiceArea: string) {
   }
   return [...new Set(out)];
 }
-const touchesJurisdiction = (a: Access, brandIds: string[]) =>
+export const touchesJurisdiction = (a: Access, brandIds: string[]) =>
   brandIds.some(id => { for (let b = a.byId.get(id); b; b = b.parent_id ? a.byId.get(b.parent_id) : undefined) if (b.category === 'Jurisdiction') return true; return false; });
 const brandLive = (a: Access, id: string) => { for (let b = a.byId.get(id); b; b = b.parent_id ? a.byId.get(b.parent_id) : undefined) if (b.status === 'Archived' || b.status === 'Paused') return false; return true; };
 
 /* ---------------- Campaigns ---------------- */
 
-type Campaign = Row & { id: string; stage: string; owner_id: string; budget_cents: number; currency: string; practice_area: string; brandIds: string[]; primaryId: string | null; rev: number };
+export type Campaign = Row & { id: string; stage: string; owner_id: string; budget_cents: number; currency: string; practice_area: string; brandIds: string[]; primaryId: string | null; rev: number };
 
-async function loadCampaigns(c: Context<AppEnv>, a: Access, where = '', args: unknown[] = []): Promise<Campaign[]> {
+export async function loadCampaigns(c: Context<AppEnv>, a: Access, where = '', args: unknown[] = []): Promise<Campaign[]> {
   const db = c.env.DB;
   const { results } = await db.prepare(`SELECT ca.*, o.name AS owner_name, s.name AS supervisor_name, ap.name AS approved_by_name FROM campaigns ca
     LEFT JOIN members o ON o.id = ca.owner_id LEFT JOIN members s ON s.id = ca.supervisor_id LEFT JOIN members ap ON ap.id = ca.approved_by ${where}
@@ -102,14 +103,14 @@ async function loadCampaigns(c: Context<AppEnv>, a: Access, where = '', args: un
     return [{ ...r, brandIds: all.filter(id => a.visible(id)), primaryId: String(mine.find(l => l.is_primary)?.brand_id ?? all[0] ?? '') || null, allocations: mine } as unknown as Campaign];
   });
 }
-async function seeCampaign(c: Context<AppEnv>, a: Access, id: string) {
+export async function seeCampaign(c: Context<AppEnv>, a: Access, id: string) {
   const [ca] = await loadCampaigns(c, a, 'WHERE ca.id = ?', [id]);
   if (!ca) fail(404, 'Campaign not found.');
   return ca!;
 }
-const canEditCampaign = (a: Access, ca: Campaign) => isEditor(a) || ca.owner_id === a.m.id || (a.role === 'Contributor' && inScope(a, ca.brandIds));
+export const canEditCampaign = (a: Access, ca: Campaign) => isEditor(a) || ca.owner_id === a.m.id || (a.role === 'Contributor' && inScope(a, ca.brandIds));
 
-async function taskProgress(db: D1Database, field: 'campaign_id' | 'deliverable_id', ids: string[]) {
+export async function taskProgress(db: D1Database, field: 'campaign_id' | 'deliverable_id', ids: string[]) {
   const out = new Map<string, { done: number; total: number; open: number; overdue: number }>();
   if (!ids.length) return out;
   const { results } = await db.prepare(`SELECT ${field} AS pid, SUM(required = 1 AND state <> 'Cancelled') AS total, SUM(required = 1 AND state = 'Done') AS done,
@@ -438,12 +439,12 @@ mccOps.put('/templates/:id', async c => {
 
 /* ---------------- Tasks ---------------- */
 
-type TaskOut = Row & {
+export type TaskOut = Row & {
   id: string; title: string; state: string; rev: number; priority: string; dueDate: string; assigneeId: string | null; assigneeName: string | null; reviewerId: string | null;
   campaignId: string | null; campaignName: string | null; brandId: string | null; brandPath: string; effortHours: number | null; blockedReviewDate: string; blockedReason: string;
   updatedAt: string; createdAt: string; dependsOn: Row[]; waiting: boolean; overdue: boolean; canAct: boolean; required: boolean;
 };
-async function loadTasks(c: Context<AppEnv>, a: Access, where = '', args: unknown[] = []) {
+export async function loadTasks(c: Context<AppEnv>, a: Access, where = '', args: unknown[] = []) {
   const db = c.env.DB;
   const { results } = await db.prepare(`SELECT t.*, u.name AS assignee_name, r.name AS reviewer_name, bo.name AS blocker_owner_name, ca.name AS campaign_name, ca.stage AS campaign_stage
     FROM mc_tasks t LEFT JOIN members u ON u.id = t.assignee_id LEFT JOIN members r ON r.id = t.reviewer_id LEFT JOIN members bo ON bo.id = t.blocker_owner_id
@@ -709,7 +710,7 @@ async function checkContentIn(c: Context<AppEnv>, a: Access, v: ContentIn) {
   for (const [p, w] of [[v.ownerId, 'owner'], [v.writerId, 'writer'], [v.designerId, 'designer / editor']] as const) await checkPerson(c, p, w);
   noSecrets([v.coreMessage, v.sources, v.purpose]);
 }
-const descendantsOf = (a: Access, id: string) => { const out = [id]; for (let i = 0; i < out.length; i++) for (const b of a.brands) if (b.parent_id === out[i]) out.push(b.id); return out; };
+export const descendantsOf = (a: Access, id: string) => { const out = [id]; for (let i = 0; i < out.length; i++) for (const b of a.brands) if (b.parent_id === out[i]) out.push(b.id); return out; };
 
 type Content = Row & { id: string; brand_id: string; campaign_id: string | null; sensitive: string; owner_id: string | null; rev: number; status: string };
 async function seeContent(c: Context<AppEnv>, a: Access, id: string) {
@@ -743,6 +744,11 @@ mccOps.put('/content/:id', async c => {
   if (co.rev !== v.rev) fail(409, 'This content was changed by someone else since you opened it. Refresh and try again.');
   await checkContentIn(c, a, v);
   if (v.status === 'Cancelled' && !v.cancelReason) fail(400, 'Give the reason for cancelling.');
+  if (v.status === 'Complete' && co.status !== 'Complete') {
+    // A parent item completes only when every required channel deliverable is verified or cancelled (each keeps its own deadline).
+    const open = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM mc_deliverables WHERE content_id = ? AND required = 1 AND stage NOT IN ('Published – verified', 'Performance reviewed', 'Cancelled')`).bind(co.id).first<{ n: number }>();
+    if (Number(open?.n)) fail(409, `${open!.n} required deliverable${open!.n === 1 ? ' is' : 's are'} still open. Verify or cancel ${open!.n === 1 ? 'it' : 'them'} first.`);
+  }
   const after: Row = Object.fromEntries(CONTENT_COLS.map(([k, col]) => [col, v[k] as unknown]));
   after.status = v.status;
   const changes = diff(co, after, [...CONTENT_COLS.map(([, col]) => col), 'status']);
@@ -766,6 +772,7 @@ async function scheduleProblems(c: Context<AppEnv>, a: Access, d: Deliverable, c
     campaign = (await loadCampaigns(c, a, 'WHERE ca.id = ?', [co.campaign_id]))[0] ?? null;
     if (campaign) sensitive.push(...json<string[]>(campaign.sensitive, []));
     if (campaign && !['Approved', 'In progress'].includes(campaign.stage)) out.push(`The campaign is ${campaign.stage.toLowerCase()}; it must be approved and not blocked.`);
+    if (campaign) out.push(...await specialistProblems(db, campaign));
   }
   if (!d.version) out.push('No copy has been drafted yet.');
   const { results: aps } = await db.prepare("SELECT kind FROM mc_approvals WHERE target_type = 'deliverable' AND target_id = ? AND version = ? AND decision = 'Approved'").bind(d.id, d.version).all<{ kind: string }>();
@@ -1000,7 +1007,7 @@ mccOps.get('/deliverables/:id/history', async c => {
 
 type DecideCtx = { budgetCents: number; sensitive: string[]; jurisdiction: boolean; brandIds: string[] };
 /** Who may decide: the executive always; a delegate the executive named; managers only for what is delegated and routine. */
-function canDecide(a: Access, ap: Row, ctx: DecideCtx, s: Settings) {
+export function canDecide(a: Access, ap: Row, ctx: DecideCtx, s: Settings) {
   if (a.role === 'Executive') return true;
   if (ap.requested_by === a.m.id) return false;   // nobody approves their own request (except the executive)
   if (ap.delegated_by && ap.reviewer_id === a.m.id) return true;
@@ -1013,7 +1020,7 @@ function canDecide(a: Access, ap: Row, ctx: DecideCtx, s: Settings) {
   }
 }
 
-async function approvalContext(c: Context<AppEnv>, a: Access, ap: Row) {
+export async function approvalContext(c: Context<AppEnv>, a: Access, ap: Row) {
   if (ap.target_type === 'campaign') {
     const ca = (await loadCampaigns(c, a, 'WHERE ca.id = ?', [ap.target_id]))[0];
     if (!ca) return null;

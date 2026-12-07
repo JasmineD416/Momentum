@@ -49,3 +49,34 @@ export const DELIVERABLE_STAGES = ['Brief', 'Draft copy', 'Creative', 'Internal 
   'Published – unverified', 'Published – verified', 'Performance reviewed', 'Changes requested', 'Failed', 'Cancelled'] as const;
 export const PRODUCTION_STAGES: readonly string[] = ['Brief', 'Draft copy', 'Creative', 'Changes requested'];
 export const DONE_DELIVERABLE_STAGES: readonly string[] = ['Published – verified', 'Performance reviewed', 'Cancelled'];
+
+/* ---------------- Phase 3: launches, assets, specialist workflows, reporting ---------------- */
+
+export const ASSET_TYPES = ['Logo', 'Colour palette', 'Font', 'Tagline', 'Photography', 'Canva template', 'Brochure', 'Website copy', 'Video', 'Book cover', 'Disclaimer', 'Folder link', 'Other'] as const;
+/** Brand identity and disclaimers: only the executive approves these. */
+export const EXEC_ASSET_TYPES: readonly string[] = ['Logo', 'Colour palette', 'Font', 'Tagline', 'Disclaimer'];
+/** The brand identity and readiness items checked before a brand launches (each Done or Not applicable with a reason). */
+export const LAUNCH_ITEMS = ['Logo', 'Colour palette', 'Typography', 'Tagline', 'Voice', 'Approved claims', 'Website', 'Assets', 'Disclaimers'] as const;
+
+export const SPECIALIST_KINDS = ['Publishing', 'Podcast / video', 'Website / SEO', 'Email / outreach', 'Event / partnership', 'Product launch', 'Property', 'Foundation'] as const;
+export type SpecialistKind = (typeof SPECIALIST_KINDS)[number];
+/** Which specialist workflow a campaign type uses ('' = none). */
+export const specialistKind = (campaignType: string): SpecialistKind | '' => ({
+  Publishing: 'Publishing', 'Podcast / video': 'Podcast / video', 'Website / SEO': 'Website / SEO', Email: 'Email / outreach', Outreach: 'Email / outreach',
+  Event: 'Event / partnership', 'Product launch': 'Product launch', 'Property promotion': 'Property', Foundation: 'Foundation',
+} as Record<string, SpecialistKind>)[campaignType] ?? '';
+
+/** Checks on each specialist workflow: [key, label, who signs: 'team' (anyone who edits the campaign) or 'executive']. */
+export const SPECIALIST_CHECKS: Record<SpecialistKind, [string, string, 'team' | 'executive'][]> = {
+  Publishing: [['preorderLabel', 'Posts before the listing is live are labelled as preorder', 'team']],
+  'Podcast / video': [['consent', 'Guest release / consent recorded', 'team'], ['captions', 'Captions or transcript ready', 'team']],
+  'Website / SEO': [['backup', 'Baseline and backup taken', 'team'], ['rollback', 'Rollback instructions written', 'team'], ['testDesktop', 'Tested on desktop', 'team'], ['testMobile', 'Tested on mobile', 'team'],
+    ['testContrast', 'Contrast checked', 'team'], ['testLinks', 'Links and forms tested', 'team'], ['testAnalytics', 'Analytics and redirects tested', 'team'], ['seoReview', 'Legal claims and SEO metadata reviewed', 'team']],
+  'Email / outreach': [['provenance', 'Contact provenance and consent / legal basis checked', 'team'], ['suppression', 'Suppression list applied', 'team'], ['rendering', 'Rendering, links and unsubscribe tested', 'team'],
+    ['antiSpam', 'Anti-spam and privacy review for each jurisdiction', 'team']],
+  'Event / partnership': [['agreements', 'Partner agreements in place', 'team'], ['registration', 'Registration tested', 'team']],
+  'Product launch': [['productReady', 'Product ready', 'team'], ['legalReview', 'Legal review done', 'team'], ['websiteTested', 'Website and onboarding tested', 'team'], ['messaging', 'Messaging approved', 'team'],
+    ['analyticsEvents', 'Analytics events tested', 'team'], ['supportHandoff', 'Support handoff done', 'team'], ['go', 'Go decision', 'executive']],
+  Property: [['rights', 'Listing details, photos and rights verified', 'team'], ['publicDetails', 'Public details and pricing claims approved', 'executive']],
+  Foundation: [['charitable', 'Charitable status verified', 'team'], ['fundraising', 'Fundraising claims approved', 'executive']],
+};

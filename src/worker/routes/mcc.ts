@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { parseCsv } from '../../shared/csv';
 import {
-  MC_BRAND_STATUSES, MC_CATEGORIES, MC_CHANNEL_STATUSES, MC_LINK_RELATIONS, MC_PLATFORMS, MC_PRIORITIES, MC_ROLES, MC_SOCIALPILOT,
+  MC_BRAND_STATUSES, MC_CATEGORIES, MC_CHANNEL_STATUSES, MC_LINK_RELATIONS, MC_PLATFORMS, MC_PRIORITIES, MC_ROLES, LAUNCH_ITEMS, MC_SOCIALPILOT,
   brandSlug, type McRole,
 } from '../../shared/mcc';
 import type { AppEnv, Member } from '../env';
@@ -195,12 +195,36 @@ function checkDuplicate(a: Access, id: string | null, parentId: string | null, n
 const brandValues = (v: z.infer<typeof brandIn>) => [v.parentId, v.name, v.category, v.status, v.priority, v.mandate, v.legalEntity, v.markets,
   JSON.stringify(v.practiceAreas), v.ownerId, v.objectives, v.tagline, v.guidelines, v.launchDate, v.toConfirm, v.restricted ? 1 : 0, v.legacyBrand, v.sort];
 
+/**
+ * The launch gate: a brand becomes active only with an approved launch, an accountable owner, every identity item done
+ * (or marked not applicable with a reason) and a channel plan. Legal jurisdictions also need the executive's recorded
+ * clearance: licensing, permitted practice areas, the entity and advertising rules.
+ */
+export async function launchProblems(c: Context<AppEnv>, b: { id: string; category: string; owner_id?: unknown; practice_areas?: unknown }) {
+  const l = await c.env.DB.prepare('SELECT * FROM mc_launches WHERE brand_id = ?').bind(b.id).first<Row>();
+  const out: string[] = [];
+  if (!b.owner_id) out.push('Name an accountable owner.');
+  let list: Record<string, { state?: string }> = {};
+  try { list = JSON.parse(String(l?.checklist ?? '{}')); } catch { list = {}; }
+  const open = LAUNCH_ITEMS.filter(k => !['Done', 'Not applicable'].includes(String(list[k]?.state ?? '')));
+  if (open.length) out.push(`Finish the launch checklist: ${open.join(', ')}.`);
+  if (!String(l?.channel_plan ?? '').trim()) out.push('Write the channel plan.');
+  if (b.category === 'Jurisdiction') {
+    if (!JSON.parse(String(b.practice_areas || '[]')).length) out.push('Record the practice areas authorized for marketing.');
+    if (!l?.licensing_ref || !l?.entity_name) out.push('Record the licensing reference and the entity that may advertise.');
+    if (!l?.legal_cleared_at) out.push('The executive hasn’t recorded legal clearance for this jurisdiction.');
+  }
+  if (!l?.approved_at) out.push('The launch hasn’t been approved by the executive.');
+  return out;
+}
+
 mcc.post('/brands', async c => {
   const a = await access(c);
   needBrandEditor(a);
   const v = await body(c, brandIn);
   if (v.restricted && a.role !== 'Executive') fail(403, 'Only the marketing executive can restrict a brand.');
   if (v.status === 'Archived') fail(400, 'A new brand can’t start archived.');
+  if (v.status === 'Active') fail(400, 'A new brand starts as planned or in development, and becomes active through the brand launch tracker.');
   checkParent(a, null, v.parentId);
   const slug = checkDuplicate(a, null, v.parentId, v.name);
   await checkPerson(c, v.ownerId, 'owner');
@@ -228,6 +252,10 @@ mcc.put('/brands/:id', async c => {
     if (live.length) fail(409, `Archive or move its sub-brands first: ${live.map(x => x.name).join(', ')}.`);
   }
   if (v.status !== 'Archived' && v.parentId && a.byId.get(v.parentId)?.status === 'Archived') fail(400, 'The parent brand is archived. Restore it first.');
+  if (v.status === 'Active' && (b.status === 'Planned' || b.status === 'In development')) {
+    const p = await launchProblems(c, { id: b.id, category: v.category, owner_id: v.ownerId, practice_areas: JSON.stringify(v.practiceAreas) });
+    if (p.length) fail(409, `${v.name} can’t go active yet. ${p.join(' ')}`);
+  }
   const archivedAt = v.status === 'Archived' ? b.archived_at ?? nowIso() : null;
   const after: Row = {
     parent_id: v.parentId, name: v.name, category: v.category, status: v.status, priority: v.priority, mandate: v.mandate, legal_entity: v.legalEntity,

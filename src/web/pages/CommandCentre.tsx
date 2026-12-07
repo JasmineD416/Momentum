@@ -6,6 +6,7 @@ import { api } from '../api';
 import { fmtDate, fmtDateTime } from '../format';
 import { go, href } from '../router';
 import { Confirm, DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { BrandWork } from './Reporting';
 
 /* Marketing Command Centre, Phase 1: brand directory, channel matrix, channel inventory and marketing roles. */
 
@@ -213,6 +214,7 @@ export function BrandDetail({ id }: { id: string }) {
               ['Tagline', b.tagline], ['Legal entity', b.legalEntity], ['Objectives', b.objectives], ['Guidelines', b.guidelines && <span style={{ whiteSpace: 'pre-wrap' }}>{b.guidelines}</span>],
             ]} />
           </section>
+          <BrandWork id={b.id} />
           <section className="card">
             <h3>Sub-brands ({x.children.length})</h3>
             {!x.children.length ? <Empty>Nothing sits under {b.name}.</Empty> : <ul className="mc-list">{x.children.map(c => (

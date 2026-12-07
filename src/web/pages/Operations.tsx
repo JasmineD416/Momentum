@@ -8,22 +8,23 @@ import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
 import { CampaignResults } from './Campaigns';
+import { SpecialistPanel, hasSpecialist } from './Reporting';
 
 /* Marketing Command Centre, Phase 2: My Work, Campaign Manager, content production, the content calendar, the Approval Centre and settings. */
 
 type J = Record<string, any>;
-type McMe = { id: string; role: McRole; scope: string[]; canEditBrands: boolean; people: { id: string; name: string }[] };
-type BrandLite = { id: string; parentId: string | null; name: string; path: string; status: string; category: string; practiceAreas: string[] };
+export type McMe = { id: string; role: McRole; scope: string[]; canEditBrands: boolean; people: { id: string; name: string }[] };
+export type BrandLite = { id: string; parentId: string | null; name: string; path: string; status: string; category: string; practiceAreas: string[] };
 
-const useMe = () => useLoad(() => api.get<McMe>('/api/mcc/me'), []);
-const useBrands = () => useLoad(() => api.get<{ brands: BrandLite[] }>('/api/mcc/brands'), []);
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const people = (me?: McMe) => (me?.people ?? []).map(p => [p.id, p.name] as [string, string]);
+export const useMe = () => useLoad(() => api.get<McMe>('/api/mcc/me'), []);
+export const useBrands = () => useLoad(() => api.get<{ brands: BrandLite[] }>('/api/mcc/brands'), []);
+export const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+export const people = (me?: McMe) => (me?.people ?? []).map(p => [p.id, p.name] as [string, string]);
 const crumb = <a href={href('campaigns')}>Campaign manager</a>;
-const isEditor = (me?: McMe) => me?.role === 'Executive' || me?.role === 'Manager';
+export const isEditor = (me?: McMe) => me?.role === 'Executive' || me?.role === 'Manager';
 
 /** Brands in tree order, labelled by their full path. */
-function brandOptions(brands: BrandLite[], filter: (b: BrandLite) => boolean = b => b.status !== 'Archived'): [string, string][] {
+export function brandOptions(brands: BrandLite[], filter: (b: BrandLite) => boolean = b => b.status !== 'Archived'): [string, string][] {
   const kids = new Map<string | null, BrandLite[]>();
   for (const b of brands) kids.set(b.parentId, [...(kids.get(b.parentId) ?? []), b]);
   const out: [string, string][] = [];
@@ -33,15 +34,16 @@ function brandOptions(brands: BrandLite[], filter: (b: BrandLite) => boolean = b
 }
 
 const STAGE_CLS: Record<string, string> = {
+  Red: 'bad', Amber: 'warn', Green: 'ok', Grey: '', Submitted: 'info', Returned: 'warn',
   Draft: '', Proposed: 'info', Approved: 'info', 'In progress': 'ok', Blocked: 'bad', Completed: 'ok', Cancelled: '', Archived: '',
   Backlog: '', Ready: 'info', Review: 'info', 'Changes requested': 'warn', Done: 'ok',
   Brief: '', 'Draft copy': '', Creative: '', 'Internal review': 'info', 'Compliance review': 'info', 'Final approval': 'info', 'Ready to schedule': 'info', Scheduled: 'pink',
   'Published – unverified': 'warn', 'Published – verified': 'ok', 'Performance reviewed': 'ok', Failed: 'bad',
   Pending: 'info', Rejected: 'bad', Superseded: '', Withdrawn: '',
 };
-const Stage = ({ s }: { s: string }) => <Pill cls={STAGE_CLS[s] ?? ''}>{s}</Pill>;
+export const Stage = ({ s }: { s: string }) => <Pill cls={STAGE_CLS[s] ?? ''}>{s}</Pill>;
 
-function HistoryList({ items }: { items: J[] }) {
+export function HistoryList({ items }: { items: J[] }) {
   if (!items.length) return <Empty>No changes recorded yet.</Empty>;
   return <ul className="mc-log">{items.map(h => <li key={h.id}><b>{h.action}</b> <span className="muted">· {h.actorName ?? 'System'} · {fmtDateTime(h.at)}</span></li>)}</ul>;
 }
@@ -176,7 +178,7 @@ export function MyWork() {
               <div className="tile"><div className="k">Estimated hours remaining</div><div className="v">{x.effortHours || '—'}</div></div>
               <a className="tile" href={href('approvals')}><div className="k">Approvals waiting for you</div><div className="v">{x.approvals}</div></a>
             </div>
-            <section className="card"><h3>Tasks</h3>{me.data && <TaskTable me={me.data} tasks={x.tasks} onChange={d.reload} />}</section>
+            <section className="card"><h3>Tasks</h3>{me.data && <TaskTable me={me.data} tasks={x.tasks} onChange={d.reload} brandId="" />}</section>
             <section className="card"><h3>Deliverables you own</h3>
               <DataTable rows={x.deliverables} rowKey={(r: J) => r.id} empty="No open deliverables." columns={[
                 { label: 'Content', render: (r: J) => <a href={href(`mc-content/${r.contentId}`)}>{r.title}</a> }, { label: 'Channel', render: (r: J) => r.platform },
@@ -352,7 +354,7 @@ export function CampaignPage({ id }: { id: string }) {
   const me = useMe(), brands = useBrands();
   const d = useLoad(() => api.get<J>(`/api/mcc/campaigns/${id}`), [id]);
   const tpl = useLoad(() => api.get<{ templates: J[] }>('/api/mcc/templates'), []);
-  const [tab, setTab] = useState<'plan' | 'work' | 'content' | 'results' | 'history'>('plan');
+  const [tab, setTab] = useState<'plan' | 'work' | 'content' | 'specialist' | 'results' | 'history'>('plan');
   const [act, setAct] = useState<StageAction | null>(null);
   const [modal, setModal] = useState<'' | 'edit' | 'generate' | 'content' | 'decide'>('');
   return (
@@ -370,7 +372,7 @@ export function CampaignPage({ id }: { id: string }) {
           {x.legal.length > 0 && <div className="warnbox"><b>Legal marketing gate:</b> {x.legal.join(' ')}</div>}
           {ca.stage === 'Blocked' && <div className="warnbox"><b>Blocked:</b> {ca.blockedReason}</div>}
           {pending && <div className="infobox">Waiting for {pending.kind.toLowerCase()} since {fmtDateTime(pending.requestedAt)}{pending.note ? `: “${pending.note}”` : ''}.</div>}
-          <div className="tabs">{([['plan', 'Plan'], ['work', `Tasks (${x.tasks.length})`], ['content', `Content (${x.content.length})`], ['results', 'Results and spend'], ['history', 'History']] as const).map(([k, l]) =>
+          <div className="tabs">{([['plan', 'Plan'], ['work', `Tasks (${x.tasks.length})`], ['content', `Content (${x.content.length})`], ...(hasSpecialist(ca.campaignType ?? '') ? [['specialist', ca.campaignType]] : []), ['results', 'Results and spend'], ['history', 'History']] as [typeof tab, string][]).map(([k, l]) =>
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
           {tab === 'plan' && <>
             <div className="cols2">
@@ -410,6 +412,7 @@ export function CampaignPage({ id }: { id: string }) {
               { label: 'Deliverables', render: (c: J) => c.deliverables.length ? c.deliverables.map((dl: J) => <div key={dl.id} style={{ fontSize: 13 }}>{dl.platform}: <Stage s={dl.stage} /></div>) : <span className="muted">None</span> },
             ]} />
           </section>}
+          {tab === 'specialist' && <SpecialistPanel campaignId={ca.id} />}
           {tab === 'results' && <CampaignResults id={ca.id} />}
           {tab === 'history' && <section className="card"><HistoryList items={x.history} /></section>}
           {act && <FormModal title={act.label} fields={act.fields ?? []} submitLabel={act.label} onClose={() => setAct(null)}

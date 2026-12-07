@@ -65,13 +65,15 @@ describe('brand registry', () => {
     const ok = await post(OWNER, '/api/mcc/brands', { parentId: 'b-lawgirl', name: 'Law Girl Live', category: 'Program', status: 'Planned', toConfirm: 'Format and cadence.' });
     expect(ok.status).toBe(201);
     const fresh = (await get(OWNER, `/api/mcc/brands/${ok.data.id}`)).data;
-    const ed = await put(OWNER, `/api/mcc/brands/${ok.data.id}`, { ...brandBody(fresh.brand), status: 'Active' });
+    // Going active needs the launch tracker (Phase 3); moving into development doesn't.
+    expect((await put(OWNER, `/api/mcc/brands/${ok.data.id}`, { ...brandBody(fresh.brand), status: 'Active' })).status).toBe(409);
+    const ed = await put(OWNER, `/api/mcc/brands/${ok.data.id}`, { ...brandBody(fresh.brand), status: 'In development' });
     expect(ed.status).toBe(200);
     // A stale save is refused.
     expect((await put(OWNER, `/api/mcc/brands/${ok.data.id}`, { ...brandBody(fresh.brand), status: 'Paused' })).status).toBe(409);
     const hist = (await get(OWNER, `/api/mcc/brands/${ok.data.id}`)).data.history as Json[];
     expect(hist.map(h => h.action)).toEqual(['Edited', 'Created']);
-    expect(hist[0].changes.status).toEqual(['Planned', 'Active']);
+    expect(hist[0].changes.status).toEqual(['Planned', 'In development']);
     // A brand with live sub-brands can't be archived.
     const lg2 = (await get(OWNER, '/api/mcc/brands/b-lawgirl')).data.brand;
     expect((await put(OWNER, '/api/mcc/brands/b-lawgirl', { ...brandBody(lg2), status: 'Archived' })).status).toBe(409);
