@@ -14,6 +14,7 @@ import { loadPhoneSettings } from '../phone/settings';
 import { mccAlerts } from './mccops';
 import { mccAlerts3 } from './mccreports';
 import { unreadThreads } from './reports';
+import { urgentLegalReminders } from './team';
 import { mccAlerts4 } from './mccintegrations';
 
 /**
@@ -106,6 +107,9 @@ attention.get('/attention', async c => {
     if (due.weekly && !results.some(r => r.kind === 'weekly' && r.period_start === due.weekStart))
       alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'Staff update', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
   }
+  // Urgent legal reminders on the team calendar, from two days before.
+  for (const r of await urgentLegalReminders(db, m))
+    alerts.push({ key: `cal-legal:${r.id}:${r.updated_at}`, kind: 'Urgent legal reminder', title: r.title, detail: `${r.start_date === r.end_date ? r.start_date : `${r.start_date} to ${r.end_date}`}${r.start_time ? ` at ${r.start_time}` : ''}`, date: r.start_date, link: 'calendar' });
   // New feedback on my staff updates, and replies on updates I review.
   for (const r of await unreadThreads(db, m)) {
     const mine = r.member_id === m.id, when = r.kind === 'daily' ? String(r.period_start) : `week of ${r.period_start}`;
