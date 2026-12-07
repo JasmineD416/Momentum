@@ -108,7 +108,7 @@ export function Modal({ title, onClose, children, footer, size = '' }: { title: 
       <div className="dlg">
         <header><h2>{title}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>×</button></header>
         <div className="body">{children}</div>
-        <footer>{footer ?? <button type="button" className="btn ghost" onClick={onClose}>Close</button>}</footer>
+        {footer !== null && <footer>{footer ?? <button type="button" className="btn ghost" onClick={onClose}>Close</button>}</footer>}
       </div>
     </dialog>
   );

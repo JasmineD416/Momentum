@@ -34,3 +34,18 @@ export const ROLE_HELP: Record<McRole, string> = {
 
 /** Normalized name used to stop duplicate brands under one parent. Matches the seed in migration 0023. */
 export const brandSlug = (name: string) => name.replace(/[’'.]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/* ---------------- Phase 2: operations ---------------- */
+
+export const CAMPAIGN_STAGES = ['Draft', 'Proposed', 'Approved', 'In progress', 'Blocked', 'Completed', 'Cancelled', 'Archived'] as const;
+export const CAMPAIGN_TYPES = ['Social', 'Email', 'Website / SEO', 'Publishing', 'Podcast / video', 'Event', 'Outreach', 'Advertising', 'Product launch', 'Directory', 'Property promotion', 'Foundation', 'Education', 'Other'] as const;
+export const SENSITIVE_FLAGS = ['Legal claims', 'New jurisdiction', 'New brand identity', 'Sensitive personal material', 'Fundraising claims', 'New spend'] as const;
+export const TASK_STATES = ['Backlog', 'Ready', 'In progress', 'Blocked', 'Review', 'Changes requested', 'Done', 'Cancelled'] as const;
+export const OPEN_TASK_STATES: readonly string[] = ['Backlog', 'Ready', 'In progress', 'Blocked', 'Review', 'Changes requested'];
+export const RECURRENCES = ['', 'Weekly', 'Every 2 weeks', 'Monthly'] as const;
+export const APPROVAL_KINDS = ['Internal review', 'Compliance review', 'Final approval'] as const;
+/** A deliverable's path from brief to results. Changes requested sends it back to production. */
+export const DELIVERABLE_STAGES = ['Brief', 'Draft copy', 'Creative', 'Internal review', 'Compliance review', 'Final approval', 'Ready to schedule', 'Scheduled',
+  'Published – unverified', 'Published – verified', 'Performance reviewed', 'Changes requested', 'Failed', 'Cancelled'] as const;
+export const PRODUCTION_STAGES: readonly string[] = ['Brief', 'Draft copy', 'Creative', 'Changes requested'];
+export const DONE_DELIVERABLE_STAGES: readonly string[] = ['Published – verified', 'Performance reviewed', 'Cancelled'];

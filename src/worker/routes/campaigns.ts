@@ -6,7 +6,11 @@ import { checkStaff, hasFirm, isAdmin, requireDivision } from '../policy';
 import { assertUpdated, audit, body, fail, httpsUrl, newId, nowIso, optDate, rev, rowsToApi, text, toApi } from '../util';
 import { pipelineTotals } from './marketing';
 
-/** Campaigns (with results derived from linked records) and the marketing program inventory. Marketing division only. */
+/**
+ * Campaigns (with results derived from linked records) and the marketing program inventory. Marketing division only.
+ * The campaign lifecycle (stage) belongs to the Command Centre (routes/mcc-ops.ts): campaigns added here start as drafts,
+ * and edits here never change the stage or status.
+ */
 export const campaigns = new Hono<AppEnv>();
 campaigns.use('*', async (c, next) => { requireDivision(c, 'marketing'); await next(); });
 
@@ -14,7 +18,7 @@ campaigns.use('*', async (c, next) => { requireDivision(c, 'marketing'); await n
 const utmPart = z.string().trim().max(120).regex(/^[^&#?=]*$/, 'can’t contain & # ? or =').default('');
 const campaignInput = z.object({
   name: z.string().trim().min(1, 'is required').max(200), brand: z.enum(BRANDS), ownerId: z.string().min(1, 'is required'),
-  objective: text(2000), startDate: optDate, endDate: optDate, status: z.enum(CAMPAIGN_STATUSES),
+  objective: text(2000), startDate: optDate, endDate: optDate, status: z.enum(CAMPAIGN_STATUSES).optional(),
   currency: z.enum(CURRENCIES), budgetCents: z.number().int().min(0).default(0),
   landingUrl: httpsUrl, utmSource: utmPart, utmMedium: utmPart, utmCampaign: utmPart, utmContent: utmPart, utmTerm: utmPart, notes: text(4000),
 });
@@ -103,7 +107,7 @@ campaigns.post('/campaigns', async c => {
   const id = newId(), t = nowIso();
   await c.env.DB.prepare(`INSERT INTO campaigns (id, name, brand, owner_id, objective, start_date, end_date, status, currency, budget_cents, landing_url, utm_source, utm_medium, utm_campaign, utm_content, utm_term, notes, created_by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, v.name, v.brand, v.ownerId, v.objective, v.startDate, v.endDate, v.status, v.currency, v.budgetCents, v.landingUrl, v.utmSource, v.utmMedium, v.utmCampaign, v.utmContent, v.utmTerm, v.notes, c.get('member').id, t, t).run();
+    .bind(id, v.name, v.brand, v.ownerId, v.objective, v.startDate, v.endDate, 'Planned', v.currency, v.budgetCents, v.landingUrl, v.utmSource, v.utmMedium, v.utmCampaign, v.utmContent, v.utmTerm, v.notes, c.get('member').id, t, t).run();
   await audit(c, 'Added campaign', v.name);
   return c.json({ id }, 201);
 });
@@ -112,9 +116,9 @@ campaigns.patch('/campaigns/:id', async c => {
   const v = await body(c, campaignInput.extend({ rev }));
   if (!(await c.env.DB.prepare('SELECT 1 FROM campaigns WHERE id = ?').bind(c.req.param('id')).first())) fail(404, 'Campaign not found.');
   await checkCampaign(c, v);
-  const r = await c.env.DB.prepare(`UPDATE campaigns SET name = ?, brand = ?, owner_id = ?, objective = ?, start_date = ?, end_date = ?, status = ?, currency = ?, budget_cents = ?, landing_url = ?,
+  const r = await c.env.DB.prepare(`UPDATE campaigns SET name = ?, brand = ?, owner_id = ?, objective = ?, start_date = ?, end_date = ?, currency = ?, budget_cents = ?, landing_url = ?,
       utm_source = ?, utm_medium = ?, utm_campaign = ?, utm_content = ?, utm_term = ?, notes = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
-    .bind(v.name, v.brand, v.ownerId, v.objective, v.startDate, v.endDate, v.status, v.currency, v.budgetCents, v.landingUrl, v.utmSource, v.utmMedium, v.utmCampaign, v.utmContent, v.utmTerm, v.notes, nowIso(), c.req.param('id'), v.rev).run();
+    .bind(v.name, v.brand, v.ownerId, v.objective, v.startDate, v.endDate, v.currency, v.budgetCents, v.landingUrl, v.utmSource, v.utmMedium, v.utmCampaign, v.utmContent, v.utmTerm, v.notes, nowIso(), c.req.param('id'), v.rev).run();
   assertUpdated(r, 'This campaign');
   await audit(c, 'Updated campaign', v.name);
   return c.json({ ok: true });

@@ -11,6 +11,7 @@ import { faxRole, loadSettings as loadFaxSettings, seesAll as seesAllFaxes } fro
 import { CALL_KIND, callLink, callsNeedingCallBack, callTitle, displayNumber, intakeMemberId } from '../phone/intake';
 import { lineName } from '../phone/engine';
 import { loadPhoneSettings } from '../phone/settings';
+import { mccAlerts } from './mccops';
 
 /**
  * The attention centre: alerts derived from work the person is allowed to see, plus personal reminders.
@@ -55,6 +56,8 @@ attention.get('/attention', async c => {
     for (const x of programs.results) if (canSeeProgram(m, x.visibility) && (isAdmin(m) || x.account_owner_id === m.id || x.created_by === m.id))
       alerts.push({ key: `renewal:${x.id}:${x.renewal_date}`, kind: 'Program renewal', title: x.provider, detail: x.renewal_date < today ? 'Renewal date has passed' : 'Renews soon', date: x.renewal_date, link: 'programs' });
   }
+  // Marketing Command Centre: tasks, blockers, approvals and notices.
+  if (hasDivision(m, 'marketing')) alerts.push(...await mccAlerts(c));
   if (hasFirm(m)) {
     const { results } = await db.prepare("SELECT id, name, follow_up, next_action, data FROM pncs WHERE assigned_staff_id = ? AND status NOT IN ('Retained', 'Referred', 'Not retained', 'Closed')").bind(m.id).all<Record<string, string>>();
     for (const p of results) {
@@ -151,6 +154,13 @@ attention.post('/attention/state', async c => {
       .bind(m.id, nowIso(), ann).run();
     return c.json({ ok: true });
   }
+  // Command Centre notices are read once seen; critical exceptions can be snoozed but never dismissed.
+  const mcn = /^mcn:([w-]+)$/.exec(v.key)?.[1];
+  if (mcn && (v.state === 'read' || v.state === 'dismissed')) {
+    await c.env.DB.prepare('UPDATE mc_notices SET read_at = COALESCE(read_at, ?) WHERE id = ? AND member_id = ?').bind(nowIso(), mcn, m.id).run();
+    return c.json({ ok: true });
+  }
+  if (v.key.startsWith('mc-critical:') && v.state === 'dismissed') fail(400, 'Critical items can be snoozed, not dismissed. Resolve the task to clear it.');
   if (v.state === 'clear') await c.env.DB.prepare('DELETE FROM alert_states WHERE member_id = ? AND alert_key = ?').bind(m.id, v.key).run();
   else await c.env.DB.prepare(`INSERT INTO alert_states (member_id, alert_key, state, snooze_until, updated_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (member_id, alert_key) DO UPDATE SET state = excluded.state, snooze_until = excluded.snooze_until, updated_at = excluded.updated_at`)

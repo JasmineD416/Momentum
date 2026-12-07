@@ -19,15 +19,15 @@ import { readXlsx } from '../xlsx';
  */
 export const mcc = new Hono<AppEnv>();
 
-type Row = Record<string, unknown>;
-type Brand = {
+export type Row = Record<string, unknown>;
+export type Brand = {
   id: string; parent_id: string | null; name: string; slug: string; category: string; status: string; priority: string;
   restricted: number; legacy_brand: string; sort: number; archived_at: string | null; rev: number; [k: string]: unknown;
 };
 
 /* ---------------- Access ---------------- */
 
-type Access = {
+export type Access = {
   m: Member; role: McRole; seeRestricted: boolean;
   /** Contributors and reviewers: the brands they work on, with everything below them. */
   scope: Set<string>;
@@ -37,7 +37,7 @@ type Access = {
   isRestricted: (id: string) => boolean;
 };
 
-async function access(c: Context<AppEnv>): Promise<Access> {
+export async function access(c: Context<AppEnv>): Promise<Access> {
   const m = requireDivision(c, 'marketing');
   const db = c.env.DB;
   const r = await db.prepare('SELECT role, brand_ids FROM mc_roles WHERE member_id = ?').bind(m.id).first<{ role: McRole; brand_ids: string }>();
@@ -58,49 +58,49 @@ async function access(c: Context<AppEnv>): Promise<Access> {
   return { m, role, seeRestricted, scope, brands, byId, isRestricted, visible: id => byId.has(id) && (seeRestricted || !isRestricted(id)) };
 }
 
-function descendants(brands: Brand[], id: string): string[] {
+export function descendants(brands: Brand[], id: string): string[] {
   const out = [id];
   for (let i = 0; i < out.length; i++) for (const b of brands) if (b.parent_id === out[i]) out.push(b.id);
   return out;
 }
-const pathOf = (a: Access, id: string) => {
+export const pathOf = (a: Access, id: string) => {
   const names: string[] = [];
   for (let b = a.byId.get(id); b; b = b.parent_id ? a.byId.get(b.parent_id) : undefined) names.unshift(b.name);
   return names.join(' › ');
 };
-const canEditBrands = (a: Access) => a.role === 'Executive' || a.role === 'Manager';
+export const canEditBrands = (a: Access) => a.role === 'Executive' || a.role === 'Manager';
 const canEditChannelFor = (a: Access, brandIds: string[]) =>
   canEditBrands(a) || (a.role === 'Contributor' && brandIds.length > 0 && brandIds.some(id => a.scope.has(id)));
 function needBrandEditor(a: Access) { if (!canEditBrands(a)) fail(403, 'Only the marketing executive and managers can change the brand registry.'); }
-function seeBrand(a: Access, id: string) { if (!a.visible(id)) fail(404, 'Brand not found.'); return a.byId.get(id)!; }
+export function seeBrand(a: Access, id: string) { if (!a.visible(id)) fail(404, 'Brand not found.'); return a.byId.get(id)!; }
 
 /* ---------------- History ---------------- */
 
-const histStmt = (c: Context<AppEnv>, type: string, id: string, action: string, changes: Record<string, [unknown, unknown]> = {}) =>
+export const histStmt = (c: Context<AppEnv>, type: string, id: string, action: string, changes: Record<string, [unknown, unknown]> = {}) =>
   c.env.DB.prepare('INSERT INTO mc_history (id, entity_type, entity_id, at, actor_id, action, changes) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(newId(), type, id, nowIso(), c.get('member').id, action, JSON.stringify(changes));
-function diff(before: Row, after: Row, cols: string[]) {
+export function diff(before: Row, after: Row, cols: string[]) {
   const out: Record<string, [unknown, unknown]> = {};
   for (const k of cols) if (String(before[k] ?? '') !== String(after[k] ?? '')) out[k] = [before[k] ?? null, after[k] ?? null];
   return out;
 }
-async function historyFor(c: Context<AppEnv>, type: string, id: string) {
+export async function historyFor(c: Context<AppEnv>, type: string, id: string) {
   const { results } = await c.env.DB.prepare(`SELECT h.*, m.name AS actor_name FROM mc_history h LEFT JOIN members m ON m.id = h.actor_id
     WHERE h.entity_type = ? AND h.entity_id = ? ORDER BY h.at DESC LIMIT 200`).bind(type, id).all<Row>();
   return results.map(h => ({ ...toApi(h), changes: JSON.parse(String(h.changes || '{}')) }));
 }
 
 /** Passwords never belong in Momentum: only where they are kept. */
-const NO_SECRETS = /\b(password|passcode|passwd|pwd|pin)\s*[:=]\s*\S/i;
-function noSecrets(values: unknown[]) {
+export const NO_SECRETS = /\b(password|passcode|passwd|pwd|pin)\s*[:=]\s*\S/i;
+export function noSecrets(values: unknown[]) {
   if (values.some(v => typeof v === 'string' && NO_SECRETS.test(v))) fail(400, 'That looks like a password. Momentum never stores passwords: record where it is kept instead (for example “1Password › Marketing vault”).');
 }
 
-async function marketingPeople(c: Context<AppEnv>) {
+export async function marketingPeople(c: Context<AppEnv>) {
   const { results } = await c.env.DB.prepare(`SELECT id, name, email, role, divisions FROM members WHERE active = 1 AND (role = 'Owner' OR divisions LIKE '%"marketing"%') ORDER BY name`).all<Row>();
   return results;
 }
-async function checkPerson(c: Context<AppEnv>, id: string | null | undefined, what: string) {
+export async function checkPerson(c: Context<AppEnv>, id: string | null | undefined, what: string) {
   if (!id) return null;
   if (!(await marketingPeople(c)).some(p => p.id === id)) fail(400, `Choose an active Marketing staff member as ${what}.`);
   return id;
@@ -111,7 +111,7 @@ async function checkPerson(c: Context<AppEnv>, id: string | null | undefined, wh
 mcc.get('/me', async c => {
   const a = await access(c);
   return c.json({
-    role: a.role, scope: [...a.scope], seeRestricted: a.seeRestricted,
+    id: a.m.id, role: a.role, scope: [...a.scope], seeRestricted: a.seeRestricted,
     canEditBrands: canEditBrands(a), canImport: canEditBrands(a), canManageRoles: isAdmin(a.m),
     people: (await marketingPeople(c)).map(p => ({ id: p.id, name: p.name })),
   });
