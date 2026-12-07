@@ -24,6 +24,7 @@ export const api = {
   post: <T = any>(path: string, body: unknown = {}) => request<T>('POST', path, body),
   patch: <T = any>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T = any>(path: string, body: unknown) => request<T>('PUT', path, body),
+  del: <T = any>(path: string) => request<T>('DELETE', path, {}),
   /** Send one file as the raw request body (invoice uploads). */
   async upload<T = any>(path: string, file: File): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) };

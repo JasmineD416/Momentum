@@ -438,3 +438,25 @@ tr.ps-old td{color:var(--muted)}
   .ps-table tr.overdue td.pin1{box-shadow:none}
   .ps-fb{max-width:none}
 }
+
+/* Marketing Command Centre */
+.mc-tog{all:unset;cursor:pointer;display:inline-block;width:18px;text-align:center;color:var(--muted);border-radius:4px}
+.mc-tog:hover{background:var(--soft)}.mc-tog:focus-visible{outline:2px solid var(--violet)}
+.mc-tog-sp{display:inline-block;width:18px}
+.mc-flags{display:inline-flex;gap:4px;flex-wrap:wrap}
+.mc-matrix th,.mc-matrix td{white-space:nowrap;vertical-align:top}
+.mc-matrix thead th{font-size:12px}
+.mc-matrix tbody th{text-align:left;font-weight:500;position:sticky;left:0;background:var(--bg);z-index:1;min-width:220px}
+.mc-matrix .mc-cell{display:block;text-decoration:none;margin-bottom:3px}
+.mc-empty{all:unset;cursor:pointer;color:var(--muted);padding:2px 8px;border-radius:6px}
+.mc-empty:hover:not(:disabled){background:var(--soft)}.mc-empty:focus-visible{outline:2px solid var(--violet)}
+.mc-empty:disabled{cursor:default}
+.mc-na{font-size:12px;font-style:italic;color:var(--muted)}
+.mc-legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;font-size:13px}
+.mc-list{margin:0;padding-left:18px}.mc-list li{margin:4px 0}.mc-list .btn{margin-left:8px}
+.mc-hist{list-style:none;margin:0;padding:0}.mc-hist>li{padding:8px 0;border-bottom:1px solid var(--line)}.mc-hist>li:last-child{border-bottom:0}
+.mc-hist ul{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--muted)}
+.mc-search{position:relative}.mc-search input{min-width:240px}
+.mc-search-res{position:absolute;right:0;top:calc(100% + 4px);width:360px;max-height:380px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:20}
+.mc-search-res a{display:block;padding:8px 10px;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--line)}
+.mc-search-res a:hover,.mc-search-res a:focus{background:var(--soft)}

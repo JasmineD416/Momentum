@@ -25,6 +25,7 @@ import { TeamCalendar } from './pages/Calendar';
 import { CampaignDetail, Campaigns } from './pages/Campaigns';
 import { Companies, FollowUps, MarketingContactDetail, MarketingContacts } from './pages/Marketing';
 import { MarketingExpenses } from './pages/MarketingExpenses';
+import { BrandDetail, BrandDirectory, ChannelDetail, ChannelInventory, ChannelMatrix, MarketingRoles, MC_PAGES } from './pages/CommandCentre';
 import { EmailHome, EmailImport, EmailList } from './pages/Email';
 import { MailingDetail, Mailings } from './pages/Mailings';
 import { Opportunities } from './pages/Opportunities';
@@ -54,7 +55,8 @@ const NAV: NavGroup[] = [
     { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
   ] },
   { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
-  { title: 'Marketing', division: 'marketing', items: [
+  { title: 'Marketing Command Centre', division: 'marketing', items: [
+    { heading: 'Oversight' }, { path: 'mc-matrix', label: 'Channel matrix' }, { path: 'mc-brands', label: 'Brand directory' }, { path: 'mc-channels', label: 'Channel inventory' }, { path: 'mc-roles', label: 'Marketing roles' },
     { heading: 'Relationships' }, { path: 'mk-contacts', label: 'Marketing contacts' }, { path: 'companies', label: 'Company directory' }, { path: 'opportunities', label: 'Opportunities' }, { path: 'follow-ups', label: 'Follow-ups' },
     { heading: 'Planning and spend' }, { path: 'campaigns', label: 'Campaigns and results' }, { path: 'programs', label: 'Marketing programs' }, { path: 'mk-expenses', label: 'Marketing expenses' },
     { heading: 'Email' }, { path: 'email', label: 'Email lists' }, { path: 'mailings', label: 'Mailings' },
@@ -89,7 +91,7 @@ function allowed(me: Me, p: string, id: string) {
   if (['clients', 'client', 'checklist', 'pncs', 'pnc', 'file-chart', 'counsel', 'expenses', 'phone'].includes(p)) return hasDiv(me, 'jdco');
   if (p === 'fax-reports' || p === 'fax-settings' || p === 'phone-settings') return hasDiv(me, 'jdco') && isAdmin(me);
   if (p.startsWith('fax')) return hasDiv(me, 'jdco');
-  if (MARKETING_PAGES.includes(p)) return hasDiv(me, 'marketing');
+  if (MARKETING_PAGES.includes(p) || MC_PAGES.includes(p)) return hasDiv(me, 'marketing');
   if (p === 'properties' || p === 'property') return hasDiv(me, 'properties');
   if (p === 'studio-calendar' || p === 'studio-library') return hasDiv(me, 'publishing') || hasDiv(me, 'marketing');
   if (p === 'studio-settings') return hasDiv(me, 'publishing') && isAdmin(me);
@@ -126,6 +128,12 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'trackers': return { active: 'trackers', page: <TaskTrackers /> };
     case 'calendar': return { active: 'calendar', page: <TeamCalendar /> };
     case 'updates': return { active: 'updates', page: <StaffUpdates /> };
+    case 'mc-matrix': return { active: 'mc-matrix', page: <ChannelMatrix /> };
+    case 'mc-brands': return { active: 'mc-brands', page: <BrandDirectory /> };
+    case 'mc-brand': return { active: 'mc-brands', page: <BrandDetail key={id} id={id} /> };
+    case 'mc-channels': return { active: 'mc-channels', page: <ChannelInventory /> };
+    case 'mc-channel': return { active: 'mc-channels', page: <ChannelDetail key={id} id={id} /> };
+    case 'mc-roles': return { active: 'mc-roles', page: <MarketingRoles /> };
     case 'mk-contacts': return { active: 'mk-contacts', page: <MarketingContacts /> };
     case 'mk-contact': return { active: 'mk-contacts', page: <MarketingContactDetail key={id} id={id} /> };
     case 'companies': return { active: 'companies', page: <Companies /> };
