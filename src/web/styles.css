@@ -516,3 +516,7 @@ tr.ps-old td{color:var(--muted)}
 .report-reply select{justify-self:start;max-width:100%}
 .report-reply textarea{width:100%}
 .pill.new{background:var(--violet);color:#fff;border-radius:99px;padding:0 6px;font-size:11px}
+
+/* Delete buttons */
+.btn.danger-ghost{background:#fff;color:var(--bad);border-color:#f0c9c9}
+.btn.danger-ghost:hover{background:#fdeaea}

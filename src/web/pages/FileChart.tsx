@@ -59,7 +59,7 @@ function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: Secti
           const out = n(v.feesCents) + n(v.taxCents) - n(v.paymentsCents);
           return Number.isNaN(out) ? null : <p className="note">Outstanding fees + tax: <b>{money(out, String(v.currency || 'CAD'))}</b></p>;
         }}
-        note={row && isAdmin(me) ? <button type="button" className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={() => setRemoving(true)}>Remove from chart</button> : undefined}
+        note={row && isAdmin(me) ? <button type="button" className="btn sm danger-ghost" onClick={() => setRemoving(true)}>Delete from chart</button> : undefined}
         onSubmit={async v => {
           const payload: Record<string, unknown> = {};
           for (const k of KEYS) payload[k] = k.endsWith('Cents') ? v[k] ?? null : k === 'ownerId' ? v[k] || null : v[k] ?? '';
@@ -67,9 +67,7 @@ function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: Secti
           else await api.post('/api/file-chart', payload);
           toast('File chart saved.'); onSaved();
         }} />
-      {removing && row && <Confirm title="Remove this file from the chart?" label="Remove" onClose={() => setRemoving(false)}
-        text={<>“{row.clientMatter}” will be taken off the file chart. To keep it on record, move it to Settled – Closed or Transferred instead.</>}
-        onConfirm={async () => { await api.post(`/api/file-chart/${row.id}/delete`); toast('Removed from the file chart.'); onSaved(); onClose(); }} />}
+      {removing && row && <DeleteRow row={row} onClose={() => setRemoving(false)} onDone={() => { onSaved(); onClose(); }} />}
     </>
   );
 }
@@ -112,12 +110,19 @@ function ImportChart({ onClose, onDone }: { onClose: () => void; onDone: () => v
 
 const step = (label: string, v: string) => (v ? <div><span className="muted">{label}:</span> {v}</div> : null);
 
+function DeleteRow({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  return <Confirm title="Delete this file from the chart?" label="Delete" onClose={onClose}
+    text={<>“{row.clientMatter}” will be deleted from the file chart. This can’t be undone. To keep it on record, move it to Settled – Closed or Transferred instead.</>}
+    onConfirm={async () => { await api.post(`/api/file-chart/${row.id}/delete`); toast('Deleted from the file chart.'); onDone(); }} />;
+}
+
 export function FileChart() {
   const { me } = useSession();
   const toast = useToast();
   const [section, setSection] = useState<SectionId | 'all'>('active');
   const list = useLoad(() => api.get<List>(`/api/file-chart?section=${section}`), [section]);
-  const [editing, setEditing] = useState<Row | 'new' | null>(null), [importing, setImporting] = useState(false);
+  const [editing, setEditing] = useState<Row | 'new' | null>(null), [importing, setImporting] = useState(false), [deleting, setDeleting] = useState<Row | null>(null);
   const today = businessToday();
   const admin = isAdmin(me);
   return (
@@ -155,10 +160,12 @@ export function FileChart() {
               { label: 'Outstanding', num: true, render: r => (r.outstandingCents == null ? '—' : <>{money(r.outstandingCents, r.currency)}{r.payer && <div className="muted">{r.payer}</div>}</>) },
               { label: 'Check', render: r => <Pill cls={r.verification === 'Verified' ? 'ok' : 'warn'}>{r.verification}</Pill> },
               { label: 'Sources', render: r => <>{r.boxLink && <div><a href={r.boxLink} target="_blank" rel="noreferrer noopener">Box</a></div>}{r.emailLink && <div><a href={r.emailLink} target="_blank" rel="noreferrer noopener">Email</a></div>}{!r.boxLink && !r.emailLink && '—'}</> },
+              ...(admin ? [{ label: '', render: (r: Row) => <button type="button" className="btn sm danger-ghost" aria-label={`Delete ${r.clientMatter}`} onClick={() => setDeleting(r)}>Delete</button> }] : []),
             ]} />
         </>
       )}</Loaded>
       {editing && <RowForm row={editing === 'new' ? undefined : editing} section={section === 'all' ? 'active' : section} onClose={() => setEditing(null)} onSaved={() => list.reload()} />}
+      {deleting && <DeleteRow row={deleting} onClose={() => setDeleting(null)} onDone={() => list.reload()} />}
       {importing && <ImportChart onClose={() => setImporting(false)} onDone={() => list.reload()} />}
     </>
   );

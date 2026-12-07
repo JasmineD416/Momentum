@@ -139,6 +139,8 @@ export function PncDetail({ id }: { id: string }) {
   const toast = useToast();
   const [modal, setModal] = useState<'' | 'edit' | 'attempt' | 'referral' | 'convert' | 'summary'>('');
   const [summary, setSummary] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const { me } = useSession();
   const [candidates, setCandidates] = useState<{ id: string; lastName: string; firstName: string; dob: string; email: string }[]>([]);
   const lawyerOpts = (counsel.data?.counsel ?? []).map(l => [l.id, l.firm ? `${l.name} (${l.firm})` : l.name] as [string, string]);
   const lawyerName = (lid?: string | null) => counsel.data?.counsel.find(l => l.id === lid)?.name ?? '';
@@ -149,7 +151,10 @@ export function PncDetail({ id }: { id: string }) {
       return (
         <>
           <PageHead title={p.name} sub={<><Status s={p.status} /> <Status s={p.urgency} /></>} crumb={<a href={href('pncs')}>← PNC tracker</a>}
-            actions={p.status !== 'Retained' ? <button className="btn" onClick={() => setModal('edit')}>Edit intake</button> : undefined} />
+            actions={<>{isAdmin(me) && <button className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete PNC</button>}{p.status !== 'Retained' && <button className="btn" onClick={() => setModal('edit')}>Edit intake</button>}</>} />
+          {deleting && <Confirm title="Delete this PNC?" label="Delete PNC" onClose={() => setDeleting(false)}
+            text={<>{p.name} will be deleted with the PNC’s contact attempts and status history. Calls stay in the call log, unlinked.{p.convertedClientId ? ' The client file opened from it is kept.' : ''} This can’t be undone. To keep the record, set the status to Closed instead.</>}
+            onConfirm={async () => { await api.del(`/api/pncs/${p.id}`); toast('PNC deleted.'); go('pncs'); }} />}
           <section className="card">
             <div className="dl-h">Contact and source</div>
             <DefList items={[['Phone', p.phone], ['Email', p.email], ['Date of birth', x.dob ? fmtDate(x.dob) : ''], ['Address', x.address], ['Preferred contact', x.preferredContact], ['Source', x.source], ['Referred by', x.referrer]]} />

@@ -3,8 +3,8 @@ import { CASE_TYPES, MATTER_STATUSES } from '../../shared/constants';
 import { api, ApiError } from '../api';
 import { clientName, fmtDate, money } from '../format';
 import { go, href } from '../router';
-import { memberOptions, useSession } from '../session';
-import { DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { isAdmin, memberOptions, useSession } from '../session';
+import { Confirm, DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
 import { CallList } from './Phone';
 import { ClientFaxHistory } from './Fax';
 
@@ -94,10 +94,13 @@ export function ClientDetail({ id }: { id: string }) {
   const d = useLoad(() => api.get<{ client: ClientRow; matters: Matter[]; expenseTotals: { currency: string; total: number }[] }>(`/api/clients/${id}`), [id]);
   const [editing, setEditing] = useState(false);
   const [matterForm, setMatterForm] = useState<Matter | 'new' | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { me } = useSession();
+  const toast = useToast();
   return (
     <Loaded state={d}>{({ client, matters, expenseTotals }) => (
       <>
-        <PageHead title={clientName(client)} crumb={<a href={href('clients')}>← Client directory</a>} actions={<button className="btn" onClick={() => setEditing(true)}>Edit client</button>} />
+        <PageHead title={clientName(client)} crumb={<a href={href('clients')}>← Client directory</a>} actions={<>{isAdmin(me) && <button className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete client</button>}<button className="btn" onClick={() => setEditing(true)}>Edit client</button></>} />
         <section className="card">
           <DefList items={[['Email', client.email], ['Phone', client.phone], ['Date of birth', client.dob ? fmtDate(client.dob) : ''], ['Address', client.address],
             ['Contact instructions', <span style={{ whiteSpace: 'pre-wrap' }}>{client.instructions}</span>],
@@ -118,6 +121,9 @@ export function ClientDetail({ id }: { id: string }) {
         <CallList clientId={client.id} />
         {matters.length > 0 && <ClientFaxHistory clientId={client.id} matters={matters} />}
         {editing && <ClientForm client={client} onClose={() => setEditing(false)} onSaved={() => d.reload()} />}
+        {deleting && <Confirm title="Delete this client?" label="Delete client" onClose={() => setDeleting(false)}
+          text={<>{clientName(client)} will be deleted{matters.length ? <> along with {matters.length === 1 ? 'file' : 'files'} {matters.map(m => m.fileNumber).join(', ')} and {matters.length === 1 ? 'its' : 'their'} opening checklist</> : ''}. Calls and PNCs linked to them are kept but unlinked. This can’t be undone. To keep the record, close the files instead.</>}
+          onConfirm={async () => { await api.del(`/api/clients/${client.id}`); toast('Client deleted.'); go('clients'); }} />}
         {matterForm && <MatterForm clientId={client.id} matter={matterForm === 'new' ? undefined : matterForm} onClose={() => setMatterForm(null)} onSaved={d.reload} />}
       </>
     )}</Loaded>

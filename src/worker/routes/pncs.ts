@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ATTEMPT_METHODS, ATTEMPT_OUTCOMES, PNC_CONTACT_METHODS, PNC_EDITABLE_STATUSES, URGENCIES } from '../../shared/constants';
 import type { AppEnv } from '../env';
-import { checkStaff, requireFirm } from '../policy';
+import { checkStaff, requireAdmin, requireFirm } from '../policy';
 import { assertUpdated, audit, body, dateStr, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 export const pncs = new Hono<AppEnv>();
@@ -143,6 +143,23 @@ pncs.get('/:id/referral-summary', async c => {
   ];
   await audit(c, 'Prepared referral summary', `PNC: ${p!.name}`, 'firm');
   return c.json({ text: lines.join('\n') });
+});
+
+/** Administrators can delete a PNC with its contact attempts and history. Calls stay in the call log, unlinked; a client file opened from it is kept. */
+pncs.delete('/:id', async c => {
+  requireAdmin(c);
+  const db = c.env.DB, id = c.req.param('id');
+  const p = await db.prepare('SELECT name FROM pncs WHERE id = ?').bind(id).first<Record<string, string>>();
+  if (!p) fail(404, 'PNC not found.');
+  await db.batch([
+    db.prepare('UPDATE calls SET pnc_id = NULL WHERE pnc_id = ?').bind(id),
+    db.prepare('DELETE FROM attempts WHERE pnc_id = ?').bind(id),
+    db.prepare('DELETE FROM pnc_status_history WHERE pnc_id = ?').bind(id),
+    db.prepare('DELETE FROM pnc_follow_ups WHERE pnc_id = ?').bind(id),
+    db.prepare('DELETE FROM pncs WHERE id = ?').bind(id),
+  ]);
+  await audit(c, 'Deleted PNC', p!.name, 'firm');
+  return c.json({ ok: true });
 });
 
 /* -------- Open a client file from a PNC -------- */

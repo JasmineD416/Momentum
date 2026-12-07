@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { CHECKLIST_ITEMS, CHECKLIST_STATUSES, MATTER_STATUSES } from '../../shared/constants';
 import type { AppEnv } from '../env';
-import { requireFirm } from '../policy';
+import { requireAdmin, requireFirm } from '../policy';
 import { assertUpdated, audit, body, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 export const firm = new Hono<AppEnv>();
@@ -74,6 +74,34 @@ firm.patch('/clients/:id', async c => {
     .bind(v.lastName, v.firstName, v.dob, v.email, v.phone, v.address, v.instructions, nowIso(), id, v.rev).run();
   assertUpdated(r, 'This client');
   await audit(c, 'Updated client', `${v.lastName}, ${v.firstName}`, 'firm');
+  return c.json({ ok: true });
+});
+
+/**
+ * Administrators can delete a client. Their files and opening checklists go with them; calls and PNCs that pointed at them are
+ * kept but unlinked. Refused while any of their files has expenses or faxes, which are records the firm must keep.
+ */
+firm.delete('/clients/:id', async c => {
+  requireAdmin(c);
+  const db = c.env.DB, id = c.req.param('id');
+  const client = await db.prepare('SELECT last_name, first_name FROM clients WHERE id = ?').bind(id).first<Record<string, string>>();
+  if (!client) fail(404, 'Client not found.');
+  const linked = await db.prepare(`SELECT
+      (SELECT COUNT(*) FROM expenses e JOIN matters m ON m.id = e.matter_id WHERE m.client_id = ?) AS expenses,
+      (SELECT COUNT(*) FROM fax_records f JOIN matters m ON m.id = f.matter_id WHERE m.client_id = ?) + (SELECT COUNT(*) FROM fax_assignments f JOIN matters m ON m.id = f.matter_id WHERE m.client_id = ?) AS faxes`)
+    .bind(id, id, id).first<{ expenses: number; faxes: number }>();
+  const keep = [linked!.expenses ? `${linked!.expenses} expense${linked!.expenses === 1 ? '' : 's'}` : '', linked!.faxes ? `${linked!.faxes} fax record${linked!.faxes === 1 ? '' : 's'}` : ''].filter(Boolean);
+  if (keep.length) fail(409, `This client can’t be deleted: their files have ${keep.join(' and ')}. Close the files instead.`);
+  const { results: files } = await db.prepare('SELECT file_number FROM matters WHERE client_id = ?').bind(id).all<{ file_number: string }>();
+  const ofClient = 'SELECT id FROM matters WHERE client_id = ?';
+  await db.batch([
+    db.prepare('UPDATE calls SET client_id = NULL WHERE client_id = ?').bind(id),
+    db.prepare(`UPDATE pncs SET converted_client_id = NULL, converted_matter_id = NULL WHERE converted_client_id = ? OR converted_matter_id IN (${ofClient})`).bind(id, id),
+    db.prepare(`DELETE FROM checklist WHERE matter_id IN (${ofClient})`).bind(id),
+    db.prepare('DELETE FROM matters WHERE client_id = ?').bind(id),
+    db.prepare('DELETE FROM clients WHERE id = ?').bind(id),
+  ]);
+  await audit(c, 'Deleted client', `${client!.last_name}, ${client!.first_name}${files.length ? ` with files ${files.map(f => f.file_number).join(', ')}` : ''}`, 'firm');
   return c.json({ ok: true });
 });
 
