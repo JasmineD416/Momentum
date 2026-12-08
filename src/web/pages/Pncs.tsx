@@ -15,6 +15,10 @@ const methodText = (d: Record<string, any>) => (d.contactMethod === 'Other' && d
 
 const DATA_KEYS = ['dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'contactMethod', 'contactMethodOther', 'intakeStaffId', 'summary', 'opposingParty', 'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType', 'limitationDate', 'noticeDate', 'meetingDate', 'meetingTime', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason', 'createdFrom'];
 
+const LENDING_KEYS = ['propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType'];
+/** Whether a PNC already has any lending or property details. */
+const hasLending = (p?: Pnc) => !!p && LENDING_KEYS.some(k => p.data[k]);
+
 /** Created by Momentum itself (website form, phone call): the intake person can be chosen once someone has spoken with them. */
 const systemMade = (p?: Pnc) => !!p && (!!p.webLinkId || !p.createdBy);
 
@@ -36,9 +40,12 @@ export function PncForm({ pnc, prefill, onClose, onSaved }: { pnc?: Pnc; prefill
     { k: 'contactMethodOther', l: 'Other: how did they contact us?', when: v => v.contactMethod === 'Other' }, { k: 'urgency', l: 'Urgency', t: 'select', blank: false, o: URGENCIES },
     { k: 'intakeStaffId', l: 'Intake call taken by', t: 'select', o: intakeOpts, req: !systemMade(pnc), help: systemMade(pnc) ? `Came in through ${pnc?.webLinkId ? 'the website form' : 'the phone system'}. Choose who handled the intake call once someone has spoken with them.` : 'The person at the firm who handled the intake call.' }, { k: 'assignedStaffId', l: 'Assigned staff', t: 'select', o: staff },
     { k: 'summary', l: 'Summary', t: 'textarea' }, { k: 'opposingParty', l: 'Opposing party' }, { k: 'jurisdiction', l: 'Jurisdiction (Province/State)' },
-    { k: 'h3', l: 'Lending and property', t: 'h' },
-    { k: 'propertyAddress', l: 'Property address', full: true }, { k: 'lendingCompany', l: 'Company' }, { k: 'loanAmountCents', l: 'Loan amount', t: 'money' },
-    { k: 'lenderOrBorrower', l: 'Lender or borrower', t: 'select', o: ['Lender', 'Borrower'] }, { k: 'closingDate', l: 'Closing date', t: 'date' }, { k: 'licenceType', l: 'Licence type' },
+    // Lending and property: rarely used, so only shown when editing a PNC that already has some of it.
+    ...(hasLending(pnc) ? [
+      { k: 'h3', l: 'Lending and property', t: 'h' },
+      { k: 'propertyAddress', l: 'Property address', full: true }, { k: 'lendingCompany', l: 'Company' }, { k: 'loanAmountCents', l: 'Loan amount', t: 'money' },
+      { k: 'lenderOrBorrower', l: 'Lender or borrower', t: 'select', o: ['Lender', 'Borrower'] }, { k: 'closingDate', l: 'Closing date', t: 'date' }, { k: 'licenceType', l: 'Licence type' },
+    ] as Field[] : []),
     { k: 'h4', l: 'Follow-ups and dates', t: 'h' },
     { k: 'nextAction', l: 'Next action' }, { k: 'followUp', l: 'Follow-up date', t: 'date' },
     { k: 'meetingDate', l: 'Meeting date', t: 'date', help: 'Shows on the team calendar for JD&Co staff.' }, { k: 'meetingTime', l: 'Meeting time', help: 'New York time, like 14:00. Optional.' },
