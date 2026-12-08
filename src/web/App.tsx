@@ -49,7 +49,7 @@ const NAV_OPEN_KEY = 'momentum.nav.open';
 
 const NAV: NavGroup[] = [
   { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
-    { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'Staff updates' },
+    { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'EOD Report' },
     { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
   { title: 'Phone Centre', division: 'jdco', icon: <PhoneIcon />, items: [{ path: 'phone', label: 'Calls' }, { path: 'phone-settings', label: 'Settings', admin: true }] },
   { title: 'Fax Centre', division: 'jdco', icon: <PrinterIcon />, items: [

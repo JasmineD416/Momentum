@@ -104,9 +104,9 @@ attention.get('/attention', async c => {
   if (due.daily || due.weekly) {
     const { results } = await db.prepare("SELECT kind, period_start FROM staff_reports WHERE member_id = ? AND scope = 'general' AND status = 'Submitted' AND period_start IN (?, ?)").bind(m.id, today, due.weekStart).all<{ kind: string; period_start: string }>();
     if (due.daily && !results.some(r => r.kind === 'daily' && r.period_start === today))
-      alerts.push({ key: `report:daily:${today}`, kind: 'Staff update', title: 'Submit today’s daily update', detail: 'Due by end of day', date: today, link: 'updates' });
+      alerts.push({ key: `report:daily:${today}`, kind: 'EOD Report', title: 'Submit today’s daily update', detail: 'Due by end of day', date: today, link: 'updates' });
     if (due.weekly && !results.some(r => r.kind === 'weekly' && r.period_start === due.weekStart))
-      alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'Staff update', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
+      alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'EOD Report', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
   }
   // Message tracker: calls, voicemails and emails waiting for this person to answer them.
   if (hasFirm(m)) alerts.push(...await messageAlerts(db, m.id, today));
@@ -116,7 +116,7 @@ attention.get('/attention', async c => {
   // New feedback on my staff updates, and replies on updates I review.
   for (const r of await unreadThreads(db, m)) {
     const mine = r.member_id === m.id, when = r.kind === 'daily' ? String(r.period_start) : `week of ${r.period_start}`;
-    alerts.push({ key: `report-thread:${r.id}:${r.last_at}`, kind: mine ? 'Feedback on your update' : 'Reply on a staff update', title: mine ? `Your ${r.kind} update (${when})` : `${r.author_name}’s ${r.kind} update (${when})`,
+    alerts.push({ key: `report-thread:${r.id}:${r.last_at}`, kind: mine ? 'Feedback on your update' : 'Reply on an EOD report', title: mine ? `Your ${r.kind} update (${when})` : `${r.author_name}’s ${r.kind} update (${when})`,
       detail: `${r.n} new comment${Number(r.n) === 1 ? '' : 's'}`, date: String(r.last_at).slice(0, 10), link: `updates/${r.id}` });
   }
   // Accounting: income tax filings due within two weeks or overdue (the person responsible, or accounting administrators when no one is).

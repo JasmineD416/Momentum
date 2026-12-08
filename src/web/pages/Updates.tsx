@@ -223,7 +223,7 @@ function OneUpdate({ id }: { id: string }) {
       <section className="card">
         <h3>{r.memberId === me.id ? 'Your' : `${r.authorName}’s`} {r.kind} update · {periodLabel(r.kind, { start: r.periodStart, end: r.periodEnd })}{r.scope === 'firm' && <span className="muted" style={{ fontWeight: 400 }}> · JD&amp;Co</span>} <Status s={r.status} />{r.reviewedAt && <> <Status s="Reviewed" /></>}</h3>
         <ReportBody r={r} onChange={d.reload} author={r.memberId === me.id} />
-        <p style={{ marginBottom: 0 }}><a href={href('updates')}>All staff updates →</a></p>
+        <p style={{ marginBottom: 0 }}><a href={href('updates')}>All EOD reports →</a></p>
       </section>
     )}</Loaded>
   );
@@ -231,11 +231,11 @@ function OneUpdate({ id }: { id: string }) {
 
 export function StaffUpdates({ id = '' }: { id?: string }) {
   const { me } = useSession();
-  if (id) return <><PageHead title="Staff update" crumb={<a href={href('updates')}>Staff updates</a>} /><OneUpdate id={id} /></>;
+  if (id) return <><PageHead title="EOD Report" crumb={<a href={href('updates')}>EOD Report</a>} /><OneUpdate id={id} /></>;
   const [tab, setTab] = useState<'mine' | 'team' | 'all'>('mine');
   return (
     <>
-      <PageHead title="Staff updates" sub="Daily and weekly updates: completed work, work in progress, blockers, decisions needed from Jasmine and next priorities. Days and weeks (Monday to Sunday) follow New York time." />
+      <PageHead title="EOD Report" sub="Daily and weekly updates: completed work, work in progress, blockers, decisions needed from Jasmine and next priorities. Days and weeks (Monday to Sunday) follow New York time." />
       <div className="tabs"><button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>My update</button>
         {isAdmin(me) && <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Team review</button>}
         <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>See all updates</button></div>
