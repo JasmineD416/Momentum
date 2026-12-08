@@ -89,7 +89,9 @@ const EDITION_FROM = `FROM pub_editions e JOIN pub_versions v ON v.id = e.versio
 const EDITION_COLS = `e.*, v.code AS version_code, v.country, v.region, b.id AS book_id, b.code AS book_code, b.title, b.sequence, b.legal,
   s.id AS series_id, s.code AS series_code, s.name AS series_name, s.accent, o.name AS owner_name,
   lf.id AS latest_file_id, lf.file_name AS latest_file_name, lf.link AS latest_file_link, lf.category AS latest_file_category,
-  (SELECT id FROM pub_files cf WHERE cf.edition_id = e.id AND cf.category = 'cover' AND cf.content_type LIKE 'image/%' ORDER BY cf.uploaded_at DESC LIMIT 1) AS cover_file_id`;
+  -- The edition's own cover, or else the latest cover on another edition of the same book.
+  (SELECT cf.id FROM pub_files cf JOIN pub_editions ce ON ce.id = cf.edition_id JOIN pub_versions cv ON cv.id = ce.version_id
+    WHERE cv.book_id = b.id AND cf.category = 'cover' AND cf.content_type LIKE 'image/%' ORDER BY cf.edition_id = e.id DESC, cf.uploaded_at DESC LIMIT 1) AS cover_file_id`;
 const FEEDBACK_COLS = `,
   (SELECT COUNT(*) FROM pub_feedback t WHERE t.edition_id = e.id AND t.parent_id IS NULL AND t.kind = 'revision' AND t.resolved_at IS NULL) AS open_tasks,
   (SELECT substr(f.body, 1, 240) FROM pub_feedback f WHERE f.edition_id = e.id AND f.parent_id IS NULL AND f.resolved_at IS NULL AND f.author_id = ?1 ORDER BY f.created_at DESC LIMIT 1) AS author_feedback,

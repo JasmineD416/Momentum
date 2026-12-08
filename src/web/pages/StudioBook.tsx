@@ -5,7 +5,7 @@ import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { isAdmin, useSession } from '../session';
 import { Confirm, DefList, Empty, FormModal, Loaded, Modal, Pill, useLoad, useToast, type Field } from '../ui';
-import { Dot, edLabel, jurisdiction, people, PriorityPill, StatusPill, StudioHead, useMeta, vLabel, type Ed } from './Studio';
+import { CoverButton, Dot, edLabel, jurisdiction, people, PriorityPill, StatusPill, StudioHead, useMeta, vLabel, type Ed } from './Studio';
 
 /** One edition's workspace: Overview | Editorial Feedback | Files & Versions | Publication Checklist | KDP Details | Activity. */
 
@@ -42,7 +42,10 @@ export function StudioBook({ id, tab = '' }: { id: string; tab?: string }) {
               : isAdmin(me) ? <button className="btn" onClick={async () => { await api.post(`/api/studio/editions/${e.id}/restore`); toast('Edition restored.'); reload(); }}>Restore edition</button> : undefined} />
           {e.archivedAt && <div className="qcard"><div className="lbl">Archived</div><p style={{ margin: '6px 0 0' }}>This edition is archived ({fmtDate(e.archivedAt)}). Its files and history are kept.</p></div>}
           <section className="card ps-head" style={{ borderTopColor: e.accent || 'var(--ps-purple)' }}>
-            {e.coverFileId ? <img className="ps-cover" src={`/api/studio/files/${e.coverFileId}`} alt={`Cover of ${e.title}`} /> : <div className="ps-cover ps-thumb-blank" style={{ background: e.accent || 'var(--ps-purple)' }}>{e.bookCode}</div>}
+            <div className="ps-cover-wrap">
+              {e.coverFileId ? <img className="ps-cover" src={`/api/studio/files/${e.coverFileId}`} alt={`Cover of ${e.title}`} /> : <div className="ps-cover ps-thumb-blank" style={{ background: e.accent || 'var(--ps-purple)' }}>{e.bookCode}</div>}
+              {!e.archivedAt && <CoverButton editionId={e.id} has={!!e.coverFileId} onDone={reload} />}
+            </div>
             <DefList items={[
               ['Series', <><Dot c={e.accent} /> {e.seriesName ?? 'Standalone'}</>], ['Jurisdiction', jurisdiction(e)], ['Edition', `${edLabel(e.number)} (${e.code})`], ['Status', <StatusPill s={e.status} />],
               ['Next action', e.ownerName ?? (PUB_UNASSIGNED_OK.includes(e.status) ? 'Assign after review' : '—')], ['Priority', <PriorityPill p={e.priority} />],

@@ -253,7 +253,8 @@ export function StudioShelf() {
                         ))}</ul>
                       </div>
                     ))}
-                    <div className="row"><button className="btn sm" onClick={() => setForm({ kind: 'version', bookId: b.bookId, title: b.title })}>Add jurisdictional version</button>
+                    <div className="row"><CoverButton editionId={eds.find(e => e.coverFileId)?.id ?? b.id} has={!!cover} onDone={reload} />
+                      <button className="btn sm" onClick={() => setForm({ kind: 'version', bookId: b.bookId, title: b.title })}>Add jurisdictional version</button>
                       <button className="btn sm ghost" onClick={() => setForm({ kind: 'book-edit', book: b })}>Edit book</button></div>
                   </div>
                 </details>
@@ -481,4 +482,26 @@ function EditSettings({ fields, initial, onSaved }: { fields: Field[]; initial: 
   return <>{<button className="btn primary" onClick={() => setOpen(true)}>Change settings</button>}
     {open && <FormModal title="Studio settings" fields={fields} initial={initial} onClose={() => setOpen(false)}
       onSubmit={async v => { await api.put('/api/studio/settings', { authorId: v.authorId || null, productionId: v.productionId || null, notifyFromEmail: v.notifyFromEmail || '' }); onSaved(); }} />}</>;
+}
+
+
+/** Upload a cover image for an edition. It becomes the book's icon on the bookshelf and its cover on the book page. */
+export function CoverButton({ editionId, has, onDone }: { editionId: string; has: boolean; onDone: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <label className={`btn sm${busy ? ' disabled' : ''}`} title="A PNG, JPEG or WebP image of the front cover">
+      {busy ? 'Uploading…' : has ? 'Change cover' : 'Upload cover'}
+      <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={busy} onChange={async ev => {
+        const file = ev.target.files?.[0];
+        ev.target.value = '';
+        if (!file) return;
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast('Choose a PNG, JPEG or WebP image.'); return; }
+        setBusy(true);
+        try { await api.upload(`/api/studio/editions/${editionId}/files?category=cover&send=`, file); toast('Cover uploaded.'); onDone(); }
+        catch (x) { toast((x as Error).message); }
+        finally { setBusy(false); }
+      }} />
+    </label>
+  );
 }

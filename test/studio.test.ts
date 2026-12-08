@@ -35,6 +35,22 @@ beforeAll(async () => {
 });
 
 describe('Publishing Studio', () => {
+  it('renames the home owner handbooks, and shares a book cover across its editions', async () => {
+    const eds: Json[] = (await call(OWNER, 'GET', '/api/studio/editions')).data.editions;
+    const titles = new Set(eds.filter(e => e.bookCode?.startsWith('HOI-00')).map(e => e.title));
+    expect(titles).toContain('The Property Owner’s Insurance Handbook');
+    expect(titles).toContain('The Property Owner’s Insurance Handbook – Practitioner’s Guide');
+    expect([...titles].some(t => t.includes('Home Owner’s'))).toBe(false);
+
+    const [ca, us] = eds.filter(e => e.bookCode === 'HOI-003');
+    expect(ca.coverFileId).toBeNull();
+    const png = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), name: 'cover.png' };
+    const up = await call(PROD, 'POST', `/api/studio/editions/${ca.id}/files?category=cover&send=`, undefined, png);
+    expect(up.status).toBe(201);
+    expect((await ws(ca.id)).edition.coverFileId).toBe(up.data.id);
+    expect((await ws(us.id)).edition.coverFileId).toBe(up.data.id);
+  });
+
   it('loads the 21 seeded editions and reconciles to 4 published, 13 in development and 4 to confirm', async () => {
     const { data } = await call(OWNER, 'GET', '/api/studio/editions');
     const eds: Json[] = data.editions;
