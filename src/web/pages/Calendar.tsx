@@ -18,6 +18,7 @@ const CATEGORIES: { k: string; label: string; cls: string; c: string }[] = [
   { k: 'Staff off work', label: 'Staff off work', cls: 'off', c: '#2e8b57' },
   { k: 'Urgent legal reminder', label: 'Urgent legal reminder', cls: 'legal', c: '#c62828' },
   { k: 'PNC meeting', label: 'PNC meeting', cls: 'pncm', c: '#00838f' },
+  { k: 'Statutory holiday', label: 'Statutory holiday', cls: 'hol', c: '#c2185b' },
   { k: 'Work', label: 'Work deadline', cls: 'work', c: '#111' },
   { k: 'Firm', label: 'JD&Co PNC follow-up', cls: 'firm', c: 'var(--warn)' },
   { k: 'General', label: 'General', cls: 'gen', c: '#8a8590' },
@@ -67,7 +68,7 @@ export function TeamCalendar() {
 
   return (
     <>
-      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds work deadlines, campaign dates, marketing follow-ups and, for JD&Co staff, PNC meetings. Nothing here syncs with an outside calendar."
+      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds Canada’s statutory holidays, work deadlines, campaign dates, marketing follow-ups and, for JD&Co staff, PNC meetings. Nothing here syncs with an outside calendar."
         actions={canAdd.length > 0 && <button className="btn primary" onClick={() => setAdding({ category: canAdd.includes('General') ? 'General' : canAdd[0], startDate: today, memberId: me.id })}>+ Add entry</button>} />
       <div className="toolbar">
         <button className="btn sm" onClick={() => setMonth(shift(month, -1))} aria-label="Previous month">‹</button>
@@ -77,7 +78,7 @@ export function TeamCalendar() {
         {hasDiv(me, 'jdco') && <label className="chk"><input type="checkbox" checked={firm} onChange={e => setFirm(e.target.checked)} /> Include JD&amp;Co PNC dates</label>}
       </div>
       <Loaded state={cal}>{d => {
-        const shown = CATEGORIES.filter(x => d.items.some(i => i.category === x.k) || ['Marketing', 'Firm announcement', 'Staff off work', 'General'].includes(x.k) || (['Urgent legal reminder', 'PNC meeting'].includes(x.k) && hasDiv(me, 'jdco')));
+        const shown = CATEGORIES.filter(x => d.items.some(i => i.category === x.k) || ['Statutory holiday', 'Marketing', 'Firm announcement', 'Staff off work', 'General'].includes(x.k) || (['Urgent legal reminder', 'PNC meeting'].includes(x.k) && hasDiv(me, 'jdco')));
         return (
           <>
             <div className="legend cal-legend" role="group" aria-label="Show or hide categories">
@@ -99,7 +100,8 @@ export function TeamCalendar() {
                     const label = <>{i.kind === 'Work' ? '' : `${i.kind}: `}{i.title}</>;
                     return i.entryId
                       ? <button key={n} className={`chip ${c.cls}`} title={tip} onClick={() => setOpen(i.entryId!)}>{label}</button>
-                      : <a key={n} className={`chip ${c.cls}`} href={href(i.link)} title={tip}>{label}</a>;
+                      : i.link ? <a key={n} className={`chip ${c.cls}`} href={href(i.link)} title={tip}>{label}</a>
+                      : <span key={n} className={`chip ${c.cls}`} title={tip}>{label}</span>;
                   })}
                 </div>
               ))}

@@ -183,6 +183,7 @@ button.chip{width:100%;text-align:left;border-top:0;border-right:0;border-bottom
 .chip.firm{border-left-color:var(--warn);background:var(--warnbg)}
 .chip.gen{border-left-color:#8a8590;background:var(--soft)}
 .chip.pncm{border-left-color:#00838f;background:#e0f4f5}
+.chip.hol{border-left-color:#c2185b;background:#fce4ec}
 .cal-grid .day{position:relative}
 .day-add{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;padding:2px 5px;border-radius:5px;opacity:0}
 .day-add{opacity:.55}

@@ -1,3 +1,4 @@
+import { holidaysBetween, JURISDICTIONS, whereText } from '../../shared/holidays';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ADMIN_TASK_STATUSES, BRANDS, DONE_TASK_STATUSES, PRIORITIES, TASK_STATUSES, WORK_TYPES } from '../../shared/constants';
@@ -176,6 +177,10 @@ team.get('/calendar', async c => {
   const from = `${month}-01`, to = `${month}-31`;
   type Item = { date: string; kind: string; title: string; detail: string; link: string; category: string; entryId?: string };
   const items: Item[] = [];
+  // Statutory holidays across Canada, calculated for the month.
+  for (const h of holidaysBetween(from, to))
+    items.push({ date: h.date, kind: 'Holiday', category: 'Statutory holiday', title: h.where.length === JURISDICTIONS.length ? h.name : `${h.name} (${whereText(h.where)})`,
+      detail: `Statutory holiday: ${h.where.length === JURISDICTIONS.length ? 'federal and every province and territory' : h.where.join(', ')}. If it falls on a weekend, the day off may move.`, link: '' });
   // Entries people added, one item per day they cover.
   const { results: entries } = await db.prepare(`SELECT e.*, w.name AS member_name, cb.name AS created_by_name FROM calendar_entries e LEFT JOIN members w ON w.id = e.member_id
     LEFT JOIN members cb ON cb.id = e.created_by WHERE e.start_date <= ? AND e.end_date >= ? ORDER BY e.start_time = '', e.start_time, e.title`).bind(to, from).all<Record<string, string>>();
