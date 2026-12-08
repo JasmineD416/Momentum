@@ -45,9 +45,9 @@ export function TeamCalendar() {
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
   const cal = useLoad(() => api.get<{ items: Item[]; canAdd: string[] }>(`/api/calendar?month=${month}${firm ? '&includeFirm=1' : ''}`), [month, firm]);
-  // Monday-first grid covering the whole month.
+  // Sunday-first grid covering the whole month.
   const first = new Date(month + '-01T00:00:00Z');
-  const lead = (first.getUTCDay() + 6) % 7;
+  const lead = first.getUTCDay();
   const start = new Date(first.getTime() - lead * 86400000);
   const days = Array.from({ length: 42 }, (_, i) => new Date(start.getTime() + i * 86400000).toISOString().slice(0, 10));
   const weeks = days.slice(35).every(d => d.slice(0, 7) !== month) ? days.slice(0, 35) : days;
@@ -90,7 +90,7 @@ export function TeamCalendar() {
               ))}
             </div>
             <div className="cal"><div className="cal-grid">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => <div key={x} className="dow">{x}</div>)}
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => <div key={x} className="dow">{x}</div>)}
               {weeks.map(day => (
                 <div key={day} className={`day${day.slice(0, 7) !== month ? ' out' : ''}${day === today ? ' today' : ''}`}>
                   <span className="n">{Number(day.slice(8))}</span>
