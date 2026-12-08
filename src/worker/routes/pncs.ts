@@ -199,6 +199,11 @@ pncs.post('/:id/convert', async c => {
   Object.assign(d, { retainerDate: v.retainerDate, responsibleLawyerId: v.lawyerId });
   stmts.push(db.prepare("UPDATE pncs SET status = 'Retained', data = ?, converted_client_id = ?, converted_matter_id = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?")
     .bind(JSON.stringify(d), clientId, matterId, t, id, v.rev));
+  // The new file also goes on the file chart (Active), unless a row with this file number is already there.
+  // "No." on the chart is the row's position, so it fills in by itself.
+  const onChart = await db.prepare('SELECT 1 FROM file_chart WHERE file_number = ? COLLATE NOCASE').bind(v.fileNumber).first();
+  if (!onChart) stmts.splice(stmts.length - 1, 0, db.prepare(`INSERT INTO file_chart (id, section, client_matter, file_type, file_number, loss_date, created_by, created_at, updated_by, updated_at)
+    VALUES (?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(newId(), first ? `${last}, ${first}` : last, v.caseType, v.fileNumber, String(d.lossDate || ''), me.id, t, me.id, t));
   const res = await db.batch(stmts);
   assertUpdated(res[res.length - 1], 'This PNC');
   await audit(c, 'Converted PNC to file', `${p!.name} → ${v.fileNumber}`, 'firm');

@@ -212,7 +212,7 @@ describe('PNC tracker', () => {
   });
   it('converts to a client file only with a signed retainer, and asks about likely existing clients', async () => {
     await post(OWNER, '/api/clients', { lastName: 'Ray', firstName: 'Kim', email: 'kim@example.test' });
-    const id = (await post(OWNER, '/api/pncs', { data: { intakeStaffId: await intakeId() }, name: 'Kim Ray', status: 'Consult booked', email: 'kim@example.test' })).data.id;
+    const id = (await post(OWNER, '/api/pncs', { data: { intakeStaffId: await intakeId(), lossDate: '2026-03-14' }, name: 'Kim Ray', status: 'Consult booked', email: 'kim@example.test' })).data.id;
     const base = { retainerDate: '2026-10-21', lawyerId: 'counsel-jasmine-daya', fileNumber: 'J5001', caseType: 'Personal injury', rev: 1 };
     expect((await post(OWNER, `/api/pncs/${id}/convert`, { ...base, retainerSigned: false })).status).toBe(400);
     const ask = await post(OWNER, `/api/pncs/${id}/convert`, { ...base, retainerSigned: true });
@@ -221,6 +221,10 @@ describe('PNC tracker', () => {
     const done = await post(OWNER, `/api/pncs/${id}/convert`, { ...base, retainerSigned: true, linkClientId: ask.data.candidates[0].id });
     expect(done.status).toBe(201);
     expect((await get(OWNER, `/api/pncs/${id}`)).data.pnc.status).toBe('Retained');
+    // The new file is added to the file chart's Active section.
+    const chart = (await get(OWNER, '/api/file-chart?section=active')).data.rows.filter((r: any) => r.fileNumber === 'J5001');
+    expect(chart).toHaveLength(1);
+    expect(chart[0]).toMatchObject({ clientMatter: 'Ray, Kim', fileType: 'Personal injury', lossDate: '2026-03-14' });
   });
 });
 

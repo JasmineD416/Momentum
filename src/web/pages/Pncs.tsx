@@ -190,7 +190,7 @@ export function PncDetail({ id }: { id: string }) {
             <section className="card"><h3>Open a client file</h3>
               {p.convertedMatterId ? <p style={{ marginTop: 0 }}>Converted to a client file. <a href={href(`client/${p.convertedClientId}`)}>Open the client</a>. Retainer signed {fmtDate(x.retainerDate)}.</p>
                 : p.status === 'Referred' ? <p className="muted" style={{ margin: 0 }}>This PNC was referred out.</p>
-                : <><p className="muted" style={{ marginTop: 0 }}>Record the signed retainer, retainer date, responsible lawyer and a unique file number. The intake and contact history are kept.</p><button className="btn accent" onClick={() => { setCandidates([]); setModal('convert'); }}>Convert to client file</button></>}
+                : <><p className="muted" style={{ marginTop: 0 }}>Record the signed retainer, retainer date, responsible lawyer and a unique file number. The intake and contact history are kept, and the file is added to the file chart (Active).</p><button className="btn accent" onClick={() => { setCandidates([]); setModal('convert'); }}>Convert to client file</button></>}
             </section>
           </div>
 
