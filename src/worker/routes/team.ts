@@ -1,4 +1,4 @@
-import { holidaysBetween, JURISDICTIONS, whereText } from '../../shared/holidays';
+import { holidaysBetween, JURISDICTIONS, usHolidaysBetween, whereText } from '../../shared/holidays';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ADMIN_TASK_STATUSES, BRANDS, DONE_TASK_STATUSES, PRIORITIES, TASK_STATUSES, WORK_TYPES } from '../../shared/constants';
@@ -179,8 +179,11 @@ team.get('/calendar', async c => {
   const items: Item[] = [];
   // Statutory holidays across Canada, calculated for the month.
   for (const h of holidaysBetween(from, to))
-    items.push({ date: h.date, kind: 'Holiday', category: 'Statutory holiday', title: h.where.length === JURISDICTIONS.length ? h.name : `${h.name} (${whereText(h.where)})`,
+    items.push({ date: h.date, kind: 'Canada', category: 'Statutory holiday', title: h.where.length === JURISDICTIONS.length ? h.name : `${h.name} (${whereText(h.where)})`,
       detail: `Statutory holiday: ${h.where.length === JURISDICTIONS.length ? 'federal and every province and territory' : h.where.join(', ')}. If it falls on a weekend, the day off may move.`, link: '' });
+  // United States federal holidays.
+  for (const h of usHolidaysBetween(from, to))
+    items.push({ date: h.date, kind: 'US', category: 'US holiday', title: h.name, detail: 'US federal holiday. On a weekend, the federal day off is the Friday before or the Monday after.', link: '' });
   // Entries people added, one item per day they cover.
   const { results: entries } = await db.prepare(`SELECT e.*, w.name AS member_name, cb.name AS created_by_name FROM calendar_entries e LEFT JOIN members w ON w.id = e.member_id
     LEFT JOIN members cb ON cb.id = e.created_by WHERE e.start_date <= ? AND e.end_date >= ? ORDER BY e.start_time = '', e.start_time, e.title`).bind(to, from).all<Record<string, string>>();

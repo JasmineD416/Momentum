@@ -18,7 +18,8 @@ const CATEGORIES: { k: string; label: string; cls: string; c: string }[] = [
   { k: 'Staff off work', label: 'Staff off work', cls: 'off', c: '#2e8b57' },
   { k: 'Urgent legal reminder', label: 'Urgent legal reminder', cls: 'legal', c: '#c62828' },
   { k: 'PNC meeting', label: 'PNC meeting', cls: 'pncm', c: '#00838f' },
-  { k: 'Statutory holiday', label: 'Statutory holiday', cls: 'hol', c: '#c2185b' },
+  { k: 'Statutory holiday', label: 'Canadian statutory holiday', cls: 'hol', c: 'repeating-linear-gradient(135deg, #d52b1e 0 3px, #fff 3px 6px)' },
+  { k: 'US holiday', label: 'US federal holiday', cls: 'ushol', c: 'repeating-linear-gradient(135deg, #b22234 0 2px, #fff 2px 4px, #3c3b6e 4px 6px, #fff 6px 8px)' },
   { k: 'Work', label: 'Work deadline', cls: 'work', c: '#111' },
   { k: 'Firm', label: 'JD&Co PNC follow-up', cls: 'firm', c: 'var(--warn)' },
   { k: 'General', label: 'General', cls: 'gen', c: '#8a8590' },
@@ -68,7 +69,7 @@ export function TeamCalendar() {
 
   return (
     <>
-      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds Canada’s statutory holidays, work deadlines, campaign dates, marketing follow-ups and, for JD&Co staff, PNC meetings. Nothing here syncs with an outside calendar."
+      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds Canadian statutory and US federal holidays, work deadlines, campaign dates, marketing follow-ups and, for JD&Co staff, PNC meetings. Nothing here syncs with an outside calendar."
         actions={canAdd.length > 0 && <button className="btn primary" onClick={() => setAdding({ category: canAdd.includes('General') ? 'General' : canAdd[0], startDate: today, memberId: me.id })}>+ Add entry</button>} />
       <div className="toolbar">
         <button className="btn sm" onClick={() => setMonth(shift(month, -1))} aria-label="Previous month">‹</button>
@@ -78,7 +79,7 @@ export function TeamCalendar() {
         {hasDiv(me, 'jdco') && <label className="chk"><input type="checkbox" checked={firm} onChange={e => setFirm(e.target.checked)} /> Include JD&amp;Co PNC dates</label>}
       </div>
       <Loaded state={cal}>{d => {
-        const shown = CATEGORIES.filter(x => d.items.some(i => i.category === x.k) || ['Statutory holiday', 'Marketing', 'Firm announcement', 'Staff off work', 'General'].includes(x.k) || (['Urgent legal reminder', 'PNC meeting'].includes(x.k) && hasDiv(me, 'jdco')));
+        const shown = CATEGORIES.filter(x => d.items.some(i => i.category === x.k) || ['Statutory holiday', 'US holiday', 'Marketing', 'Firm announcement', 'Staff off work', 'General'].includes(x.k) || (['Urgent legal reminder', 'PNC meeting'].includes(x.k) && hasDiv(me, 'jdco')));
         return (
           <>
             <div className="legend cal-legend" role="group" aria-label="Show or hide categories">
@@ -97,7 +98,7 @@ export function TeamCalendar() {
                   {canAdd.length > 0 && <button className="day-add" aria-label={`Add to ${day}`} title="Add to this day" onClick={() => setAdding({ category: canAdd.includes('General') ? 'General' : canAdd[0], startDate: day, memberId: me.id })}>+</button>}
                   {d.items.filter(i => i.date === day && !hidden.includes(i.category)).map((i, n) => {
                     const c = cat(i.category), tip = `${i.kind}: ${i.title}${i.detail ? ` · ${i.detail}` : ''}`;
-                    const label = <>{i.kind === 'Work' ? '' : `${i.kind}: `}{i.title}</>;
+                    const label = <span>{i.kind === 'Work' ? '' : `${i.kind}: `}{i.title}</span>;
                     return i.entryId
                       ? <button key={n} className={`chip ${c.cls}`} title={tip} onClick={() => setOpen(i.entryId!)}>{label}</button>
                       : i.link ? <a key={n} className={`chip ${c.cls}`} href={href(i.link)} title={tip}>{label}</a>

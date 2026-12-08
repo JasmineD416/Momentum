@@ -276,7 +276,7 @@ describe('team calendar', () => {
     await post(mkt.email, '/api/marketing/campaigns', { name: 'January push', brand: 'CBPLA', ownerId: mkt.id, status: 'Planned', currency: 'CAD', startDate: '2027-01-05', endDate: '2027-02-05' });
     await post(mkt.email, '/api/marketing/contacts', { name: 'Jo Sample', nextAction: 'Check in', followUp: '2027-01-20' });
     await post(OWNER, '/api/pncs', { name: 'Calendar PNC', status: 'New', followUp: '2027-01-21', data: { intakeStaffId: await intakeId(), limitationDate: '2027-01-30', verifiedBy: 'Test lawyer', verifiedBasis: 'Synthetic test record' } });
-    const kinds = (r: Json) => (r.data.items as any[]).filter(i => i.kind !== 'Holiday').map(i => i.kind);
+    const kinds = (r: Json) => (r.data.items as any[]).filter(i => !['Statutory holiday', 'US holiday'].includes(i.category)).map(i => i.kind);
     const m = await get(mkt.email, '/api/calendar?month=2027-01');
     expect(kinds(m)).toEqual(expect.arrayContaining(['Work', 'Campaign starts', 'Follow-up']));
     expect(kinds(m)).not.toContain('PNC follow-up');

@@ -1,7 +1,7 @@
 import { env } from './env';
 import { describe, expect, it } from 'vitest';
 import { app } from '../src/worker/index';
-import { canadianHolidays, whereText } from '../src/shared/holidays';
+import { canadianHolidays, usHolidays, whereText } from '../src/shared/holidays';
 
 const day = (y: number, name: string) => canadianHolidays(y).find(h => h.name === name)?.date;
 
@@ -22,9 +22,16 @@ describe('Canadian statutory holidays', () => {
     expect(h.find(x => x.name === 'National Day for Truth and Reconciliation')!.where).toContain('MB');
   });
 
+  it('calculates US federal holidays', () => {
+    const us = (y: number) => Object.fromEntries(usHolidays(y).map(h => [h.name, h.date]));
+    expect(us(2026)).toMatchObject({ 'Martin Luther King Jr. Day': '2026-01-19', 'Washington’s Birthday (Presidents Day)': '2026-02-16', 'Memorial Day': '2026-05-25', Juneteenth: '2026-06-19', 'Labor Day': '2026-09-07', 'Columbus Day': '2026-10-12', 'Thanksgiving Day': '2026-11-26' });
+    expect(us(2027)).toMatchObject({ 'Martin Luther King Jr. Day': '2027-01-18', 'Memorial Day': '2027-05-31', 'Thanksgiving Day': '2027-11-25' });
+    expect(usHolidays(2026)).toHaveLength(11);
+  });
+
   it('puts them on the team calendar for everyone', async () => {
     const res = await app.request('/api/calendar?month=2026-12', { headers: { 'x-dev-user': 'owner@example.test' } }, env);
-    const items = ((await res.json()) as { items: Record<string, string>[] }).items.filter(i => i.category === 'Statutory holiday');
-    expect(items.map(i => [i.date, i.title])).toEqual([['2026-12-25', 'Christmas Day'], ['2026-12-26', 'Boxing Day (Federal, ON)']]);
+    const items = ((await res.json()) as { items: Record<string, string>[] }).items.filter(i => ['Statutory holiday', 'US holiday'].includes(i.category));
+    expect(items.map(i => [i.date, i.title, i.category])).toEqual([['2026-12-25', 'Christmas Day', 'Statutory holiday'], ['2026-12-25', 'Christmas Day', 'US holiday'], ['2026-12-26', 'Boxing Day (Federal, ON)', 'Statutory holiday']]);
   });
 });

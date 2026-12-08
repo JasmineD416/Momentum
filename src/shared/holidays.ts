@@ -74,3 +74,35 @@ export function holidaysBetween(from: string, to: string) {
   for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) out.push(...canadianHolidays(y).filter(h => h.date >= from && h.date <= to));
   return out;
 }
+
+/**
+ * United States federal holidays (5 U.S.C. 6103). Shown on the actual date: when one falls on a Saturday the federal day
+ * off is the Friday before, and on a Sunday the Monday after.
+ */
+export function usHolidays(y: number): { date: string; name: string }[] {
+  const nth = (m: number, weekday: number, n: number) => {
+    const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    return iso(y, m, 1 + ((weekday - first + 7) % 7) + (n - 1) * 7);
+  };
+  const lastMondayOfMay = () => { const d31 = new Date(Date.UTC(y, 4, 31)), back = (d31.getUTCDay() + 6) % 7; return fromMs(d31.getTime() - back * 86400000); };
+  return [
+    { date: iso(y, 1, 1), name: 'New Year’s Day' },
+    { date: nth(1, 1, 3), name: 'Martin Luther King Jr. Day' },
+    { date: nth(2, 1, 3), name: 'Washington’s Birthday (Presidents Day)' },
+    { date: lastMondayOfMay(), name: 'Memorial Day' },
+    ...(y >= 2021 ? [{ date: iso(y, 6, 19), name: 'Juneteenth' }] : []),
+    { date: iso(y, 7, 4), name: 'Independence Day' },
+    { date: nth(9, 1, 1), name: 'Labor Day' },
+    { date: nth(10, 1, 2), name: 'Columbus Day' },
+    { date: iso(y, 11, 11), name: 'Veterans Day' },
+    { date: nth(11, 4, 4), name: 'Thanksgiving Day' },
+    { date: iso(y, 12, 25), name: 'Christmas Day' },
+  ];
+}
+
+/** US federal holidays between two dates (inclusive, YYYY-MM-DD). */
+export function usHolidaysBetween(from: string, to: string) {
+  const out: { date: string; name: string }[] = [];
+  for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) out.push(...usHolidays(y).filter(h => h.date >= from && h.date <= to));
+  return out;
+}
