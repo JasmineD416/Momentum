@@ -199,7 +199,8 @@ studio.get('/editions/:id', async c => {
   const [files, feedback, checklist, formats, approvals, activity, siblings, versions] = await db.batch<Row>([
     db.prepare(`SELECT f.id, f.category, f.revision, f.file_name, f.content_type, f.size, f.link, f.note, f.uploaded_at, u.name AS uploaded_by_name
       FROM pub_files f LEFT JOIN members u ON u.id = f.uploaded_by WHERE f.edition_id = ? ORDER BY f.uploaded_at DESC, f.rowid DESC`).bind(e.id),
-    db.prepare(`SELECT f.*, a.name AS author_name, x.name AS assignee_name, r.name AS resolved_by_name, pf.revision AS file_revision,
+    db.prepare(`SELECT f.id, f.edition_id, f.parent_id, f.kind, f.author_id, f.body, f.file_id, f.assignee_id, f.due_date, f.priority, f.mentions, f.resolved_at, f.resolved_by, f.resolution,
+      f.created_at, f.edited_at, f.link, f.attach_name, f.attach_size, a.name AS author_name, x.name AS assignee_name, r.name AS resolved_by_name, pf.revision AS file_revision,
       (SELECT COUNT(*) FROM pub_feedback_history h WHERE h.feedback_id = f.id) AS edits
       FROM pub_feedback f LEFT JOIN members a ON a.id = f.author_id LEFT JOIN members x ON x.id = f.assignee_id LEFT JOIN members r ON r.id = f.resolved_by
       LEFT JOIN pub_files pf ON pf.id = f.file_id WHERE f.edition_id = ? ORDER BY f.created_at, f.rowid`).bind(e.id),
@@ -410,6 +411,7 @@ studio.post('/editions/:id/feedback', async c => {
   const v = await body(c, z.object({
     body: z.string().trim().min(1, 'is required').max(8000), kind: z.enum(['comment', 'revision']).default('comment'), parentId: z.string().nullable().default(null),
     fileId: z.string().nullable().default(null), assigneeId: z.string().nullable().default(null), dueDate: optDate, priority: z.enum(PUB_PRIORITIES).default('Normal'),
+    link: httpsUrl,
   }));
   const e = await getEdition(db, c.req.param('id'));
   let parent: Row | null = null;
@@ -425,8 +427,8 @@ studio.post('/editions/:id/feedback', async c => {
   const people = await studioMembers(db);
   const mentions = mentionsIn(v.body, people);
   const id = newId(), t = nowIso();
-  await db.prepare(`INSERT INTO pub_feedback (id, edition_id, parent_id, kind, author_id, body, file_id, assignee_id, due_date, priority, mentions, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, e.id, parent?.id ?? null, kind, m.id, v.body, v.fileId, assignee, kind === 'revision' ? v.dueDate : '', v.priority, JSON.stringify(mentions), t).run();
+  await db.prepare(`INSERT INTO pub_feedback (id, edition_id, parent_id, kind, author_id, body, file_id, assignee_id, due_date, priority, mentions, link, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, e.id, parent?.id ?? null, kind, m.id, v.body, parent ? null : v.fileId, assignee, kind === 'revision' ? v.dueDate : '', v.priority, JSON.stringify(mentions), v.link, t).run();
   await log(db, e.id, m.id, kind === 'revision' ? 'Revision requested' : parent ? 'Reply' : 'Feedback', kind === 'revision' ? `Assigned to ${people.find(p => p.id === assignee)?.name ?? 'someone'}${v.dueDate ? `, due ${v.dueDate}` : ''}` : 'Message added');
   const title = edName(e);
   if (mentions.length) await notice(db, mentions, { editionId: e.id, key: `mention:${id}`, kind: 'Mentioned', title, detail: `${m.name} mentioned you` }, m.id);
@@ -446,6 +448,25 @@ async function loadFeedback(db: Db, id: string) {
   if (!f) fail(404, 'Message not found.');
   return f!;
 }
+
+/** Attach one document to your own message (a later upload replaces it). Word, PDF, images and the other studio file types. */
+studio.post('/feedback/:id/attachment', async c => {
+  const m = requireStudio(c);
+  const db = c.env.DB;
+  const f = await loadFeedback(db, c.req.param('id'));
+  if (f.author_id !== m.id) fail(403, 'Only the person who wrote a message can attach a document to it.');
+  const up = await readUpload(c.req, MAX_STUDIO_FILE_BYTES, [EPUB]);
+  await db.prepare('UPDATE pub_feedback SET attach_name = ?, attach_type = ?, attach_size = ?, attach_data = ? WHERE id = ?').bind(up.name, up.type, up.bytes.length, up.bytes, f.id).run();
+  await log(db, String(f.edition_id), m.id, 'Feedback document', `Attached ${up.name}`);
+  return c.json({ ok: true }, 201);
+});
+
+studio.get('/feedback/:id/attachment', async c => {
+  requireStudio(c);
+  const f = await c.env.DB.prepare('SELECT attach_name AS file_name, attach_type AS content_type, attach_data AS data FROM pub_feedback WHERE id = ?').bind(c.req.param('id')).first<Row>();
+  if (!f || !f.data) fail(404, 'No document is attached to this message.');
+  return fileResponse(f as unknown as { file_name: string; content_type: string; data: Uint8Array }, c.req.query('download') === '1');
+});
 
 studio.patch('/feedback/:id', async c => {
   const m = requireStudio(c);

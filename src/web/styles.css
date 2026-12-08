@@ -535,3 +535,10 @@ fieldset.swatches > div{display:flex;flex-wrap:wrap;gap:6px}
 .swatch .dot{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
 .swatch.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;font-weight:600}
 .swatch:focus-within{outline:2px solid var(--violet);outline-offset:2px}
+
+/* Publishing Studio: each version with its feedback */
+.ps-vcard{border-left:4px solid var(--line)}
+.ps-vcard.current{border-left-color:var(--ps-purple)}
+.ps-vfile{padding:6px 0 4px}
+.ps-fb-h{font-size:14px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ps-attach{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0;font-size:13px}

@@ -208,4 +208,31 @@ describe('Publishing Studio', () => {
     const att = (await call(PROD, 'GET', '/api/attention')).data;
     expect(JSON.stringify(att)).toMatch(/LG-003-E01/);
   });
+
+  it('takes feedback on a version with a link and a document, kept out of the workspace data', async () => {
+    const id = 'pe-jdk-005-e01';
+    const v1 = await call(PROD, 'POST', `/api/studio/editions/${id}/files?category=working`, undefined, pdf('jdk5-v1'));
+    expect(v1.data.revision).toBe(1);
+    expect((await call(OWNER, 'POST', `/api/studio/editions/${id}/feedback`, { body: 'See notes.', fileId: v1.data.id, link: 'http://not-secure.example' })).status).toBe(400);
+    const fb = await call(OWNER, 'POST', `/api/studio/editions/${id}/feedback`, { body: 'Tighten the margins; marked-up pages attached.', kind: 'revision', fileId: v1.data.id, link: 'https://example.test/markup' });
+    expect(fb.status).toBe(201);
+
+    // Only the author of a message can attach its document.
+    expect((await call(PROD, 'POST', `/api/studio/feedback/${fb.data.id}/attachment`, undefined, pdf('not-mine'))).status).toBe(403);
+    expect((await call(OWNER, 'POST', `/api/studio/feedback/${fb.data.id}/attachment`, undefined, pdf('markup'))).status).toBe(201);
+
+    const w = await ws(id, PROD);
+    const msg = w.feedback.find((f: Json) => f.id === fb.data.id);
+    expect(msg).toMatchObject({ fileId: v1.data.id, fileRevision: 1, link: 'https://example.test/markup', attachName: 'markup.pdf', kind: 'revision' });
+    expect(msg.attachData).toBeUndefined();
+    const doc = await call(PROD, 'GET', `/api/studio/feedback/${fb.data.id}/attachment`);
+    expect(doc.status).toBe(200);
+    expect(doc.data.text).toContain('%PDF-1.4 markup');
+    expect((await call(MKT, 'GET', `/api/studio/feedback/${fb.data.id}/attachment`)).status).toBe(403);
+
+    // Replies can carry a link too.
+    const reply = await call(PROD, 'POST', `/api/studio/editions/${id}/feedback`, { body: 'Done in the next version.', parentId: fb.data.id, link: 'https://example.test/v2' });
+    expect(reply.status).toBe(201);
+    expect((await ws(id)).feedback.find((f: Json) => f.id === reply.data.id).link).toBe('https://example.test/v2');
+  });
 });

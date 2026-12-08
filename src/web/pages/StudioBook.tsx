@@ -7,11 +7,11 @@ import { isAdmin, useSession } from '../session';
 import { Confirm, DefList, Empty, FormModal, Loaded, Modal, Pill, useLoad, useToast, type Field } from '../ui';
 import { CoverButton, Dot, edLabel, jurisdiction, people, PriorityPill, StatusPill, StudioHead, useMeta, vLabel, type Ed } from './Studio';
 
-/** One edition's workspace: Overview | Editorial Feedback | Files & Versions | Publication Checklist | KDP Details | Activity. */
+/** One edition's workspace: Overview | Versions & Feedback (each version with its feedback) | Publication Checklist | KDP Details | Activity. */
 
 type File = { id: string; category: string; revision: number | null; fileName: string; contentType: string; size: number; link: string; note: string; uploadedAt: string; uploadedByName: string | null };
 type Feedback = { id: string; parentId: string | null; kind: 'comment' | 'revision'; authorId: string; authorName: string; body: string; fileId: string | null; fileRevision: number | null; assigneeId: string | null;
-  assigneeName: string | null; dueDate: string; priority: string; resolvedAt: string | null; resolvedByName: string | null; resolution: string; createdAt: string; editedAt: string | null; edits: number };
+  assigneeName: string | null; dueDate: string; priority: string; resolvedAt: string | null; resolvedByName: string | null; resolution: string; createdAt: string; editedAt: string | null; edits: number; link: string; attachName: string; attachSize: number };
 type Check = { id: string; item: string; phase: 'pre' | 'post'; format: string; ownerId: string | null; ownerName: string | null; state: 'open' | 'done' | 'na'; note: string; doneByName: string | null; doneAt: string | null };
 type Format = { id: string; format: string; isbn: string; asin: string; marketplace: string; priceCents: number | null; currency: string; submittedOn: string; publishedOn: string; url: string; status: string; rev: number };
 type Approval = { id: string; fileId: string; approvedByName: string; approvedAt: string; note: string; revokedAt: string | null; revokedReason: string; revision: number; fileName: string };
@@ -21,7 +21,7 @@ type Workspace = {
   canApprove: boolean; roles: { authorId: string | null; authorName: string; productionId: string | null; productionName: string };
 };
 
-const TABS = [['', 'Overview'], ['feedback', 'Editorial Feedback'], ['files', 'Files & Versions'], ['checklist', 'Publication Checklist'], ['kdp', 'KDP Details'], ['activity', 'Activity']] as const;
+const TABS = [['', 'Overview'], ['files', 'Versions & Feedback'], ['checklist', 'Publication Checklist'], ['kdp', 'KDP Details'], ['activity', 'Activity']] as const;
 const catName = (c: string) => PUB_FILE_CATEGORIES.find(x => x[0] === c)?.[1] ?? c;
 const size = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n ? `${Math.max(1, Math.round(n / 1024))} KB` : '');
 
@@ -54,20 +54,19 @@ export function StudioBook({ id, tab = '' }: { id: string; tab?: string }) {
           </section>
           {e.confirmNote && <div className="qcard ps-setup"><div className="lbl">To confirm</div><p style={{ margin: '6px 0 0' }}>{e.confirmNote}</p></div>}
           <div className="tabs" role="tablist">{TABS.map(([t, n]) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => go(`studio-book/${e.id}${t ? `/${t}` : ''}`)}>
-              {n}{t === 'feedback' && w.feedback.some(f => !f.parentId && !f.resolvedAt) ? ` (${w.feedback.filter(f => !f.parentId && !f.resolvedAt).length})` : ''}
+            <button key={t} type="button" role="tab" aria-selected={(tab === 'feedback' ? 'files' : tab) === t} className={(tab === 'feedback' ? 'files' : tab) === t ? 'on' : ''} onClick={() => go(`studio-book/${e.id}${t ? `/${t}` : ''}`)}>
+              {n}{t === 'files' && w.feedback.some(f => !f.parentId && !f.resolvedAt) ? ` (${w.feedback.filter(f => !f.parentId && !f.resolvedAt).length})` : ''}
             </button>
           ))}</div>
           {tab === '' && <Overview w={w} />}
-          {tab === 'feedback' && <FeedbackTab w={w} reload={reload} />}
-          {tab === 'files' && <FilesTab w={w} reload={reload} />}
+          {(tab === 'files' || tab === 'feedback') && <VersionsTab w={w} reload={reload} />}
           {tab === 'checklist' && <ChecklistTab w={w} reload={reload} />}
           {tab === 'kdp' && <KdpTab w={w} reload={reload} />}
           {tab === 'activity' && <section className="card"><h2>Activity</h2><p className="note" style={{ marginTop: 0 }}>Every status, assignment, file, approval and publication change, in order. This log can’t be edited.</p>
             <ul className="ps-list">{w.activity.map(a => <li key={a.id}><b>{a.kind}</b>: {a.detail}<div className="muted">{a.actorName ?? 'Momentum'} · {fmtDateTime(a.at)}</div></li>)}</ul></section>}
 
           {modal === 'status' && <FormModal title={`Change status: ${e.code}`} onClose={() => setModal('')} initial={{ status: e.status, ownerId: '' }}
-            intro={<p className="note" style={{ marginTop: 0 }}>Each status hands the next action to its usual person unless you choose someone. To approve, use Approve on Files &amp; Versions.</p>}
+            intro={<p className="note" style={{ marginTop: 0 }}>Each status hands the next action to its usual person unless you choose someone. To approve, use Approve on Versions &amp; Feedback.</p>}
             fields={[
               { k: 'status', l: 'Status', t: 'select', blank: false, full: true, o: PUB_STATUSES.filter(s => s[0] !== 'Approved for Publication').map(([s, role]) => [s, `${s}${role ? ` (next: ${role === 'author' ? w.roles.authorName : w.roles.productionId ? w.roles.productionName : 'production'})` : ''}`] as [string, string]) },
               { k: 'ownerId', l: 'Next-action owner', t: 'select', blank: 'Usual person for this status', full: true, o: ppl },
@@ -154,98 +153,129 @@ function Overview({ w }: { w: Workspace }) {
   );
 }
 
-/* ---------------- Editorial feedback ---------------- */
-function FeedbackTab({ w, reload }: { w: Workspace; reload: () => void }) {
+/* ---------------- Versions and feedback ---------------- */
+// Each manuscript version (V01, V02…) has its own card with the feedback about it underneath. Messages can carry a link and a document.
+const DOC_ACCEPT = '.doc,.docx,.pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,.rtf,.txt,.pptx,.xlsx,.zip';
+type Compose = { fileId: string | null; label: string } | { parent: Feedback };
+
+function VersionsTab({ w, reload }: { w: Workspace; reload: () => void }) {
   const meta = useMeta(), toast = useToast();
   const { me } = useSession();
-  const [replyTo, setReplyTo] = useState<Feedback | null>(null), [resolving, setResolving] = useState<Feedback | null>(null), [editing, setEditing] = useState<Feedback | null>(null);
-  const [history, setHistory] = useState<{ f: Feedback; items: { body: string; replacedAt: string; replacedByName: string }[] } | null>(null);
-  const ppl = people(meta.data);
-  const manuscripts = w.files.filter(f => f.revision).map(f => [f.id, `${vLabel(f.revision)} ${catName(f.category)}${f.fileName ? `: ${f.fileName}` : ''}`] as [string, string]);
-  const top = w.feedback.filter(f => !f.parentId).reverse();
-  const otherRole = me.id === w.roles.authorId ? w.roles.productionId : w.roles.authorId;
-  const fields: Field[] = [
-    { k: 'body', l: 'Message', t: 'textarea', rows: 4, req: true, help: `Type @ and a first name to notify someone, e.g. @${(meta.data?.people?.find(p => p.id !== me.id)?.name ?? 'Name').split(' ')[0]}.` },
-    { k: 'kind', l: 'Type', t: 'select', blank: false, o: [['comment', 'Comment'], ['revision', 'Revision request (a task to resolve)']] },
-    { k: 'fileId', l: 'About file version', t: 'select', blank: 'No specific file', o: manuscripts },
-    { k: 'assigneeId', l: 'Assign to', t: 'select', o: ppl, when: v => v.kind === 'revision', blank: 'The other person on this book' },
-    { k: 'dueDate', l: 'Due', t: 'date', when: v => v.kind === 'revision' }, { k: 'priority', l: 'Priority', t: 'select', blank: false, o: PUB_PRIORITIES, when: v => v.kind === 'revision' },
-  ];
-  const [composing, setComposing] = useState(false);
-  return (
-    <section className="card">
-      <div className="ps-series-head"><h2>Editorial feedback</h2>{!w.edition.archivedAt && <button className="btn primary" onClick={() => setComposing(true)}>New message</button>}</div>
-      <p className="note" style={{ marginTop: 0 }}>Revision requests must be resolved before approval. Earlier wording is kept when a message is edited.</p>
-      {!top.length ? <Empty>No feedback yet.</Empty> : <ul className="ps-thread">{top.map(f => {
-        const replies = w.feedback.filter(r => r.parentId === f.id);
-        return (
-          <li key={f.id} className={`ps-msg${f.resolvedAt ? ' resolved' : ''}${f.kind === 'revision' ? ' task' : ''}`}>
-            <div className="ps-msg-h"><b>{f.authorName}</b> <span className="muted">{fmtDateTime(f.createdAt)}{f.editedAt ? ' · edited' : ''}</span>
-              {f.fileRevision && <Pill>{vLabel(f.fileRevision)}</Pill>}{f.kind === 'revision' && <Pill cls="bad">Revision request</Pill>}{f.resolvedAt ? <Pill cls="ok">Resolved</Pill> : <Pill cls="warn">Open</Pill>}</div>
-            <div className="ps-body">{f.body}</div>
-            {f.kind === 'revision' && <div className="muted">For {f.assigneeName ?? '—'}{f.dueDate ? ` · due ${fmtDate(f.dueDate)}` : ''} · {f.priority} priority</div>}
-            {f.resolvedAt && <div className="muted">Resolved by {f.resolvedByName} {fmtDateTime(f.resolvedAt)}{f.resolution ? `: ${f.resolution}` : ''}</div>}
-            {replies.length > 0 && <ul className="ps-replies">{replies.map(r => <li key={r.id}><b>{r.authorName}</b> <span className="muted">{fmtDateTime(r.createdAt)}{r.editedAt ? ' · edited' : ''}</span><div className="ps-body">{r.body}</div>
-              {r.authorId === me.id && <button type="button" className="linkish" onClick={() => setEditing(r)}>Edit</button>}{r.edits > 0 && <> <button type="button" className="linkish" onClick={() => api.get(`/api/studio/feedback/${r.id}/history`).then(d => setHistory({ f: r, items: d.history }))}>Earlier wording</button></>}</li>)}</ul>}
-            {!w.edition.archivedAt && <div className="row ps-msg-acts">
-              <button type="button" className="btn sm" onClick={() => setReplyTo(f)}>Reply</button>
-              {!f.resolvedAt ? <button type="button" className="btn sm" onClick={() => setResolving(f)}>Resolve</button>
-                : <button type="button" className="btn sm ghost" onClick={async () => { await api.post(`/api/studio/feedback/${f.id}/reopen`); toast('Reopened.'); reload(); }}>Reopen</button>}
-              {f.authorId === me.id && <button type="button" className="btn sm ghost" onClick={() => setEditing(f)}>Edit</button>}
-              {f.edits > 0 && <button type="button" className="btn sm ghost" onClick={() => api.get(`/api/studio/feedback/${f.id}/history`).then(d => setHistory({ f, items: d.history }))}>Earlier wording</button>}
-            </div>}
-          </li>
-        );
-      })}</ul>}
-      {composing && <FormModal title="New message" onClose={() => setComposing(false)} fields={fields} initial={{ kind: 'comment', priority: 'Normal', fileId: w.files.find(f => f.revision === w.edition.manuscriptRev)?.id ?? '' }}
-        onSubmit={async v => {
-          await api.post(`/api/studio/editions/${w.edition.id}/feedback`, { body: v.body, kind: v.kind, fileId: v.fileId || null, assigneeId: v.kind === 'revision' ? v.assigneeId || otherRole || null : null, dueDate: v.kind === 'revision' ? v.dueDate || '' : '', priority: v.priority || 'Normal' });
-          toast(v.kind === 'revision' ? 'Revision request sent.' : 'Message added.'); reload();
-        }} />}
-      {replyTo && <FormModal title={`Reply to ${replyTo.authorName}`} size="narrow" onClose={() => setReplyTo(null)} fields={[{ k: 'body', l: 'Reply', t: 'textarea', rows: 4, req: true }]}
-        onSubmit={async v => { await api.post(`/api/studio/editions/${w.edition.id}/feedback`, { body: v.body, parentId: replyTo.id }); toast('Reply added.'); reload(); }} />}
-      {resolving && <FormModal title="Resolve" size="narrow" onClose={() => setResolving(null)} submitLabel="Resolve"
-        intro={resolving.kind === 'revision' ? <p className="note" style={{ marginTop: 0 }}>When every revision request is resolved, the edition goes back to {w.roles.authorName} for review.</p> : undefined}
-        fields={[{ k: 'resolution', l: 'Resolution note', t: 'textarea', rows: 3, help: 'What was done, e.g. “Fixed in V03.”' }]}
-        onSubmit={async v => { await api.post(`/api/studio/feedback/${resolving.id}/resolve`, { resolution: v.resolution ?? '' }); toast('Resolved.'); reload(); }} />}
-      {editing && <FormModal title="Edit message" size="narrow" onClose={() => setEditing(null)} initial={{ body: editing.body }} fields={[{ k: 'body', l: 'Message', t: 'textarea', rows: 5, req: true }]}
-        note="The earlier wording is kept and can be viewed." onSubmit={async v => { await api.patch(`/api/studio/feedback/${editing.id}`, { body: v.body }); toast('Message updated.'); reload(); }} />}
-      {history && <Modal title="Earlier wording" onClose={() => setHistory(null)}><ul className="ps-list">{history.items.map((h, i) => <li key={i}><div className="ps-body">{h.body}</div><div className="muted">Replaced by {h.replacedByName} · {fmtDateTime(h.replacedAt)}</div></li>)}</ul></Modal>}
-    </section>
-  );
-}
-
-/* ---------------- Files and versions ---------------- */
-function FilesTab({ w, reload }: { w: Workspace; reload: () => void }) {
-  const toast = useToast();
   const [adding, setAdding] = useState<'' | 'file' | 'link'>(''), [approving, setApproving] = useState<File | null>(null);
-  const e = w.edition;
+  const [compose, setCompose] = useState<Compose | null>(null), [resolving, setResolving] = useState<Feedback | null>(null), [editing, setEditing] = useState<Feedback | null>(null);
+  const [history, setHistory] = useState<{ f: Feedback; items: { body: string; replacedAt: string; replacedByName: string }[] } | null>(null);
+  const e = w.edition, ppl = people(meta.data), live = !e.archivedAt;
   const current = w.files.find(f => f.revision === e.manuscriptRev && f.revision);
-  const sendOpts: [string, string][] = [['', 'Keep the status as it is'], ['review', `Send to ${w.roles.authorName} for review`], ['production', `Submit to ${w.roles.productionId ? w.roles.productionName : 'production'} (manuscript submitted)`]];
+  const versions = w.files.filter(f => f.revision);
+  const others = w.files.filter(f => !f.revision);
+  const top = w.feedback.filter(f => !f.parentId);
+  const versionIds = new Set(versions.map(f => f.id));
+  const general = top.filter(f => !f.fileId || !versionIds.has(f.fileId)).reverse();
+  const otherRole = me.id === w.roles.authorId ? w.roles.productionId : w.roles.authorId;
+  const designer = w.roles.productionId ? w.roles.productionName : 'production';
+  const sendOpts: [string, string][] = [['', 'Keep the status as it is'], ['review', `Send to ${w.roles.authorName} for review`], ['production', `Submit to ${designer} (manuscript submitted)`]];
+  const mentionHelp = `Type @ and a first name to notify someone, e.g. @${(meta.data?.people?.find(p => p.id !== me.id)?.name ?? 'Name').split(' ')[0]}.`;
+  const extras: Field[] = [
+    { k: 'link', l: 'Link (optional)', t: 'url', full: true, help: 'A Box, Google Drive or other HTTPS link, e.g. marked-up pages or a reference.' },
+    { k: 'doc', l: 'Document (optional)', t: 'file', full: true, accept: DOC_ACCEPT, help: 'e.g. a marked-up PDF or Word file with the changes. Up to 20 MB.' },
+  ];
+
+  /** Save the message, then its document if one was chosen. */
+  const send = async (payload: Record<string, unknown>, doc: unknown) => {
+    const d = doc as globalThis.File | undefined;
+    if (d && d.size > 20 * 1024 * 1024) throw new Error('Documents can be up to 20 MB. Add a Box link instead.');
+    const r = await api.post<{ id: string }>(`/api/studio/editions/${e.id}/feedback`, payload);
+    if (d) {
+      try { await api.upload(`/api/studio/feedback/${r.id}/attachment`, d); }
+      catch (x) { reload(); setCompose(null); toast(`Your message was saved, but the document didn’t upload: ${(x as Error).message} Use Attach a document on the message to try again.`); return false; }
+    }
+    return true;
+  };
+
+  const attachOnly = async (f: Feedback, file: globalThis.File) => {
+    try { await api.upload(`/api/studio/feedback/${f.id}/attachment`, file); toast('Document attached.'); reload(); } catch (x) { toast((x as Error).message); }
+  };
+
+  const extrasOf = (f: Feedback) => (f.link || f.attachName) ? <div className="ps-attach">
+    {f.link && <a href={f.link} target="_blank" rel="noreferrer noopener">Link ↗</a>}
+    {f.attachName && <a href={`/api/studio/feedback/${f.id}/attachment`} target="_blank" rel="noreferrer">Document: {f.attachName}{f.attachSize ? ` (${size(f.attachSize)})` : ''}</a>}
+  </div> : null;
+
+  const attachButton = (f: Feedback) => f.authorId === me.id && live ? <label className="btn sm ghost">{f.attachName ? 'Replace document' : 'Attach a document'}
+    <input type="file" hidden accept={DOC_ACCEPT} onChange={ev => { const file = ev.target.files?.[0]; ev.target.value = ''; if (file) attachOnly(f, file); }} /></label> : null;
+
+  const thread = (list: Feedback[]) => <ul className="ps-thread">{list.map(f => {
+    const replies = w.feedback.filter(r => r.parentId === f.id);
+    return (
+      <li key={f.id} className={`ps-msg${f.resolvedAt ? ' resolved' : ''}${f.kind === 'revision' ? ' task' : ''}`}>
+        <div className="ps-msg-h"><b>{f.authorName}</b> <span className="muted">{fmtDateTime(f.createdAt)}{f.editedAt ? ' · edited' : ''}</span>
+          {f.kind === 'revision' && <Pill cls="bad">Changes requested</Pill>}{f.resolvedAt ? <Pill cls="ok">Resolved</Pill> : <Pill cls="warn">Open</Pill>}</div>
+        <div className="ps-body">{f.body}</div>
+        {extrasOf(f)}
+        {f.kind === 'revision' && <div className="muted">For {f.assigneeName ?? '—'}{f.dueDate ? ` · due ${fmtDate(f.dueDate)}` : ''} · {f.priority} priority</div>}
+        {f.resolvedAt && <div className="muted">Resolved by {f.resolvedByName} {fmtDateTime(f.resolvedAt)}{f.resolution ? `: ${f.resolution}` : ''}</div>}
+        {replies.length > 0 && <ul className="ps-replies">{replies.map(r => <li key={r.id}><b>{r.authorName}</b> <span className="muted">{fmtDateTime(r.createdAt)}{r.editedAt ? ' · edited' : ''}</span><div className="ps-body">{r.body}</div>{extrasOf(r)}
+          {r.authorId === me.id && live && <button type="button" className="linkish" onClick={() => setEditing(r)}>Edit</button>}{r.edits > 0 && <> <button type="button" className="linkish" onClick={() => api.get(`/api/studio/feedback/${r.id}/history`).then(d => setHistory({ f: r, items: d.history }))}>Earlier wording</button></>}</li>)}</ul>}
+        {live && <div className="row ps-msg-acts">
+          <button type="button" className="btn sm" onClick={() => setCompose({ parent: f })}>Reply</button>
+          {!f.resolvedAt ? <button type="button" className="btn sm" onClick={() => setResolving(f)}>Resolve</button>
+            : <button type="button" className="btn sm ghost" onClick={async () => { await api.post(`/api/studio/feedback/${f.id}/reopen`); toast('Reopened.'); reload(); }}>Reopen</button>}
+          {f.authorId === me.id && <button type="button" className="btn sm ghost" onClick={() => setEditing(f)}>Edit</button>}
+          {attachButton(f)}
+          {f.edits > 0 && <button type="button" className="btn sm ghost" onClick={() => api.get(`/api/studio/feedback/${f.id}/history`).then(d => setHistory({ f, items: d.history }))}>Earlier wording</button>}
+        </div>}
+      </li>
+    );
+  })}</ul>;
+
+  const fileCell = (f: File) => <>
+    {f.fileName && f.size ? <><a href={`/api/studio/files/${f.id}`} target="_blank" rel="noreferrer">{f.fileName}</a> <span className="muted">{size(f.size)}</span> · <a href={`/api/studio/files/${f.id}?download=1`}>Download</a></> : null}
+    {f.link && <div><a href={f.link} target="_blank" rel="noreferrer noopener">{f.fileName || 'Open link'} ↗</a></div>}
+  </>;
+
   return (
     <>
       <section className="card">
-        <div className="ps-series-head"><h2>Files &amp; versions</h2>{!e.archivedAt && <div className="row"><button className="btn" onClick={() => setAdding('link')}>Add a link</button><button className="btn primary" onClick={() => setAdding('file')}>Upload file</button></div>}</div>
-        <p className="note" style={{ marginTop: 0 }}>Each manuscript or interior upload is a new version (V01, V02…); earlier versions are never replaced. A new version withdraws any approval. Up to 20 MB per file: Word, PDF, EPUB, images and other production files. For larger files, add a Box link.</p>
-        {current && w.canApprove && !e.archivedAt && e.approvedFileId !== current.id && <div className="qcard ps-setup"><div className="lbl">Ready for your approval?</div>
+        <div className="ps-series-head"><h2>Versions &amp; feedback</h2>{live && <div className="row"><button className="btn" onClick={() => setAdding('link')}>Add a link</button><button className="btn primary" onClick={() => setAdding('file')}>Upload file</button></div>}</div>
+        <p className="note" style={{ marginTop: 0 }}>Each manuscript or interior upload is a new version (V01, V02…), shown newest first with its feedback underneath. Earlier versions are never replaced, and a new version withdraws any approval. Requests for changes must be resolved before approval. Up to 20 MB per file; for larger files, add a Box link.</p>
+        {current && w.canApprove && live && e.approvedFileId !== current.id && <div className="qcard ps-setup"><div className="lbl">Ready for your approval?</div>
           <p style={{ margin: '6px 0 8px' }}>The current version is <b>{vLabel(current.revision)}</b> ({current.fileName || 'link'}, uploaded {fmtDateTime(current.uploadedAt)}).</p>
           <button className="btn primary" onClick={() => setApproving(current)}>Approve {vLabel(current.revision)} for publication</button></div>}
-        {!w.files.length ? <Empty>No files yet.</Empty> : (
-          <div className="tblwrap"><table>
-            <thead><tr><th>Version</th><th>Category</th><th>File</th><th>Uploaded</th><th>Note</th></tr></thead>
-            <tbody>{w.files.map(f => (
-              <tr key={f.id} className={f.revision && f.revision !== e.manuscriptRev ? 'ps-old' : ''}>
-                <td>{f.revision ? <b>{vLabel(f.revision)}</b> : '—'}{f.id === e.approvedFileId && <> <Pill cls="ok">Approved</Pill></>}{f.revision === e.manuscriptRev && f.revision ? <> <Pill cls="info">Current</Pill></> : null}</td>
-                <td>{catName(f.category)}</td>
-                <td>{f.fileName && f.size ? <><a href={`/api/studio/files/${f.id}`} target="_blank" rel="noreferrer">{f.fileName}</a> <span className="muted">{size(f.size)}</span> · <a href={`/api/studio/files/${f.id}?download=1`}>Download</a></> : null}
-                  {f.link && <div><a href={f.link} target="_blank" rel="noreferrer noopener">{f.fileName || 'Open link'} ↗</a></div>}</td>
-                <td>{fmtDateTime(f.uploadedAt)}<div className="muted">{f.uploadedByName}</div></td>
-                <td>{f.note || <span className="muted">—</span>}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
+        {!versions.length && <Empty>No versions uploaded yet. When {designer} uploads one, it appears here for your review.</Empty>}
       </section>
+
+      {versions.map(f => {
+        const fb = top.filter(x => x.fileId === f.id).reverse();
+        const open = fb.filter(x => !x.resolvedAt).length;
+        const isCurrent = f.revision === e.manuscriptRev;
+        return (
+          <section key={f.id} className={`card ps-vcard${isCurrent ? ' current' : ' ps-old'}`}>
+            <div className="ps-series-head">
+              <h2>{vLabel(f.revision)} <span className="muted" style={{ fontWeight: 400, fontSize: 14 }}>{catName(f.category)}</span>
+                {f.id === e.approvedFileId && <> <Pill cls="ok">Approved</Pill></>}{isCurrent && <> <Pill cls="info">Current</Pill></>}{open > 0 && <> <Pill cls="warn">{open} open</Pill></>}</h2>
+              {live && <button className="btn primary sm" onClick={() => setCompose({ fileId: f.id, label: vLabel(f.revision) })}>Give feedback on {vLabel(f.revision)}</button>}
+            </div>
+            <div className="ps-vfile">{fileCell(f)}<div className="muted">Uploaded {fmtDateTime(f.uploadedAt)}{f.uploadedByName ? ` by ${f.uploadedByName}` : ''}</div>{f.note && <div className="ps-body">{f.note}</div>}</div>
+            <h3 className="ps-fb-h">Feedback on {vLabel(f.revision)}</h3>
+            {fb.length ? thread(fb) : <p className="muted" style={{ margin: 0 }}>No feedback on this version yet.</p>}
+          </section>
+        );
+      })}
+
+      {(general.length > 0 || live) && <section className="card">
+        <div className="ps-series-head"><h2>General feedback</h2>{live && <button className="btn sm" onClick={() => setCompose({ fileId: null, label: 'this edition' })}>New message</button>}</div>
+        <p className="note" style={{ marginTop: 0 }}>Messages about the edition as a whole rather than one version.</p>
+        {general.length ? thread(general) : <Empty>No general feedback.</Empty>}
+      </section>}
+
+      {others.length > 0 && <section className="card">
+        <h2>Other files</h2>
+        <div className="tblwrap"><table>
+          <thead><tr><th>Category</th><th>File</th><th>Uploaded</th><th>Note</th></tr></thead>
+          <tbody>{others.map(f => <tr key={f.id}><td>{catName(f.category)}</td><td>{fileCell(f)}</td><td>{fmtDateTime(f.uploadedAt)}<div className="muted">{f.uploadedByName}</div></td><td>{f.note || <span className="muted">—</span>}</td></tr>)}</tbody>
+        </table></div>
+      </section>}
+
       <section className="card">
         <h2>Approval history</h2>
         {!w.approvals.length ? <Empty>No approvals yet. Approval is given by {w.roles.authorName}, on the exact current version.</Empty> : <ul className="ps-list">{w.approvals.map(a => (
@@ -253,14 +283,38 @@ function FilesTab({ w, reload }: { w: Workspace; reload: () => void }) {
             {a.note && <div className="ps-body">{a.note}</div>}{a.revokedAt && <div className="muted">Withdrawn {fmtDateTime(a.revokedAt)}: {a.revokedReason}</div>}</li>
         ))}</ul>}
       </section>
+
+      {compose && !('parent' in compose) && <FormModal title={`Feedback on ${compose.label}`} onClose={() => setCompose(null)} submitLabel="Send"
+        initial={{ kind: me.id === w.roles.authorId ? 'revision' : 'comment', priority: 'Normal' }}
+        fields={[
+          { k: 'body', l: 'Comments', t: 'textarea', rows: 5, req: true, full: true, help: mentionHelp },
+          { k: 'kind', l: 'Type', t: 'select', blank: false, o: [['revision', `Changes needed (a task for ${otherRole === w.roles.productionId ? designer : 'the other person'})`], ['comment', 'Comment only']] },
+          { k: 'assigneeId', l: 'Who makes the changes', t: 'select', o: ppl, when: v => v.kind === 'revision', blank: 'The other person on this book' },
+          { k: 'dueDate', l: 'Due', t: 'date', when: v => v.kind === 'revision' }, { k: 'priority', l: 'Priority', t: 'select', blank: false, o: PUB_PRIORITIES, when: v => v.kind === 'revision' },
+          ...extras,
+        ]}
+        onSubmit={async v => {
+          const ok = await send({ body: v.body, kind: v.kind, fileId: compose.fileId, link: (v.link ?? '').trim(), assigneeId: v.kind === 'revision' ? v.assigneeId || otherRole || null : null,
+            dueDate: v.kind === 'revision' ? v.dueDate || '' : '', priority: v.priority || 'Normal' }, v.doc);
+          if (ok) { toast(v.kind === 'revision' ? 'Feedback sent.' : 'Comment added.'); reload(); }
+        }} />}
+      {compose && 'parent' in compose && <FormModal title={`Reply to ${compose.parent.authorName}`} onClose={() => setCompose(null)} submitLabel="Reply"
+        fields={[{ k: 'body', l: 'Reply', t: 'textarea', rows: 4, req: true, full: true }, ...extras]}
+        onSubmit={async v => { const ok = await send({ body: v.body, parentId: compose.parent.id, link: (v.link ?? '').trim() }, v.doc); if (ok) { toast('Reply added.'); reload(); } }} />}
+      {resolving && <FormModal title="Resolve" size="narrow" onClose={() => setResolving(null)} submitLabel="Resolve"
+        intro={resolving.kind === 'revision' ? <p className="note" style={{ marginTop: 0 }}>When every request for changes is resolved, the edition goes back to {w.roles.authorName} for review.</p> : undefined}
+        fields={[{ k: 'resolution', l: 'Resolution note', t: 'textarea', rows: 3, help: 'What was done, e.g. “Fixed in V03.”' }]}
+        onSubmit={async v => { await api.post(`/api/studio/feedback/${resolving.id}/resolve`, { resolution: v.resolution ?? '' }); toast('Resolved.'); reload(); }} />}
+      {editing && <FormModal title="Edit message" size="narrow" onClose={() => setEditing(null)} initial={{ body: editing.body }} fields={[{ k: 'body', l: 'Message', t: 'textarea', rows: 5, req: true }]}
+        note="The earlier wording is kept and can be viewed." onSubmit={async v => { await api.patch(`/api/studio/feedback/${editing.id}`, { body: v.body }); toast('Message updated.'); reload(); }} />}
+      {history && <Modal title="Earlier wording" onClose={() => setHistory(null)}><ul className="ps-list">{history.items.map((h, i) => <li key={i}><div className="ps-body">{h.body}</div><div className="muted">Replaced by {h.replacedByName} · {fmtDateTime(h.replacedAt)}</div></li>)}</ul></Modal>}
       {adding === 'file' && <FormModal title="Upload a file" onClose={() => setAdding('')} initial={{ category: 'working', send: '' }}
         fields={[{ k: 'file', l: 'File', t: 'file', req: true, full: true, accept: '.doc,.docx,.pdf,.epub,.jpg,.jpeg,.png,.gif,.webp,.heic,.svg,.ai,.eps,.zip,.rtf,.pptx,.xlsx' },
           { k: 'category', l: 'Category', t: 'select', blank: false, o: PUB_FILE_CATEGORIES.map(c => [c[0], `${c[1]}${c[2] ? ' (new version)' : ''}`] as [string, string]) },
-          { k: 'send', l: 'Then', t: 'select', blank: false, o: sendOpts }, { k: 'note', l: 'Note', t: 'textarea', rows: 2, help: 'e.g. “Please review chapter 4.” Add longer feedback on Editorial Feedback.' }]}
+          { k: 'send', l: 'Then', t: 'select', blank: false, o: sendOpts }, { k: 'note', l: 'Note', t: 'textarea', rows: 2, help: 'e.g. “Please review chapter 4.” Feedback goes under the version once it’s uploaded.' }]}
         onSubmit={async v => {
           const file = v.file as globalThis.File;
-          const headers = (v.note ?? '').trim();
-          const r = await uploadWithNote(`/api/studio/editions/${e.id}/files?category=${encodeURIComponent(v.category)}&send=${encodeURIComponent(v.send ?? '')}`, file, headers);
+          const r = await uploadWithNote(`/api/studio/editions/${e.id}/files?category=${encodeURIComponent(v.category)}&send=${encodeURIComponent(v.send ?? '')}`, file, (v.note ?? '').trim());
           toast(r.revision ? `Uploaded as ${vLabel(r.revision)}.` : 'File uploaded.'); reload();
         }} />}
       {adding === 'link' && <FormModal title="Add a link" onClose={() => setAdding('')} initial={{ category: 'working', send: '' }}

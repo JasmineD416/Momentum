@@ -323,7 +323,7 @@ export function StudioActions() {
         const items: Item[] = [
           ...d.editions.map(e => ({ key: `e${e.id}`, due: e.dueDate, node: <><Dot c={e.accent} /> <a href={href(`studio-book/${e.id}`)}><b>{e.code}</b> {e.title}</a> <StatusPill s={e.status} />
             <div className="muted">Next action is yours{e.assignedAt ? ` since ${fmtDate(e.assignedAt)}` : ''}{e.latestFileId ? <> · latest file <a href={`/api/studio/files/${e.latestFileId}`} target="_blank" rel="noreferrer">{vLabel(e.latestRevision)}</a></> : ''}</div></> })),
-          ...d.tasks.map(t => ({ key: `t${t.id}`, due: t.dueDate, node: <><Dot c={t.accent} /> <Pill cls="bad">Revision</Pill> <a href={href(`studio-book/${t.editionId}/feedback`)}><b>{t.code}</b> {t.title}</a>
+          ...d.tasks.map(t => ({ key: `t${t.id}`, due: t.dueDate, node: <><Dot c={t.accent} /> <Pill cls="bad">Revision</Pill> <a href={href(`studio-book/${t.editionId}/files`)}><b>{t.code}</b> {t.title}</a>
             <div className="ps-fb">{t.body}</div><div className="muted">From {t.authorName}{t.fileRevision ? ` on ${vLabel(t.fileRevision)}` : ''} · {fmtDateTime(t.createdAt)}</div></> })),
           ...d.checklist.map(k => ({ key: `k${k.id}`, due: k.dueDate, node: <><Pill>Checklist</Pill> <a href={href(`studio-book/${k.editionId}/checklist`)}><b>{k.code}</b> {k.title}</a><div className="muted">{k.item}{k.format ? ` (${k.format})` : ''}</div></> })),
         ].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
@@ -371,7 +371,7 @@ export function StudioDesk() {
       <Loaded state={data}>{d => !d.feedback.length ? <Empty>{open ? 'No unresolved feedback.' : 'No feedback yet.'}</Empty> : (
         <ul className="ps-thread">{d.feedback.map(f => (
           <li key={f.id} className={`ps-msg${f.resolvedAt ? ' resolved' : ''}`}>
-            <div className="ps-msg-h"><Dot c={f.accent} /> <a href={href(`studio-book/${f.editionId}/feedback`)}><b>{f.code}</b> {f.title}</a>
+            <div className="ps-msg-h"><Dot c={f.accent} /> <a href={href(`studio-book/${f.editionId}/files`)}><b>{f.code}</b> {f.title}</a>
               {f.kind === 'revision' && <Pill cls="bad">Revision request</Pill>} {f.resolvedAt ? <Pill cls="ok">Resolved</Pill> : <Pill cls="warn">Open</Pill>}</div>
             <div className="ps-body">{f.body}</div>
             <div className="muted">{f.authorName} · {fmtDateTime(f.createdAt)}{f.fileRevision ? ` · on ${vLabel(f.fileRevision)}` : ''}{f.assigneeName ? ` · for ${f.assigneeName}` : ''}{f.dueDate ? ` · due ${fmtDate(f.dueDate)}` : ''}{f.replies ? ` · ${f.replies} repl${f.replies === 1 ? 'y' : 'ies'}` : ''}{f.editedAt ? ' · edited' : ''}</div>
