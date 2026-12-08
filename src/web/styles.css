@@ -182,10 +182,11 @@ button.chip{width:100%;text-align:left;border-top:0;border-right:0;border-bottom
 .chip.work{border-left-color:#111}
 .chip.firm{border-left-color:var(--warn);background:var(--warnbg)}
 .chip.gen{border-left-color:#8a8590;background:var(--soft)}
+.chip.pncm{border-left-color:#00838f;background:#e0f4f5}
 .cal-grid .day{position:relative}
 .day-add{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;padding:2px 5px;border-radius:5px;opacity:0}
-.cal-grid .day:hover .day-add,.day-add:focus{opacity:1;background:var(--soft)}
-@media (hover:none){.day-add{opacity:1}}
+.day-add{opacity:.55}
+.cal-grid .day:hover .day-add,.day-add:focus{opacity:1;background:var(--soft);color:var(--ink)}
 .cal-legend{margin:0 0 10px}
 .cal-legend .chk span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--c)}
 dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
@@ -520,3 +521,12 @@ tr.ps-old td{color:var(--muted)}
 /* Delete buttons */
 .btn.danger-ghost{background:#fff;color:var(--bad);border-color:#f0c9c9}
 .btn.danger-ghost:hover{background:#fdeaea}
+
+/* Colour choice (calendar categories) */
+fieldset.swatches{border:0;padding:0;margin:0;min-width:0}
+fieldset.swatches > div{display:flex;flex-wrap:wrap;gap:6px}
+.swatch{position:relative;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:5px 11px 5px 8px;cursor:pointer;font-size:13px;background:#fff}
+.swatch input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.swatch .dot{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.swatch.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;font-weight:600}
+.swatch:focus-within{outline:2px solid var(--violet);outline-offset:2px}

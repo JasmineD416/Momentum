@@ -165,7 +165,8 @@ team.post('/tasks/:id/revisions', async c => {
 });
 
 /* ---------------- Team calendar ---------------- */
-// Combines campaign dates, work deadlines and marketing follow-ups. Firm PNC dates are opt-in and need JD&Co access.
+// Combines entries people add, campaign dates, work deadlines and marketing follow-ups. JD&Co staff always see PNC meetings;
+// other PNC dates are opt-in.
 team.get('/calendar', async c => {
   const m = c.get('member'), db = c.env.DB;
   const month = c.req.query('month') || '';
@@ -202,6 +203,12 @@ team.get('/calendar', async c => {
     for (const x of contacts.results) items.push({ date: x.follow_up, kind: 'Follow-up', category: 'Marketing', title: x.name, detail: x.next_action, link: 'follow-ups' });
     for (const x of opps.results) items.push({ date: x.follow_up, kind: 'Follow-up', category: 'Marketing', title: x.title, detail: x.next_action, link: 'follow-ups' });
   }
+  // Meetings booked with potential new clients, from the PNC's meeting date.
+  if (hasFirm(m)) {
+    const { results: meets } = await db.prepare("SELECT id, name, status, json_extract(data, '$.meetingDate') AS meeting_date, COALESCE(json_extract(data, '$.meetingTime'), '') AS meeting_time FROM pncs WHERE json_extract(data, '$.meetingDate') BETWEEN ? AND ?")
+      .bind(from, to).all<Record<string, string>>();
+    for (const p of meets) items.push({ date: p.meeting_date, kind: 'PNC meeting', category: 'PNC meeting', title: `${p.meeting_time ? `${p.meeting_time} ` : ''}${p.name}`, detail: p.status, link: `pnc/${p.id}` });
+  }
   if (includeFirm) {
     const { results: pncs } = await db.prepare("SELECT id, name, follow_up, next_action, data FROM pncs WHERE status NOT IN ('Retained', 'Referred', 'Not retained', 'Closed')").all<Record<string, string>>();
     for (const p of pncs) {
@@ -217,11 +224,12 @@ team.get('/calendar', async c => {
 
 /* ---------------- Calendar entries people add ---------------- */
 
-export const ENTRY_CATEGORIES = ['Marketing', 'Firm announcement', 'Staff off work', 'Urgent legal reminder', 'General'] as const;
+export const ENTRY_CATEGORIES = ['Marketing', 'Firm announcement', 'Staff off work', 'Urgent legal reminder', 'PNC meeting', 'General'] as const;
 type EntryCategory = (typeof ENTRY_CATEGORIES)[number];
 const nextDay = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-/** Urgent legal reminders are for JD&Co staff only; everything else is open to all staff. */
-const canSeeEntry = (m: Member, category: string) => category !== 'Urgent legal reminder' || hasFirm(m);
+/** Urgent legal reminders and PNC meetings are for JD&Co staff only; everything else is open to all staff. */
+const FIRM_ONLY = ['Urgent legal reminder', 'PNC meeting'];
+const canSeeEntry = (m: Member, category: string) => !FIRM_ONLY.includes(category) || hasFirm(m);
 /**
  * Who may add or change an entry: Marketing staff for Marketing; administrators for firm announcements; anyone for their own
  * time off (administrators for anyone's); JD&Co staff for urgent legal reminders; anyone for General. Administrators may edit any
@@ -232,7 +240,7 @@ function canWriteEntry(m: Member, category: string, who: string | null) {
     case 'Marketing': return hasDivision(m, 'marketing') || isAdmin(m);
     case 'Firm announcement': return isAdmin(m);
     case 'Staff off work': return isAdmin(m) || !who || who === m.id;
-    case 'Urgent legal reminder': return hasFirm(m);
+    case 'Urgent legal reminder': case 'PNC meeting': return hasFirm(m);
     case 'General': return true;
   }
   return false;
@@ -254,7 +262,7 @@ async function checkEntry(c: Context<AppEnv>, v: z.infer<typeof entryIn>) {
     if (!(await c.env.DB.prepare('SELECT 1 FROM members WHERE id = ? AND active = 1').bind(who).first())) fail(400, 'Choose an active staff member.');
   }
   if (!canWriteEntry(m, v.category, who)) fail(403, v.category === 'Firm announcement' ? 'Only administrators can add firm announcements.'
-    : v.category === 'Urgent legal reminder' ? 'Urgent legal reminders need JD&Co Law Firm access.'
+    : FIRM_ONLY.includes(v.category) ? `${v.category === 'PNC meeting' ? 'PNC meetings' : 'Urgent legal reminders'} need JD&Co Law Firm access.`
     : v.category === 'Marketing' ? 'Marketing entries need Marketing access.' : 'Only administrators can record time off for someone else.');
   return { end, who };
 }
@@ -280,7 +288,7 @@ team.post('/calendar/entries', async c => {
   const id = newId(), t = nowIso();
   await db.prepare(`INSERT INTO calendar_entries (id, category, title, start_date, end_date, start_time, notes, member_id, created_by, created_at, updated_by, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, v.category, v.title, v.startDate, end, v.startTime, v.notes, who, m.id, t, m.id, t).run();
-  await audit(c, 'Added calendar entry', `${v.category}: ${v.title} (${v.startDate})`, v.category === 'Urgent legal reminder' ? 'firm' : 'general');
+  await audit(c, 'Added calendar entry', `${v.category}: ${v.title} (${v.startDate})`, FIRM_ONLY.includes(v.category) ? 'firm' : 'general');
   return c.json({ id }, 201);
 });
 
@@ -293,7 +301,7 @@ team.put('/calendar/entries/:id', async c => {
   const r = await c.env.DB.prepare(`UPDATE calendar_entries SET category = ?, title = ?, start_date = ?, end_date = ?, start_time = ?, notes = ?, member_id = ?, updated_by = ?, updated_at = ?, rev = rev + 1
     WHERE id = ? AND rev = ?`).bind(v.category, v.title, v.startDate, end, v.startTime, v.notes, who, m.id, nowIso(), e.id, v.rev).run();
   assertUpdated(r, 'This calendar entry');
-  await audit(c, 'Changed calendar entry', `${v.category}: ${v.title} (${v.startDate})`, v.category === 'Urgent legal reminder' || e.category === 'Urgent legal reminder' ? 'firm' : 'general');
+  await audit(c, 'Changed calendar entry', `${v.category}: ${v.title} (${v.startDate})`, FIRM_ONLY.includes(v.category) || FIRM_ONLY.includes(String(e.category)) ? 'firm' : 'general');
   return c.json({ ok: true });
 });
 
@@ -301,7 +309,7 @@ team.delete('/calendar/entries/:id', async c => {
   const { e, canEdit } = await loadEntry(c, c.req.param('id'));
   if (!canEdit) fail(403, 'Only the person who added this entry, or an administrator, can remove it.');
   await c.env.DB.prepare('DELETE FROM calendar_entries WHERE id = ?').bind(e.id).run();
-  await audit(c, 'Removed calendar entry', `${e.category}: ${e.title} (${e.start_date})`, e.category === 'Urgent legal reminder' ? 'firm' : 'general');
+  await audit(c, 'Removed calendar entry', `${e.category}: ${e.title} (${e.start_date})`, FIRM_ONLY.includes(String(e.category)) ? 'firm' : 'general');
   return c.json({ ok: true });
 });
 

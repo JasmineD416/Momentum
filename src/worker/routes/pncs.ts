@@ -18,7 +18,8 @@ const dataShape = z.object({
   contactMethod: z.union([z.enum(PNC_CONTACT_METHODS), z.literal('')]).default(''), contactMethodOther: text(120), intakeStaffId: z.string().nullable().default(null), summary: text(4000), opposingParty: text(300),
   jurisdiction: text(120), propertyAddress: text(500), lendingCompany: text(200), loanAmountCents: z.number().int().nonnegative().nullable().default(null),
   lenderOrBorrower: z.union([z.enum(['Lender', 'Borrower']), z.literal('')]).default(''), closingDate: optDate, licenceType: text(120),
-  limitationDate: optDate, noticeDate: optDate, verifiedBy: text(120), verifiedBasis: text(500),
+  limitationDate: optDate, noticeDate: optDate, meetingDate: optDate,
+  meetingTime: z.union([z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time like 09:30'), z.literal('')]).default(''), verifiedBy: text(120), verifiedBasis: text(500),
   nonRetainerSent: optDate, letterLink: httpsUrl, closingReason: text(300), createdFrom: text(200),
 }).strict();
 

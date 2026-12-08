@@ -13,7 +13,7 @@ type Attempt = { id: string; at: string; method: string; outcome: string; notes:
 /** "Phone", or for Other the description given, e.g. "Other (walk-in)". */
 const methodText = (d: Record<string, any>) => (d.contactMethod === 'Other' && d.contactMethodOther ? `Other (${d.contactMethodOther})` : d.contactMethod || '');
 
-const DATA_KEYS = ['dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'contactMethod', 'contactMethodOther', 'intakeStaffId', 'summary', 'opposingParty', 'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType', 'limitationDate', 'noticeDate', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason', 'createdFrom'];
+const DATA_KEYS = ['dob', 'address', 'preferredContact', 'source', 'referrer', 'lossDate', 'firstContact', 'contactMethod', 'contactMethodOther', 'intakeStaffId', 'summary', 'opposingParty', 'jurisdiction', 'propertyAddress', 'lendingCompany', 'loanAmountCents', 'lenderOrBorrower', 'closingDate', 'licenceType', 'limitationDate', 'noticeDate', 'meetingDate', 'meetingTime', 'verifiedBy', 'verifiedBasis', 'nonRetainerSent', 'letterLink', 'closingReason', 'createdFrom'];
 
 /** Created by Momentum itself (website form, phone call): the intake person can be chosen once someone has spoken with them. */
 const systemMade = (p?: Pnc) => !!p && (!!p.webLinkId || !p.createdBy);
@@ -41,6 +41,7 @@ export function PncForm({ pnc, prefill, onClose, onSaved }: { pnc?: Pnc; prefill
     { k: 'lenderOrBorrower', l: 'Lender or borrower', t: 'select', o: ['Lender', 'Borrower'] }, { k: 'closingDate', l: 'Closing date', t: 'date' }, { k: 'licenceType', l: 'Licence type' },
     { k: 'h4', l: 'Follow-ups and dates', t: 'h' },
     { k: 'nextAction', l: 'Next action' }, { k: 'followUp', l: 'Follow-up date', t: 'date' },
+    { k: 'meetingDate', l: 'Meeting date', t: 'date', help: 'Shows on the team calendar for JD&Co staff.' }, { k: 'meetingTime', l: 'Meeting time', help: 'New York time, like 14:00. Optional.' },
     { k: 'limitationDate', l: 'Limitation date (manually verified)', t: 'date' }, { k: 'noticeDate', l: 'Notice date (manually verified)', t: 'date' },
     { k: 'verifiedBy', l: 'Verified by' }, { k: 'verifiedBasis', l: 'Verification basis' },
     { k: 'h5', l: 'Status', t: 'h' },
@@ -163,7 +164,7 @@ export function PncDetail({ id }: { id: string }) {
             {(x.propertyAddress || x.lendingCompany || x.loanAmountCents) && <><div className="dl-h">Lending and property</div>
               <DefList items={[['Property', x.propertyAddress], ['Company', x.lendingCompany], ['Loan amount', x.loanAmountCents ? money(x.loanAmountCents) : ''], ['Lender or borrower', x.lenderOrBorrower], ['Closing date', x.closingDate ? fmtDate(x.closingDate) : ''], ['Licence type', x.licenceType]]} /></>}
             <div className="dl-h">Follow-ups and dates</div>
-            <DefList items={[['Next action', p.nextAction], ['Follow-up', p.followUp ? fmtDate(p.followUp) : ''], ['Limitation date', x.limitationDate ? fmtDate(x.limitationDate) : ''], ['Notice date', x.noticeDate ? fmtDate(x.noticeDate) : ''], ['Verified by', x.verifiedBy], ['Basis', x.verifiedBasis]]} />
+            <DefList items={[['Next action', p.nextAction], ['Follow-up', p.followUp ? fmtDate(p.followUp) : ''], ['Meeting', x.meetingDate ? `${fmtDate(x.meetingDate)}${x.meetingTime ? ` at ${x.meetingTime}` : ''}` : ''], ['Limitation date', x.limitationDate ? fmtDate(x.limitationDate) : ''], ['Notice date', x.noticeDate ? fmtDate(x.noticeDate) : ''], ['Verified by', x.verifiedBy], ['Basis', x.verifiedBasis]]} />
           </section>
           <CallList pncId={p.id} />
           <section className="card"><h3>Contact attempts <button className="btn sm primary" onClick={() => setModal('attempt')}>Log attempt</button></h3>

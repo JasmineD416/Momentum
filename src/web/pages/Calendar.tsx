@@ -17,6 +17,7 @@ const CATEGORIES: { k: string; label: string; cls: string; c: string }[] = [
   { k: 'Firm announcement', label: 'Firm announcement', cls: 'ann', c: '#2463b5' },
   { k: 'Staff off work', label: 'Staff off work', cls: 'off', c: '#2e8b57' },
   { k: 'Urgent legal reminder', label: 'Urgent legal reminder', cls: 'legal', c: '#c62828' },
+  { k: 'PNC meeting', label: 'PNC meeting', cls: 'pncm', c: '#00838f' },
   { k: 'Work', label: 'Work deadline', cls: 'work', c: '#111' },
   { k: 'Firm', label: 'JD&Co PNC follow-up', cls: 'firm', c: 'var(--warn)' },
   { k: 'General', label: 'General', cls: 'gen', c: '#8a8590' },
@@ -28,6 +29,7 @@ const ENTRY_HELP: Record<string, string> = {
   'Firm announcement': 'Shown to all staff. Administrators only.',
   'Staff off work': 'Who is away and when. Don’t record the reason (for example, medical details).',
   'Urgent legal reminder': 'Shown only to JD&Co Law Firm staff, and in their Attention Centre from two days before. Use a matter code, not client names.',
+  'PNC meeting': 'Shown only to JD&Co Law Firm staff. Meetings saved on a PNC (its meeting date) appear here automatically; add one here for anything else.',
   'General': 'Shown to all staff.',
 };
 
@@ -52,7 +54,7 @@ export function TeamCalendar() {
   const admin = me.role === 'Owner' || me.role === 'Administrator';
 
   const fields = (cats: string[]): Field[] => [
-    { k: 'category', l: 'Category', t: 'select', o: cats, req: true, blank: false },
+    { k: 'category', l: 'What is it? (sets the colour)', t: 'swatch', o: cats, req: true, colors: Object.fromEntries(CATEGORIES.map(x => [x.k, x.c])) },
     { k: 'title', l: 'Title', req: true, full: true },
     { k: 'memberId', l: 'Who is off', t: 'select', blank: false, o: (admin ? members.filter(x => x.active) : members.filter(x => x.id === me.id)).map(x => [x.id, x.name] as [string, string]), when: v => v.category === 'Staff off work' },
     { k: 'startDate', l: 'Date (or first day)', t: 'date', req: true },
@@ -65,8 +67,8 @@ export function TeamCalendar() {
 
   return (
     <>
-      <PageHead title="Team calendar" sub="Entries staff add, plus work deadlines, campaign dates and marketing follow-ups from Momentum. Select an item to open it. Nothing here syncs with an outside calendar."
-        actions={canAdd.length > 0 && <button className="btn primary" onClick={() => setAdding({ category: canAdd.includes('General') ? 'General' : canAdd[0], startDate: today, memberId: me.id })}>Add to calendar</button>} />
+      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds work deadlines, campaign dates, marketing follow-ups and, for JD&Co staff, PNC meetings. Nothing here syncs with an outside calendar."
+        actions={canAdd.length > 0 && <button className="btn primary" onClick={() => setAdding({ category: canAdd.includes('General') ? 'General' : canAdd[0], startDate: today, memberId: me.id })}>+ Add entry</button>} />
       <div className="toolbar">
         <button className="btn sm" onClick={() => setMonth(shift(month, -1))} aria-label="Previous month">‹</button>
         <strong style={{ minWidth: 150, textAlign: 'center' }}>{fmtMonth(month)}</strong>
@@ -75,7 +77,7 @@ export function TeamCalendar() {
         {hasDiv(me, 'jdco') && <label className="chk"><input type="checkbox" checked={firm} onChange={e => setFirm(e.target.checked)} /> Include JD&amp;Co PNC dates</label>}
       </div>
       <Loaded state={cal}>{d => {
-        const shown = CATEGORIES.filter(x => d.items.some(i => i.category === x.k) || ['Marketing', 'Firm announcement', 'Staff off work', 'General'].includes(x.k) || (x.k === 'Urgent legal reminder' && hasDiv(me, 'jdco')));
+        const shown = CATEGORIES.filter(x => d.items.some(i => i.category === x.k) || ['Marketing', 'Firm announcement', 'Staff off work', 'General'].includes(x.k) || (['Urgent legal reminder', 'PNC meeting'].includes(x.k) && hasDiv(me, 'jdco')));
         return (
           <>
             <div className="legend cal-legend" role="group" aria-label="Show or hide categories">

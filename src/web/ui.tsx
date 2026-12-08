@@ -129,7 +129,9 @@ export function Confirm({ title, text, label, onConfirm, onClose }: { title: str
 /* ---------------- Forms ---------------- */
 type Opt = string | [string, string];
 export type Field = {
-  k: string; l: string; t?: 'text' | 'email' | 'tel' | 'date' | 'datetime' | 'select' | 'textarea' | 'money' | 'check' | 'multi' | 'url' | 'number' | 'password' | 'file' | 'h';
+  k: string; l: string; t?: 'text' | 'email' | 'tel' | 'date' | 'datetime' | 'select' | 'textarea' | 'money' | 'check' | 'multi' | 'url' | 'number' | 'password' | 'file' | 'h' | 'swatch';
+  /** Swatch only: the colour shown beside each option. */
+  colors?: Record<string, string>;
   o?: readonly Opt[]; req?: boolean; full?: boolean; help?: string; cl?: string; blank?: string | false; rows?: number;
   /** Money only: an empty box gives null ("not recorded") instead of 0. */
   nullable?: boolean;
@@ -147,6 +149,11 @@ function FieldInput({ f, v, set }: { f: Field; v: any; set: (v: any) => void }) 
   const help = f.help ? <small>{f.help}</small> : null;
   if (f.t === 'h') return <div className="fh">{f.l}</div>;
   if (f.t === 'check') return <div className={`field${f.full ? ' full' : ''}`}><span className="lbl">{f.l}</span><label className="chk"><input id={id} type="checkbox" checked={!!v} onChange={e => set(e.target.checked)} /> {f.cl ?? 'Yes'}</label>{help}</div>;
+  if (f.t === 'swatch') return <fieldset className="field full swatches"><legend className="lbl">{f.l}{f.req && <span className="req" aria-hidden="true"> *</span>}</legend><div>{opts.map(([val, txt]) => (
+    <label key={val} className={`swatch${v === val ? ' on' : ''}`} style={{ '--c': f.colors?.[val] ?? '#888' } as never}>
+      <input type="radio" name={id} value={val} checked={v === val} onChange={() => set(val)} /><span className="dot" aria-hidden="true" />{txt}
+    </label>
+  ))}</div>{help}</fieldset>;
   if (f.t === 'multi') return <div className="field full"><span className="lbl">{f.l}</span><div className="multi">{opts.map(([val, txt]) => (
     <label key={val} className="chk"><input type="checkbox" checked={(v ?? []).includes(val)} onChange={e => set(e.target.checked ? [...(v ?? []), val] : (v ?? []).filter((x: string) => x !== val))} /> {txt}</label>
   ))}</div>{help}</div>;

@@ -40,7 +40,9 @@ describe('calendar entries', () => {
 
     expect((await get(plain.email, '/api/calendar?month=2031-03')).data.canAdd).toEqual(['Staff off work', 'General']);
     expect((await get(staff.email, '/api/calendar?month=2031-03')).data.canAdd).toEqual(['Marketing', 'Staff off work', 'General']);
-    expect((await get(OWNER, '/api/calendar?month=2031-03')).data.canAdd).toHaveLength(5);
+    expect((await get(OWNER, '/api/calendar?month=2031-03')).data.canAdd).toHaveLength(6);
+    expect((await get(lawyer.email, '/api/calendar?month=2031-03')).data.canAdd).toEqual(['Staff off work', 'Urgent legal reminder', 'PNC meeting', 'General']);
+    expect((await post(plain.email, '/api/calendar/entries', entry({ category: 'PNC meeting' }))).status).toBe(403);
 
     expect((await post(plain.email, '/api/calendar/entries', entry({ category: 'Marketing' }))).status).toBe(403);
     expect((await post(plain.email, '/api/calendar/entries', entry({ category: 'Firm announcement' }))).status).toBe(403);
@@ -90,6 +92,20 @@ describe('calendar entries', () => {
     expect((await get(OWNER, `/api/calendar/entries/${id}`)).data.entry.canEdit).toBe(true);
     expect((await del(OWNER, `/api/calendar/entries/${id}`)).status).toBe(200);
     expect((await get(a.email, `/api/calendar/entries/${id}`)).status).toBe(404);
+  });
+
+  it('shows PNC meetings to JD&Co staff, from the PNC and entered by hand', async () => {
+    const lawyer = await addMember('law3', 'Member', ['jdco']);
+    const plain = await addMember('plain3', 'Member', ['accounting']);
+    const me = (await get(OWNER, '/api/me')).data.member.id;
+    expect((await post(OWNER, '/api/pncs', { name: 'Sample Prospect', status: 'Consult booked', data: { intakeStaffId: me, meetingDate: '2031-06-12', meetingTime: '25:00' } })).status).toBe(400);
+    const pnc = (await post(OWNER, '/api/pncs', { name: 'Sample Prospect', status: 'Consult booked', data: { intakeStaffId: me, meetingDate: '2031-06-12', meetingTime: '14:00' } })).data.id;
+    expect((await post(lawyer.email, '/api/calendar/entries', entry({ category: 'PNC meeting', title: 'Sample walk-in consult', startDate: '2031-06-13' }))).status).toBe(201);
+
+    const seen = await items(lawyer.email, '2031-06');
+    expect(seen.find(i => i.kind === 'PNC meeting' && !i.entryId)).toMatchObject({ date: '2031-06-12', category: 'PNC meeting', title: '14:00 Sample Prospect', link: `pnc/${pnc}` });
+    expect(seen.find(i => i.entryId)).toMatchObject({ date: '2031-06-13', category: 'PNC meeting' });
+    expect((await items(plain.email, '2031-06')).filter(i => i.category === 'PNC meeting')).toHaveLength(0);
   });
 
   it('puts urgent legal reminders due soon in the JD&Co Attention Centre', async () => {
