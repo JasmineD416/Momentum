@@ -37,6 +37,7 @@ import { TeamWorkspace } from './pages/Team';
 import { TaskTrackers } from './pages/Trackers';
 import { FaxContacts, FaxDetail, FaxList, FaxOverview, FaxReports, FaxSend, FaxSettings, PrinterIcon, useFaxUnread } from './pages/Fax';
 import { StaffUpdates } from './pages/Updates';
+import { MessageLog } from './pages/MessageLog';
 import { StudioActions, StudioCalendar, StudioDashboard, StudioDesk, StudioLibrary, StudioSettings, StudioShelf, StudioTracker } from './pages/Studio';
 import { StudioBook } from './pages/StudioBook';
 import { Corporations, TaxFilings } from './pages/Corporations';
@@ -56,7 +57,7 @@ const NAV: NavGroup[] = [
     { path: 'fax-list/outbox', label: 'Outbox' }, { path: 'fax-list/failed', label: 'Failed' }, { path: 'fax-list/drafts', label: 'Drafts' }, { path: 'fax-contacts', label: 'Contacts' },
     { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
   ] },
-  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
+  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'message-log', label: 'Message tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing Command Centre', division: 'marketing', items: [
     { heading: 'Oversight' }, { path: 'mc-dashboard', label: 'Executive dashboard' }, { path: 'mc-brands', label: 'Brand directory' }, { path: 'mc-matrix', label: 'Channel matrix' }, { path: 'mc-launches', label: 'Brand launch tracker' }, { path: 'mc-channels', label: 'Channel inventory' },
     { heading: 'Execution' }, { path: 'my-work', label: 'My work' }, { path: 'campaigns', label: 'Campaign manager' }, { path: 'mc-calendar', label: 'Content calendar' }, { path: 'mc-production', label: 'Content production' }, { path: 'approvals', label: 'Approval centre' },
@@ -93,7 +94,7 @@ const MARKETING_PAGES = ['mk-contacts', 'mk-contact', 'companies', 'opportunitie
 
 /** Screens mirror the server's rules so people never see a page they can't use (the server still checks every request). */
 function allowed(me: Me, p: string, id: string) {
-  if (['clients', 'client', 'checklist', 'pncs', 'pnc', 'file-chart', 'counsel', 'expenses', 'phone'].includes(p)) return hasDiv(me, 'jdco');
+  if (['clients', 'client', 'checklist', 'pncs', 'pnc', 'file-chart', 'counsel', 'expenses', 'phone', 'message-log', 'message'].includes(p)) return hasDiv(me, 'jdco');
   if (p === 'fax-reports' || p === 'fax-settings' || p === 'phone-settings') return hasDiv(me, 'jdco') && isAdmin(me);
   if (p.startsWith('fax')) return hasDiv(me, 'jdco');
   if (MARKETING_PAGES.includes(p) || MC_PAGES.includes(p) || OPS_PAGES.includes(p) || REPORT_PAGES.includes(p)) return hasDiv(me, 'marketing');
@@ -121,6 +122,8 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'checklist': return { active: 'clients', page: <Checklist matterId={id} /> };
     case 'pncs': return { active: 'pncs', page: <Pncs /> };
     case 'pnc': return { active: 'pncs', page: <PncDetail id={id} /> };
+    case 'message-log': return { active: 'message-log', page: <MessageLog /> };
+    case 'message': return { active: 'message-log', page: <MessageLog openId={id} /> };
     case 'file-chart': return { active: 'file-chart', page: <FileChart /> };
     case 'counsel': return { active: 'counsel', page: <Counsel /> };
     case 'expenses': return { active: 'expenses', page: <ClientExpenses /> };

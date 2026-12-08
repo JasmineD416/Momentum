@@ -197,3 +197,10 @@ export const TAX_STATUSES = ['Not started', 'Gathering records', 'With accountan
 /** Filings that need nothing more (not shown as due or overdue). Filed returns still wait for the notice of assessment. */
 export const TAX_DONE: readonly string[] = ['Filed', 'Assessed', 'Not required'];
 export const TAX_FORMS = { CRA: ['T2', 'T2 (final return)', 'T106', 'T5', 'T4'], IRS: ['1120', '1120 (final return)', '5472', '1120-S', '1065', '7004 (extension)'] } as const;
+
+/* Message tracker: incoming calls, voicemails and emails that aren't PNCs. */
+export const MESSAGE_CHANNELS = ['Phone call', 'Voicemail', 'Email', 'Text message', 'In person', 'Other'] as const;
+export const MESSAGE_FROM_TYPES = ['Client', 'Opposing counsel', 'Other lawyer or law firm', 'Court or tribunal', 'Insurance company', 'Lender or bank', 'Government', 'Vendor or supplier', 'Other'] as const;
+export const MESSAGE_STATUSES = ['Open', 'In progress', 'Responded', 'No response needed'] as const;
+export const MESSAGE_OPEN = ['Open', 'In progress'] as const;
+export const MESSAGE_RESPONSE_METHODS = ['Phone call', 'Email', 'Voicemail left', 'Text message', 'In person', 'Letter', 'Other'] as const;

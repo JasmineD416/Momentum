@@ -16,6 +16,7 @@ import { mccAlerts3 } from './mccreports';
 import { unreadThreads } from './reports';
 import { urgentLegalReminders } from './team';
 import { mccAlerts4 } from './mccintegrations';
+import { messageAlerts } from './messagelog';
 
 /**
  * The attention centre: alerts derived from work the person is allowed to see, plus personal reminders.
@@ -107,6 +108,8 @@ attention.get('/attention', async c => {
     if (due.weekly && !results.some(r => r.kind === 'weekly' && r.period_start === due.weekStart))
       alerts.push({ key: `report:weekly:${due.weekStart}`, kind: 'Staff update', title: 'Submit this week’s update', detail: `Week of ${due.weekStart}`, date: today, link: 'updates' });
   }
+  // Message tracker: calls, voicemails and emails waiting for this person to answer them.
+  if (hasFirm(m)) alerts.push(...await messageAlerts(db, m.id, today));
   // Urgent legal reminders on the team calendar, from two days before.
   for (const r of await urgentLegalReminders(db, m))
     alerts.push({ key: `cal-legal:${r.id}:${r.updated_at}`, kind: 'Urgent legal reminder', title: r.title, detail: `${r.start_date === r.end_date ? r.start_date : `${r.start_date} to ${r.end_date}`}${r.start_time ? ` at ${r.start_time}` : ''}`, date: r.start_date, link: 'calendar' });
