@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BILLING_CYCLES, BRANDS, CURRENCIES, PROGRAM_STATUSES, PROGRAM_VISIBILITY } from '../../shared/constants';
 import { api } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { businessToday, fmtDate, money } from '../format';
 import { hasDiv, isAdmin, memberOptions, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast } from '../ui';
@@ -36,6 +37,7 @@ export function Programs() {
           ]} />
       )}</Loaded>
       {editing && <FormModal title={editing === 'new' ? 'Add marketing program' : 'Edit program'} onClose={() => setEditing(null)}
+        note={editing !== 'new' ? <DeleteRecord type="program" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         initial={editing === 'new' ? { status: 'Active', visibility: 'general', currency: 'CAD', accountOwnerId: me.id } : editing}
         fields={[
           { k: 'provider', l: 'Program or provider', req: true }, { k: 'brand', l: 'Business using it', t: 'select', o: BRANDS }, { k: 'purpose', l: 'Purpose', full: true },

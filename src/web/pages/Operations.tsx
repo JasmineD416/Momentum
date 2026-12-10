@@ -5,7 +5,9 @@ import {
 } from '../../shared/mcc';
 import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
+import { DeleteRecord } from '../DeleteRecord';
 import { go, href } from '../router';
+import { isOwner, useSession } from '../session';
 import { DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
 import { CampaignResults } from './Campaigns';
 import { ObjectivesPanel } from './Analytics';
@@ -71,7 +73,8 @@ function TaskForm({ me, task, campaignId, brandId, siblings, onClose, onDone }: 
   ];
   const initial = task ? { ...task, dependsOn: (task.dependsOn ?? []).map((d: J) => d.id), effortHours: task.effortHours ?? '' } : { priority: 'Normal', required: true, brandId: brandId ?? '', dependsOn: [] };
   return (
-    <FormModal title={task ? 'Edit task' : 'Add a task'} fields={fields} initial={initial} onClose={onClose} onSubmit={async v => {
+    <FormModal title={task ? 'Edit task' : 'Add a task'} fields={fields} initial={initial} onClose={onClose}
+      note={task ? <DeleteRecord type="mc-task" id={task.id} onDone={() => { onClose(); onDone(); }} /> : undefined} onSubmit={async v => {
       const payload = {
         title: v.title, campaignId: task?.campaignId ?? campaignId ?? null, deliverableId: task?.deliverableId ?? null, brandId: v.brandId || task?.brandId || null,
         assigneeId: v.assigneeId || null, reviewerId: v.reviewerId || null, priority: v.priority, dueDate: v.dueDate ?? '', effortHours: v.effortHours === '' || v.effortHours == null ? null : Number(v.effortHours),
@@ -369,6 +372,7 @@ export function CampaignPage({ id }: { id: string }) {
               {can.decide && pending && <button className="btn primary" onClick={() => setModal('decide')}>Decide</button>}
               {stageActions(ca, can).map(a => <button key={a.to + a.label} className={`btn ${a.primary ? 'primary' : 'ghost'}${a.danger ? ' danger' : ''}`} onClick={() => setAct(a)}>{a.label}</button>)}
               {can.edit && !['Completed', 'Cancelled', 'Archived'].includes(ca.stage) && <button className="btn ghost" onClick={() => setModal('edit')}>Edit</button>}
+              <DeleteRecord type="campaign" id={ca.id} small={false} onDone={() => go('campaigns')} />
             </>} />
           {x.legal.length > 0 && <div className="warnbox"><b>Legal marketing gate:</b> {x.legal.join(' ')}</div>}
           {ca.stage === 'Blocked' && <div className="warnbox"><b>Blocked:</b> {ca.blockedReason}</div>}
@@ -508,7 +512,8 @@ export function ContentPage({ id }: { id: string }) {
         <>
           <PageHead title={co.title} crumb={co.campaignId ? <a href={href(`campaign/${co.campaignId}`)}>{co.campaignName}</a> : <a href={href('mc-production')}>Content production</a>}
             sub={<>{co.brandPath} · {co.status}{co.sensitive.length > 0 && <> · <Pill cls="warn">Needs compliance review: {co.sensitive.join(', ')}</Pill></>}</>}
-            actions={x.canEdit && <><button className="btn ghost" onClick={() => setModal('edit')}>Edit brief</button>{co.status === 'Active' && <button className="btn primary" onClick={() => setModal('add')}>Add channel deliverable</button>}</>} />
+            actions={<>{x.canEdit && <><button className="btn ghost" onClick={() => setModal('edit')}>Edit brief</button>{co.status === 'Active' && <button className="btn primary" onClick={() => setModal('add')}>Add channel deliverable</button>}</>}
+              <DeleteRecord type="mc-content" id={co.id} small={false} onDone={() => go(co.campaignId ? `campaign/${co.campaignId}` : 'mc-production')} /></>} />
           <section className="card"><h3>Brief</h3>
             <DefList items={[['Audience', co.audience], ['Purpose', co.purpose], ['Core message', co.coreMessage], ['Call to action', co.cta], ['Format', co.format],
               ['Proposed date', co.proposedDate && fmtDate(co.proposedDate)], ['Owner', co.ownerName], ['Writer', co.writerName], ['Designer / editor', co.designerName], ['Sources', co.sources]]} />
@@ -536,6 +541,7 @@ export function ContentPage({ id }: { id: string }) {
 function DeliverableCard({ dl, me, onChange, toast }: { dl: J; me?: McMe; onChange: () => void; toast: (t: string) => void }) {
   const [modal, setModal] = useState<'' | 'version' | 'request' | 'schedule' | 'published' | 'fail' | 'retry' | 'results' | 'cancel' | 'edit' | 'versions'>('');
   const [decide, setDecide] = useState<J | null>(null);
+  const owner = isOwner(useSession().me);
   const cur = dl.versions[0];
   const s = dl.stage;
   const act = (action: string, extra: J = {}) => api.post(`/api/mcc/deliverables/${dl.id}/action`, { action, rev: dl.rev, ...extra }).then(() => { toast('Saved.'); onChange(); });
@@ -570,7 +576,9 @@ function DeliverableCard({ dl, me, onChange, toast }: { dl: J; me?: McMe; onChan
         {s === 'Failed' && <button className="btn sm" onClick={() => setModal('retry')}>Retry</button>}
         <button className="btn sm ghost" onClick={() => setModal('edit')}>Owner and due date</button>
         <button className="btn sm ghost danger" onClick={() => setModal('cancel')}>Cancel</button>
+        <DeleteRecord type="mc-deliverable" id={dl.id} onDone={onChange} />
       </div>}
+      {closed && owner && <div className="mc-acts"><DeleteRecord type="mc-deliverable" id={dl.id} onDone={onChange} /></div>}
       {(s === 'Published – verified' || s === 'Performance reviewed') && <div className="mc-acts"><button className="btn sm" onClick={() => setModal('results')}>{dl.results ? 'Update results' : 'Record results'}</button></div>}
       {pending.length > 0 && <p className="muted" style={{ fontSize: 12 }}>Changing the copy now replaces version {dl.version}; its pending reviews stop counting.</p>}
 

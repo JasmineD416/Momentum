@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MESSAGE_CHANNELS, MESSAGE_FROM_TYPES, MESSAGE_OPEN, MESSAGE_RESPONSE_METHODS } from '../../shared/constants';
 import { nyDate } from '../../shared/time';
 import type { AppEnv } from '../env';
-import { checkStaff, requireAdmin, requireFirm } from '../policy';
+import { checkStaff, requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, fail, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 /**
@@ -110,7 +110,7 @@ messageLog.post('/:id/answer', async c => {
 
 /** Administrators can delete a message logged by mistake. */
 messageLog.delete('/:id', async c => {
-  requireAdmin(c);
+  requireOwner(c);
   const db = c.env.DB, id = c.req.param('id');
   const cur = await db.prepare('SELECT channel, from_name FROM message_log WHERE id = ?').bind(id).first<Record<string, string>>();
   if (!cur) fail(404, 'Message not found.');

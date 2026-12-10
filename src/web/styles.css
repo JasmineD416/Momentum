@@ -542,3 +542,11 @@ fieldset.swatches > div{display:flex;flex-wrap:wrap;gap:6px}
 .ps-vfile{padding:6px 0 4px}
 .ps-fb-h{font-size:14px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .ps-attach{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0;font-size:13px}
+
+/* Permanent delete (Jasmine only) */
+.btn.danger-solid{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn.danger-solid:hover{filter:brightness(.92)}
+.del-list{margin:0 0 10px;padding-left:20px}
+.form-note:empty{display:none}
+.form-note .btn{margin-top:4px}
+.form-note .dlg{font-size:14px;color:var(--ink)}

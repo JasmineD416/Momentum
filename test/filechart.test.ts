@@ -137,7 +137,8 @@ describe('File chart', () => {
     expect(csv.data.text).toContain('Active,"New, Fay"');
 
     expect((await call(MEMBER, 'POST', `/api/file-chart/${id}/delete`, {})).status).toBe(403);
-    expect((await call(STAFF, 'POST', `/api/file-chart/${id}/delete`, {})).status).toBe(200);
+    expect((await call(STAFF, 'POST', `/api/file-chart/${id}/delete`, {})).status).toBe(403);
+    expect((await call(OWNER, 'POST', `/api/file-chart/${id}/delete`, {})).status).toBe(200);
     expect((await call(STAFF, 'GET', '/api/file-chart?section=all')).data.rows.some((r: Json) => r.id === id)).toBe(false);
   });
 });

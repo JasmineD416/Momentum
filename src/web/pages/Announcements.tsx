@@ -3,6 +3,7 @@ import { api } from '../api';
 import { fmtDateTime } from '../format';
 import { isAdmin, useSession } from '../session';
 import { Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Announcement = {
   id: string; title: string; body: string; pinned: number; status: string; postedBy: string | null; postedByName: string | null; postedAt: string; updatedAt: string;
@@ -58,7 +59,7 @@ export function Announcements() {
       )}</Loaded>
       {editing && <FormModal title={editing === 'new' ? 'Post announcement' : 'Edit announcement'} onClose={() => setEditing(null)} submitLabel={editing === 'new' ? 'Post' : 'Save'}
         initial={editing === 'new' ? { pinned: false } : { ...editing, pinned: !!editing.pinned }}
-        note={editing === 'new' ? 'Everyone with Momentum access will see it, with an alert until they mark it read.' : 'Editing doesn’t alert people again.'}
+        note={editing === 'new' ? 'Everyone with Momentum access will see it, with an alert until they mark it read.' : <>Editing doesn’t alert people again. <DeleteRecord type="announcement" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /></>}
         fields={[
           { k: 'title', l: 'Title', req: true, full: true },
           { k: 'body', l: 'Message', t: 'textarea', rows: 8 },

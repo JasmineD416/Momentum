@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { divisionName } from '../../shared/constants';
 import { api, ApiError } from '../api';
 import { DataTable, FormModal, Loaded, PageHead, Status, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Contact = { id: string; division: string; name: string; organization: string; role: string; email: string; phone: string; city: string; ownerId: string | null; ownerName: string | null; nextAction: string; followUp: string; status: string; notes: string; rev: number; propertyIds?: string[] };
 type PropertyLite = { id: string; name: string; status: string };
@@ -51,6 +52,7 @@ export function DivisionContacts({ division }: { division: string }) {
       }}</Loaded>
       {editing && <FormModal title={editing === 'new' ? `Add ${name} contact` : 'Edit contact'} onClose={() => setEditing(null)}
         initial={editing === 'new' ? { status: 'Active', propertyIds: forProperty ? [forProperty] : [] } : { ...editing, propertyIds: editing.propertyIds ?? [] }}
+        note={editing !== 'new' ? <DeleteRecord type="contact" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         fields={[
           { k: 'name', l: 'Name', req: true }, { k: 'organization', l: withCity ? 'Company' : 'Organization' }, { k: 'role', l: withCity ? 'Service or role' : 'Role or title', help: withCity ? 'e.g. "Plumber", "Snow removal", "Hydro".' : undefined },
           { k: 'email', l: 'Email', t: 'email' }, { k: 'phone', l: 'Phone', t: 'tel' },

@@ -5,6 +5,7 @@ import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { href } from '../router';
 import { isAdmin, memberOptions, useSession } from '../session';
 import { Confirm, DataTable, Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 /** Accounting › Corporations chart (Active / Inactive / Closed) and the income tax filing tracker (CRA and IRS). */
 
@@ -98,7 +99,7 @@ function CorpForm({ corp, onClose, onSaved }: { corp?: Corp; onClose: () => void
   return (
     <>
       <FormModal title={corp ? `Edit: ${corp.name}` : 'Add corporation'} fields={fields} initial={initial} onClose={onClose}
-        note={corp && isAdmin(me) ? <button type="button" className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={() => setRemoving(true)}>Remove corporation</button> : undefined}
+        note={corp ? <DeleteRecord type="corporation" id={corp.id} onDone={() => { onSaved(); onClose(); }} /> : undefined}
         onSubmit={async v => {
           const day = Number(v.fyeDay);
           if ((v.fyeMonth && !v.fyeDay) || (!v.fyeMonth && v.fyeDay) || (v.fyeDay && !(day >= 1 && day <= 31))) throw new Error('Give the fiscal year end as a month and a day (1–31).');
@@ -178,7 +179,7 @@ export function TaxFilings() {
         );
       }}</Loaded>
       {editing && <FilingForm filing={editing === 'new' ? undefined : editing} corps={corps.data?.corporations ?? []} staff={staff} onClose={() => setEditing(null)} onSaved={() => list.reload()}
-        onRemove={editing !== 'new' ? () => setRemoving(editing) : undefined} />}
+        onRemove={() => list.reload()} />}
       {removing && <Confirm title="Remove this filing?" label="Remove" onClose={() => setRemoving(null)} text={<>The {removing.authority} {removing.form} for {removing.corporationName} (year ending {fmtDate(removing.yearEnd)}) will be deleted. Use this only for an entry made by mistake.</>}
         onConfirm={async () => { await api.post(`/api/accounting/tax-filings/${removing.id}/delete`); toast('Filing removed.'); list.reload(); }} />}
     </>
@@ -209,7 +210,7 @@ function FilingForm({ filing, corps, staff, onClose, onSaved, onRemove }: { fili
     <FormModal title={filing ? `${filing.corporationName}: ${filing.authority} ${filing.form}` : 'Add filing'} fields={fields} onClose={onClose}
       initial={filing ? { ...filing, ownerId: filing.ownerId ?? '' } : { status: 'Not started', form: '' }}
       live={v => (v.formPick && v.formPick !== v.form ? <p className="note">Return will be saved as <b>{v.formPick}</b>. {auth(v) === 'IRS' && TAX_FORMS.CRA.includes(v.formPick as never) ? 'That’s a CRA return, but this corporation files with the IRS.' : ''}</p> : null)}
-      note={onRemove && isAdmin(me) ? <button type="button" className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={() => { onClose(); onRemove(); }}>Remove filing</button> : undefined}
+      note={filing ? <DeleteRecord type="tax-filing" id={filing.id} onDone={() => { onClose(); onRemove?.(); }} /> : undefined}
       onSubmit={async v => {
         const form = v.formPick || v.form;
         if (!form) throw new Error('Return is required.');

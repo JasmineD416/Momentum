@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { api, ApiError, qs } from '../api';
 import { businessToday, clientName, fmtDate } from '../format';
 import { go, href } from '../router';
-import { memberOptions, pickName, useSession } from '../session';
+import { isOwner, memberOptions, pickName, useSession } from '../session';
 import { Confirm, DataTable, DefList, Empty, Ext, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field } from '../ui';
 
 /**
@@ -500,6 +500,7 @@ const Step = ({ done, label, when, bad }: { done: boolean; label: string; when?:
 /* ---------------- Contacts ---------------- */
 export function FaxContacts() {
   const toast = useToast();
+  const { me } = useSession();
   const list = useLoad(() => api.get<{ contacts: Contact[]; categories: string[] }>('/api/fax/contacts'), []);
   const [editing, setEditing] = useState<Contact | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Contact | null>(null);
@@ -522,7 +523,7 @@ export function FaxContacts() {
               { label: 'Category', render: c => c.category || '—' }, { label: 'Jurisdiction', render: c => c.jurisdiction || '—' },
               { label: 'Verified', render: c => !c.lastVerified ? <Pill cls="warn">Check number</Pill> : c.lastVerified < yearAgo ? <><Pill cls="warn">Check number</Pill><div className="muted">{fmtDate(c.lastVerified)}</div></> : fmtDate(c.lastVerified) },
               { label: 'Faxes', num: true, render: c => c.faxCount },
-              { label: '', render: c => <div className="acts-cell"><button className="btn sm" onClick={() => setEditing(c)}>Edit</button><button className="btn sm ghost" onClick={() => setDeleting(c)}>Delete</button></div> },
+              { label: '', render: c => <div className="acts-cell"><button className="btn sm" onClick={() => setEditing(c)}>Edit</button>{isOwner(me) && <button className="btn sm danger-ghost" onClick={() => setDeleting(c)}>Delete permanently</button>}</div> },
             ]} />
           {editing && <FormModal title={editing === 'new' ? 'Add fax contact' : 'Edit fax contact'} onClose={() => setEditing(null)}
             initial={editing === 'new' ? {} : { ...editing, fax: faxNumber(editing.fax), altFax: editing.altFax ? faxNumber(editing.altFax) : '' }}

@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { ATTEMPT_METHODS, ATTEMPT_OUTCOMES, PNC_CONTACT_METHODS, PNC_EDITABLE_STATUSES, URGENCIES } from '../../shared/constants';
 import type { AppEnv } from '../env';
-import { checkStaff, requireAdmin, requireFirm } from '../policy';
+import { checkStaff, requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, dateStr, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 export const pncs = new Hono<AppEnv>();
@@ -148,7 +148,7 @@ pncs.get('/:id/referral-summary', async c => {
 
 /** Administrators can delete a PNC with its contact attempts and history. Calls stay in the call log, unlinked; a client file opened from it is kept. */
 pncs.delete('/:id', async c => {
-  requireAdmin(c);
+  requireOwner(c);
   const db = c.env.DB, id = c.req.param('id');
   const p = await db.prepare('SELECT name FROM pncs WHERE id = ?').bind(id).first<Record<string, string>>();
   if (!p) fail(404, 'PNC not found.');

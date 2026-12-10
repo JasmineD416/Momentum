@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { EMAIL_BRANDS, checkMailing, emailBrandName, renderEmail, type Check, type MailContent, type Sender } from '../../shared/email';
 import { api } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { fmtDateTime } from '../format';
 import { go, href } from '../router';
 import { hasDiv, isAdmin, useSession } from '../session';
@@ -110,6 +111,7 @@ export function MailingDetail({ id }: { id: string }) {
             {isAdmin(me) && x.mailing.status === 'Sending' && <button className="btn" onClick={() => setConfirm('pause')}>Pause</button>}
             {isAdmin(me) && x.mailing.status === 'Paused' && <button className="btn primary" onClick={() => setConfirm('resume')}>Resume</button>}
             {isAdmin(me) && ['Scheduled', 'Sending', 'Paused'].includes(x.mailing.status) && <button className="btn danger" onClick={() => setConfirm('cancel')}>{x.mailing.status === 'Scheduled' ? 'Unschedule' : 'Cancel the rest'}</button>}
+            <DeleteRecord type="mailing" id={x.mailing.id} small={false} onDone={() => go('mailings')} />
           </>} />
         {!x.providerReady && <SetupBanner />}
         {x.mailing.status === 'Paused' && x.mailing.pauseReason && <p className="warnbox">{x.mailing.pauseReason}</p>}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BRANDS, CURRENCIES, PIPELINE_NAMES, PIPELINES, isClosedStage, type Pipeline } from '../../shared/constants';
 import { api } from '../api';
 import { businessToday, fmtDate, money } from '../format';
+import { DeleteRecord } from '../DeleteRecord';
 import { href } from '../router';
 import { memberOptions, useSession } from '../session';
 import { DataTable, FormModal, Loaded, Modal, PageHead, Status, useLoad, useToast } from '../ui';
@@ -24,7 +25,7 @@ function OppForm({ opp, pipeline, onClose, onSaved }: { opp?: Opp; pipeline: Pip
   return (
     <FormModal title={opp ? 'Edit opportunity' : `New ${p} opportunity`} onClose={onClose}
       initial={opp ?? { stage: PIPELINES[p].stages[0], ownerId: me.id, currency: 'CAD', probability: '10' }}
-      note="Won sets probability to 100% and Lost to 0%. Values describe the pipeline; they don’t mean payment was received."
+      note={<>Won sets probability to 100% and Lost to 0%. Values describe the pipeline; they don’t mean payment was received.{opp && <> <DeleteRecord type="opportunity" id={opp.id} onDone={() => { onClose(); onSaved(); }} /></>}</>}
       fields={[
         { k: 'title', l: 'Opportunity', req: true, full: true },
         { k: 'stage', l: 'Stage', t: 'select', blank: false, o: PIPELINES[p].stages },

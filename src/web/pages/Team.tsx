@@ -5,6 +5,7 @@ import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { href } from '../router';
 import { hasDiv, isAdmin, memberOptions, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Task = {
   id: string; title: string; brand: string; workType: string; assignees: { id: string; name: string }[]; assigneeIds: string[]; dueDate: string; priority: string; brief: string;
@@ -73,7 +74,7 @@ export function TeamWorkspace() {
       {feedback && <FeedbackDialog task={feedback} onClose={() => setFeedback(null)} onChanged={() => list.reload()} />}
       {editing && <FormModal title={editing === 'new' ? 'Add team work' : 'Edit team work'} onClose={() => setEditing(null)}
         initial={editing === 'new' ? { status: 'Planned', priority: 'Normal', assigneeIds: [me.id] } : editing}
-        note={admin ? undefined : 'Only an administrator can approve or publish work.'}
+        note={<>{admin ? null : 'Only an administrator can approve or publish work. '}{editing !== 'new' && <DeleteRecord type="task" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} />}</>}
         fields={[
           { k: 'title', l: 'Title', req: true, full: true }, { k: 'brand', l: 'Brand', t: 'select', o: BRANDS }, { k: 'workType', l: 'Work type', t: 'select', o: WORK_TYPES },
           { k: 'dueDate', l: 'Due or publication date', t: 'date' },

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { PUB_CLOSED, PUB_COUNTRIES, PUB_PRIORITIES, PUB_STATUS_NAMES } from '../../shared/constants';
 import { api } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { businessToday, fmtDate, fmtDateTime, fmtMonth, money } from '../format';
 import { go, href } from '../router';
 import { isAdmin, useSession } from '../session';
@@ -229,7 +230,7 @@ export function StudioShelf() {
         if (standalone.books.size) groups.push(standalone);
         return groups.map(g => (
           <section key={g.id || 'standalone'} className="card ps-series" style={{ borderTopColor: g.accent || 'var(--ps-purple)' }}>
-            <div className="ps-series-head"><h2><Dot c={g.accent} /> {g.name}</h2>{g.id && <button className="btn sm" onClick={() => setForm({ kind: 'book', seriesId: g.id })}>Add book</button>}</div>
+            <div className="ps-series-head"><h2><Dot c={g.accent} /> {g.name}</h2>{g.id && <div className="row"><button className="btn sm" onClick={() => setForm({ kind: 'book', seriesId: g.id })}>Add book</button><DeleteRecord type="series" id={g.id} onDone={reload} /></div>}</div>
             {!g.books.size && <Empty>No books in this series yet.</Empty>}
             {[...g.books.values()].map(eds => {
               const b = eds[0];
@@ -295,6 +296,7 @@ export function StudioShelf() {
         initial={{ status: 'Concept / Planned' }} fields={[{ k: 'status', l: 'Starting status', t: 'select', blank: false, o: createStatuses }]}
         onSubmit={async v => { const r = await api.post<{ id: string }>(`/api/studio/versions/${form.versionId}/editions`, v); toast('New edition created.'); go(`studio-book/${r.id}`); }} />}
       {form?.kind === 'book-edit' && <FormModal title={`Edit book: ${form.book.bookCode}`} size="narrow" onClose={() => setForm(null)}
+        note={<DeleteRecord type="book" id={form.book.bookId} onDone={() => { setForm(null); reload(); }} />}
         initial={{ title: form.book.title, sequence: form.book.sequence ?? '', legal: !!form.book.legal, seriesId: form.book.seriesId ?? '' }}
         fields={[{ k: 'title', l: 'Title', req: true, full: true }, { k: 'seriesId', l: 'Series', t: 'select', blank: 'None (standalone)', o: (meta.data?.series ?? []).map(x => [x.id, x.name] as [string, string]) },
           { k: 'sequence', l: 'Number in series', t: 'number' }, { k: 'legal', l: 'Legal publication', t: 'check', cl: 'Track legal review dates' }]}

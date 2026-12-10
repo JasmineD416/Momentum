@@ -5,6 +5,7 @@ import { businessToday, clientName, fmtDate, fmtMonth, money } from '../format';
 import { href } from '../router';
 import { isAdmin, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Expense = { id: string; matterId: string; clientId: string; fileNumber: string; lastName: string; firstName: string; date: string; provider: string; description: string; category: string; reference: string; currency: string; amountCents: number; hstCents: number; payStatus: string; paidDate: string; payMethod: string; bookStatus: string; batchRef: string; receipt: string; notes: string; state: string; voidReason: string; createdBy: string; rev: number };
 type Totals = Record<string, { amountCents: number; hstCents: number; totalCents: number }>;
@@ -73,6 +74,7 @@ export function ClientExpenses() {
       }}</Loaded>
       {editing && <FormModal title={editing === 'new' ? 'Add client expense' : 'Edit expense'} fields={fields} onClose={() => setEditing(null)}
         initial={editing === 'new' ? { date: businessToday(), currency: 'CAD', payStatus: 'Unpaid', bookStatus: 'Not submitted', matterId } : editing}
+        note={editing !== 'new' ? <DeleteRecord type="expense" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         onSubmit={async v => {
           const payload = { scope: 'client', matterId: v.matterId, date: v.date, provider: v.provider, description: v.description ?? '', category: v.category ?? '', reference: v.reference ?? '', currency: v.currency, amountCents: v.amountCents, hstCents: v.hstCents ?? 0, payStatus: v.payStatus, paidDate: v.paidDate ?? '', payMethod: v.payMethod ?? '', bookStatus: v.bookStatus, batchRef: v.batchRef ?? '', receipt: v.receipt ?? '', notes: v.notes ?? '' };
           if (editing === 'new') await api.post('/api/expenses', payload); else await api.patch(`/api/expenses/${editing.id}`, { ...payload, rev: editing.rev });

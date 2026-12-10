@@ -3,7 +3,7 @@ import { MESSAGE_CHANNELS, MESSAGE_FROM_TYPES, MESSAGE_RESPONSE_METHODS } from '
 import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { go } from '../router';
-import { isAdmin, memberOptions, useSession } from '../session';
+import { isAdmin, memberOptions, useSession, isOwner } from '../session';
 import { Confirm, DataTable, DefList, FormModal, Loaded, Modal, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
 
 type Msg = {
@@ -59,7 +59,7 @@ export function MessageLog({ openId }: { openId?: string }) {
       )}</Loaded>
 
       {form && <MessageForm msg={form.msg} onClose={() => setForm(null)} onSaved={() => { setForm(null); reload(); }} />}
-      {open && !form && !answering && <MessageView id={open} admin={isAdmin(me)} onClose={close}
+      {open && !form && !answering && <MessageView id={open} admin={isAdmin(me)} owner={isOwner(me)} onClose={close}
         onEdit={m => setForm({ msg: m })} onAnswer={m => setAnswering(m)} onChanged={reload} onDeleted={() => { close(); reload(); }} />}
       {answering && <AnswerForm msg={answering} onClose={() => setAnswering(null)} onSaved={() => { setAnswering(null); reload(); }} />}
     </>
@@ -119,8 +119,8 @@ function AnswerForm({ msg, onClose, onSaved }: { msg: Msg; onClose: () => void; 
   );
 }
 
-function MessageView({ id, admin, onClose, onEdit, onAnswer, onChanged, onDeleted }: {
-  id: string; admin: boolean; onClose: () => void; onEdit: (m: Msg) => void; onAnswer: (m: Msg) => void; onChanged: () => void; onDeleted: () => void;
+function MessageView({ id, admin, owner, onClose, onEdit, onAnswer, onChanged, onDeleted }: {
+  id: string; admin: boolean; owner: boolean; onClose: () => void; onEdit: (m: Msg) => void; onAnswer: (m: Msg) => void; onChanged: () => void; onDeleted: () => void;
 }) {
   const toast = useToast();
   const d = useLoad(() => api.get<{ message: Msg }>(`/api/message-log/${id}`), [id]);
@@ -130,7 +130,7 @@ function MessageView({ id, admin, onClose, onEdit, onAnswer, onChanged, onDelete
   return (
     <>
       <Modal title={m ? `${m.channel} from ${m.fromName}` : 'Message'} onClose={onClose} footer={<>
-        {m && admin && <button type="button" className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete</button>}
+        {m && owner && <button type="button" className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete permanently</button>}
         {m && <button type="button" className="btn" onClick={() => onEdit(m)}>{isOpen ? 'Edit' : 'Edit or reopen'}</button>}
         {m && isOpen && <button type="button" className="btn primary" onClick={() => onAnswer(m)}>Mark answered</button>}
         {m && !isOpen && <button type="button" className="btn primary" onClick={onClose}>Close</button>}

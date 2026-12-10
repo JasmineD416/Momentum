@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ASSET_TYPES, LAUNCH_ITEMS, SPECIALIST_KINDS, specialistKind, type SpecialistKind } from '../../shared/mcc';
 import { api } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field } from '../ui';
@@ -329,6 +330,7 @@ function AssetModal({ id, me, brandsOpts, onClose, onChange }: { id: string; me?
             {s.canEdit && s.status !== 'Archived' && <button className="btn sm" onClick={() => setModal('version')}>New version</button>}
             {s.canEdit && <button className="btn sm ghost" onClick={() => setModal('edit')}>Edit details</button>}
             {isEditor(me) && (s.status === 'Archived' ? <button className="btn sm ghost" onClick={() => act('restore')}>Restore</button> : <button className="btn sm ghost danger" onClick={() => setModal('archive')}>Archive</button>)}
+            <DeleteRecord type="mc-asset" id={s.id} onDone={() => { onClose(); onChange(); }} />
           </div>
           {s.status === 'Draft' && !s.canApprove && <p className="muted" style={{ fontSize: 13 }}>Waiting for approval{['Logo', 'Colour palette', 'Font', 'Tagline', 'Disclaimer'].includes(s.assetType) ? ' by the executive (brand identity and disclaimers)' : ''}.</p>}
           <h4>Versions</h4>
@@ -577,6 +579,7 @@ export function ReportPage({ id }: { id: string }) {
               {x.isExecutive && r.status === 'Submitted' && <button className="btn primary" onClick={() => setModal('decide')}>Approve or return</button>}
               <button className="btn ghost" onClick={() => api.download(`/api/mcc/reports/${id}/csv`, `marketing-report-${r.period}.csv`).catch(e => toast((e as Error).message))}>Export CSV</button>
               <button className="btn ghost" onClick={() => window.print()}>Print / PDF</button>
+              <DeleteRecord type="mc-report" id={r.id} small={false} onDone={() => go('mc-reports')} />
             </>} />
           {r.status === 'Returned' && <div className="warnbox"><b>Returned:</b> {r.decisionComment}</div>}
           {r.status === 'Approved' && <div className="infobox">Approved by {r.decidedByName}, {fmtDateTime(r.decidedAt)}{r.decisionComment ? `: “${r.decisionComment}”` : ''}. These figures no longer change.</div>}

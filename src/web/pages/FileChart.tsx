@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { api } from '../api';
 import { businessToday, fmtDate, money } from '../format';
 import { href } from '../router';
-import { isAdmin, memberOptions, useSession } from '../session';
+import { isAdmin, memberOptions, useSession, isOwner } from '../session';
 import { Confirm, DataTable, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
 
 /** JD&Co master file chart: every file, grouped as the firm's spreadsheet was, with litigation steps, next action, deadline and fees. */
@@ -59,7 +59,7 @@ function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: Secti
           const out = n(v.feesCents) + n(v.taxCents) - n(v.paymentsCents);
           return Number.isNaN(out) ? null : <p className="note">Outstanding fees + tax: <b>{money(out, String(v.currency || 'CAD'))}</b></p>;
         }}
-        note={row && isAdmin(me) ? <button type="button" className="btn sm danger-ghost" onClick={() => setRemoving(true)}>Delete from chart</button> : undefined}
+        note={row && isOwner(me) ? <button type="button" className="btn sm danger-ghost" onClick={() => setRemoving(true)}>Delete permanently</button> : undefined}
         onSubmit={async v => {
           const payload: Record<string, unknown> = {};
           for (const k of KEYS) payload[k] = k.endsWith('Cents') ? v[k] ?? null : k === 'ownerId' ? v[k] || null : v[k] ?? '';
@@ -160,7 +160,7 @@ export function FileChart() {
               { label: 'Outstanding', num: true, render: r => (r.outstandingCents == null ? '—' : <>{money(r.outstandingCents, r.currency)}{r.payer && <div className="muted">{r.payer}</div>}</>) },
               { label: 'Check', render: r => <Pill cls={r.verification === 'Verified' ? 'ok' : 'warn'}>{r.verification}</Pill> },
               { label: 'Sources', render: r => <>{r.boxLink && <div><a href={r.boxLink} target="_blank" rel="noreferrer noopener">Box</a></div>}{r.emailLink && <div><a href={r.emailLink} target="_blank" rel="noreferrer noopener">Email</a></div>}{!r.boxLink && !r.emailLink && '—'}</> },
-              ...(admin ? [{ label: '', render: (r: Row) => <button type="button" className="btn sm danger-ghost" aria-label={`Delete ${r.clientMatter}`} onClick={() => setDeleting(r)}>Delete</button> }] : []),
+              ...(isOwner(me) ? [{ label: '', render: (r: Row) => <button type="button" className="btn sm danger-ghost" aria-label={`Delete ${r.clientMatter}`} onClick={() => setDeleting(r)}>Delete</button> }] : []),
             ]} />
         </>
       )}</Loaded>

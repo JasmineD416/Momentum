@@ -81,12 +81,13 @@ describe('message tracker', () => {
     expect((await alerts(lawyer.email))[0].kind).toBe('Message for you');
   });
 
-  it('lets only administrators delete a message', async () => {
+  it('lets only Jasmine delete a message', async () => {
     const staff = await addMember('Member', ['jdco']);
     const admin = await addMember('Administrator', ['jdco']);
     const id = (await post(staff.email, '/api/message-log', msg(staff.id, { channel: 'Email', email: 'sender@example.test' }))).data.id;
     expect((await del(staff.email, `/api/message-log/${id}`)).status).toBe(403);
-    expect((await del(admin.email, `/api/message-log/${id}`)).status).toBe(200);
+    expect((await del(admin.email, `/api/message-log/${id}`)).status).toBe(403);
+    expect((await del(OWNER, `/api/message-log/${id}`)).status).toBe(200);
     expect((await get(staff.email, `/api/message-log/${id}`)).status).toBe(404);
   });
 });

@@ -4,6 +4,7 @@ import { api } from '../api';
 import { fmtDate, money } from '../format';
 import { go, href } from '../router';
 import { DataTable, DefList, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Property = {
   id: string; name: string; address: string; ownership: string; currency: string;
@@ -65,6 +66,7 @@ function PropertyForm({ editing, onClose, onSaved }: { editing: Property | 'new'
   const initial: Values = editing === 'new' ? { sold: false, currency: 'CAD' } : { ...editing, sold: isFormer(editing) };
   return (
     <FormModal title={editing === 'new' ? 'Add property' : 'Edit property'} onClose={onClose} initial={initial} fields={PROPERTY_FIELDS}
+      note={editing !== 'new' ? <DeleteRecord type="property" id={editing.id} onDone={() => { location.hash = href('properties'); }} /> : undefined}
       onSubmit={async v => {
         if (!v.sold && (v.soldDate || (v.soldPriceCents !== null && v.soldPriceCents !== undefined))) throw new Error('Tick Sold, or clear the sold date and price.');
         const payload = propertyPayload(v, statusFor(!!v.sold, editing === 'new' ? undefined : editing.status));
@@ -188,6 +190,7 @@ export function PropertyDetail({ id }: { id: string }) {
 
         {tenant && <FormModal title={tenant === 'new' ? 'Add tenant' : 'Edit tenant'} onClose={() => setTenant(null)}
           initial={tenant === 'new' ? { status: 'Current', rentFrequency: 'Monthly' } : tenant} fields={TENANT_FIELDS}
+          note={tenant !== 'new' ? <DeleteRecord type="tenant" id={tenant.id} onDone={() => { setTenant(null); data.reload(); }} /> : undefined}
           onSubmit={async v => {
             const payload = {
               name: v.name, unit: v.unit ?? '', email: v.email ?? '', phone: v.phone ?? '', emergencyContact: v.emergencyContact ?? '',

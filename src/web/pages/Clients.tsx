@@ -5,6 +5,7 @@ import { clientName, fmtDate, money } from '../format';
 import { go, href } from '../router';
 import { isAdmin, memberOptions, useSession } from '../session';
 import { Confirm, DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 import { CallList } from './Phone';
 import { ClientFaxHistory } from './Fax';
 
@@ -81,6 +82,7 @@ export function MatterForm({ matter, clientId, onClose, onSaved }: { matter?: Ma
   ];
   return (
     <FormModal title={matter ? `Edit ${matter.fileNumber}` : 'Add matter'} fields={fields} onClose={onClose}
+      note={matter ? <DeleteRecord type="matter" id={matter.id} onDone={() => { onClose(); onSaved(); }} /> : undefined}
       initial={matter ?? { status: 'Open', lawyerId: counsel.data.counsel.find(l => l.name === 'Jasmine Daya')?.id ?? '' }}
       onSubmit={async (v: Values) => {
         const payload = { clientId, fileNumber: v.fileNumber, caseType: v.caseType, lossDate: v.lossDate ?? '', lawyerId: v.lawyerId || null, staffId: v.staffId || null, status: v.status, opened: v.opened ?? '', closed: v.closed ?? '', closingReason: v.closingReason ?? '', boxLink: v.boxLink ?? '', notes: v.notes ?? '' };
@@ -100,7 +102,7 @@ export function ClientDetail({ id }: { id: string }) {
   return (
     <Loaded state={d}>{({ client, matters, expenseTotals }) => (
       <>
-        <PageHead title={clientName(client)} crumb={<a href={href('clients')}>← Client directory</a>} actions={<>{isAdmin(me) && <button className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete client</button>}<button className="btn" onClick={() => setEditing(true)}>Edit client</button></>} />
+        <PageHead title={clientName(client)} crumb={<a href={href('clients')}>← Client directory</a>} actions={<><DeleteRecord type="client" id={client.id} small={false} onDone={() => go('clients')} /><button className="btn" onClick={() => setEditing(true)}>Edit client</button></>} />
         <section className="card">
           <DefList items={[['Email', client.email], ['Phone', client.phone], ['Date of birth', client.dob ? fmtDate(client.dob) : ''], ['Address', client.address],
             ['Contact instructions', <span style={{ whiteSpace: 'pre-wrap' }}>{client.instructions}</span>],

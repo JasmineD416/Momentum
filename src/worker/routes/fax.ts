@@ -589,6 +589,7 @@ fax.patch('/fax/contacts/:id', async c => {
 });
 fax.post('/fax/contacts/:id/delete', async c => {
   const { m, db } = await who(c);
+  if (!isOwner(m)) fail(403, 'Only Jasmine can permanently delete records. Archive it instead.');
   const x = await db.prepare('SELECT organization, fax FROM fax_contacts WHERE id = ? AND org = ?').bind(c.req.param('id'), ORG).first<Row>();
   if (!x) fail(404, 'Contact not found.');
   await db.batch([db.prepare('UPDATE fax_records SET contact_id = NULL WHERE contact_id = ?').bind(c.req.param('id')), db.prepare('DELETE FROM fax_contacts WHERE id = ?').bind(c.req.param('id'))]);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PUB_FILE_CATEGORIES, PUB_FORMAT_STATUSES, PUB_FORMATS, PUB_MARKETPLACES, PUB_PRIORITIES, PUB_STATUS_NAMES, PUB_STATUSES, PUB_UNASSIGNED_OK } from '../../shared/constants';
 import { api, devUser } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
 import { isAdmin, useSession } from '../session';
@@ -39,7 +40,7 @@ export function StudioBook({ id, tab = '' }: { id: string; tab?: string }) {
         <>
           <StudioHead title={e.title} sub={<>{e.seriesName ?? 'Standalone'} · {e.code}</>}
             actions={!e.archivedAt ? <><button className="btn" onClick={() => setModal('details')}>Edit details</button><button className="btn primary" onClick={() => setModal('status')}>Change status</button></>
-              : isAdmin(me) ? <button className="btn" onClick={async () => { await api.post(`/api/studio/editions/${e.id}/restore`); toast('Edition restored.'); reload(); }}>Restore edition</button> : undefined} />
+              : isAdmin(me) ? <><button className="btn" onClick={async () => { await api.post(`/api/studio/editions/${e.id}/restore`); toast('Edition restored.'); reload(); }}>Restore edition</button><DeleteRecord type="edition" id={e.id} small={false} onDone={() => { window.dispatchEvent(new Event('momentum:studio')); location.hash = href('studio-shelf'); }} /></> : undefined} />
           {e.archivedAt && <div className="qcard"><div className="lbl">Archived</div><p style={{ margin: '6px 0 0' }}>This edition is archived ({fmtDate(e.archivedAt)}). Its files and history are kept.</p></div>}
           <section className="card ps-head" style={{ borderTopColor: e.accent || 'var(--ps-purple)' }}>
             <div className="ps-cover-wrap">
@@ -75,7 +76,7 @@ export function StudioBook({ id, tab = '' }: { id: string; tab?: string }) {
             onSubmit={async v => { await api.post(`/api/studio/editions/${e.id}/status`, { rev: e.rev, status: v.status, ...(v.ownerId ? { ownerId: v.ownerId } : {}), reason: v.reason ?? '' }); toast('Status updated.'); reload(); }} />}
           {modal === 'details' && <FormModal title={`Edit details: ${e.code}`} onClose={() => setModal('')}
             initial={{ ...e, ownerId: e.ownerId ?? '', legalReviewerId: e.legalReviewerId ?? '', updateRequired: !!e.updateRequired }}
-            note={isAdmin(me) ? <button type="button" className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={() => setModal('archive')}>Archive this edition</button> : undefined}
+            note={<>{isAdmin(me) && <button type="button" className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={() => setModal('archive')}>Archive this edition</button>}<DeleteRecord type="edition" id={e.id} onDone={() => { setModal(''); window.dispatchEvent(new Event('momentum:studio')); location.hash = href('studio-shelf'); }} /></>}
             fields={[
               { k: 'h1', l: 'Workflow', t: 'h' },
               { k: 'ownerId', l: 'Next-action owner', t: 'select', o: ppl, blank: PUB_UNASSIGNED_OK.includes(e.status) ? 'No one yet' : '—' }, { k: 'priority', l: 'Priority', t: 'select', blank: false, o: PUB_PRIORITIES },
@@ -215,7 +216,7 @@ function VersionsTab({ w, reload }: { w: Workspace; reload: () => void }) {
         {f.kind === 'revision' && <div className="muted">For {f.assigneeName ?? '—'}{f.dueDate ? ` · due ${fmtDate(f.dueDate)}` : ''} · {f.priority} priority</div>}
         {f.resolvedAt && <div className="muted">Resolved by {f.resolvedByName} {fmtDateTime(f.resolvedAt)}{f.resolution ? `: ${f.resolution}` : ''}</div>}
         {replies.length > 0 && <ul className="ps-replies">{replies.map(r => <li key={r.id}><b>{r.authorName}</b> <span className="muted">{fmtDateTime(r.createdAt)}{r.editedAt ? ' · edited' : ''}</span><div className="ps-body">{r.body}</div>{extrasOf(r)}
-          {r.authorId === me.id && live && <button type="button" className="linkish" onClick={() => setEditing(r)}>Edit</button>}{r.edits > 0 && <> <button type="button" className="linkish" onClick={() => api.get(`/api/studio/feedback/${r.id}/history`).then(d => setHistory({ f: r, items: d.history }))}>Earlier wording</button></>}</li>)}</ul>}
+          {r.authorId === me.id && live && <button type="button" className="linkish" onClick={() => setEditing(r)}>Edit</button>} <DeleteRecord type="pub-feedback" id={r.id} onDone={reload} />{r.edits > 0 && <> <button type="button" className="linkish" onClick={() => api.get(`/api/studio/feedback/${r.id}/history`).then(d => setHistory({ f: r, items: d.history }))}>Earlier wording</button></>}</li>)}</ul>}
         {live && <div className="row ps-msg-acts">
           <button type="button" className="btn sm" onClick={() => setCompose({ parent: f })}>Reply</button>
           {!f.resolvedAt ? <button type="button" className="btn sm" onClick={() => setResolving(f)}>Resolve</button>
@@ -223,6 +224,7 @@ function VersionsTab({ w, reload }: { w: Workspace; reload: () => void }) {
           {f.authorId === me.id && <button type="button" className="btn sm ghost" onClick={() => setEditing(f)}>Edit</button>}
           {attachButton(f)}
           {f.edits > 0 && <button type="button" className="btn sm ghost" onClick={() => api.get(`/api/studio/feedback/${f.id}/history`).then(d => setHistory({ f, items: d.history }))}>Earlier wording</button>}
+          <DeleteRecord type="pub-feedback" id={f.id} onDone={reload} />
         </div>}
       </li>
     );
@@ -255,7 +257,7 @@ function VersionsTab({ w, reload }: { w: Workspace; reload: () => void }) {
                 {f.id === e.approvedFileId && <> <Pill cls="ok">Approved</Pill></>}{isCurrent && <> <Pill cls="info">Current</Pill></>}{open > 0 && <> <Pill cls="warn">{open} open</Pill></>}</h2>
               {live && <button className="btn primary sm" onClick={() => setCompose({ fileId: f.id, label: vLabel(f.revision) })}>Give feedback on {vLabel(f.revision)}</button>}
             </div>
-            <div className="ps-vfile">{fileCell(f)}<div className="muted">Uploaded {fmtDateTime(f.uploadedAt)}{f.uploadedByName ? ` by ${f.uploadedByName}` : ''}</div>{f.note && <div className="ps-body">{f.note}</div>}</div>
+            <div className="ps-vfile">{fileCell(f)} <DeleteRecord type="pub-file" id={f.id} onDone={reload} /><div className="muted">Uploaded {fmtDateTime(f.uploadedAt)}{f.uploadedByName ? ` by ${f.uploadedByName}` : ''}</div>{f.note && <div className="ps-body">{f.note}</div>}</div>
             <h3 className="ps-fb-h">Feedback on {vLabel(f.revision)}</h3>
             {fb.length ? thread(fb) : <p className="muted" style={{ margin: 0 }}>No feedback on this version yet.</p>}
           </section>
@@ -271,8 +273,8 @@ function VersionsTab({ w, reload }: { w: Workspace; reload: () => void }) {
       {others.length > 0 && <section className="card">
         <h2>Other files</h2>
         <div className="tblwrap"><table>
-          <thead><tr><th>Category</th><th>File</th><th>Uploaded</th><th>Note</th></tr></thead>
-          <tbody>{others.map(f => <tr key={f.id}><td>{catName(f.category)}</td><td>{fileCell(f)}</td><td>{fmtDateTime(f.uploadedAt)}<div className="muted">{f.uploadedByName}</div></td><td>{f.note || <span className="muted">—</span>}</td></tr>)}</tbody>
+          <thead><tr><th>Category</th><th>File</th><th>Uploaded</th><th>Note</th><th></th></tr></thead>
+          <tbody>{others.map(f => <tr key={f.id}><td>{catName(f.category)}</td><td>{fileCell(f)}</td><td>{fmtDateTime(f.uploadedAt)}<div className="muted">{f.uploadedByName}</div></td><td>{f.note || <span className="muted">—</span>}</td><td><DeleteRecord type="pub-file" id={f.id} onDone={reload} /></td></tr>)}</tbody>
         </table></div>
       </section>}
 

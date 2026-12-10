@@ -209,7 +209,7 @@ export function FormModal({ title, fields, initial = {}, onSubmit, onClose, subm
         {intro}
         <div className="fgrid">{visible.map(f => <FieldInput key={f.k} f={f} v={values[f.k]} set={v => setValues(s => ({ ...s, [f.k]: v }))} />)}</div>
         {live?.(values)}
-        {note && <p className="note">{note}</p>}
+        {note && <div className="note form-note">{note}</div>}
         {err && <p className="err" role="alert">{err}</p>}
         <div className="form-actions"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : submitLabel}</button></div>
       </form>

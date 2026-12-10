@@ -4,6 +4,7 @@ import { go, href } from '../router';
 import { isAdmin, useSession } from '../session';
 import { PncForm } from './Pncs';
 import { Confirm, DataTable, DefList, FormModal, Loaded, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 /* Phone system: the Phone page (today, calls needing a call back, the call log), call records on PNC and client pages, unmatched calls on the PNC tracker, and the administrators' Phone settings. */
 
@@ -28,13 +29,14 @@ const NEEDS_CALLBACK = (c: Call) => c.outcome === 'missed' || c.outcome === 'voi
 const OUTCOME: Record<string, [string, string]> = { answered: ['Answered', 'ok'], voicemail: ['Voicemail', 'warn'], missed: ['Missed', 'bad'], ai: ['AI agent', 'info'] };
 const AI_LABELS: [string, string][] = [['caller_name', 'Name'], ['callback_number', 'Phone'], ['email', 'Email'], ['location', 'Province / state'], ['matter_type', 'Type of matter'], ['details', 'What happened'], ['best_time', 'Best time to call back'], ['urgent', 'Urgent?']];
 
-function CallDetail({ c }: { c: Call }) {
+function CallDetail({ c, onDeleted }: { c: Call; onDeleted: () => void }) {
   return (
     <>
       {c.hasRecording && <audio controls preload="none" src={`/api/phone/calls/${c.id}/recording`} style={{ width: '100%', maxWidth: 360, display: 'block', margin: '4px 0' }} />}
       {!c.hasRecording && c.outcome === 'voicemail' && <div className="muted">{c.recordingStatus === 'Failed' ? 'The recording couldn’t be copied from Telnyx yet; Momentum keeps trying.' : 'Saving the recording…'}</div>}
       {c.transcript && <div className="pre-wrap" style={{ fontSize: 13 }}><span className="muted">Transcript: </span>{c.transcript}</div>}
       {c.aiMessage && <div style={{ fontSize: 13 }}>{AI_LABELS.filter(([k]) => c.aiMessage![k]).map(([k, l]) => <div key={k}><span className="muted">{l}: </span>{c.aiMessage![k]}</div>)}</div>}
+      <DeleteRecord type="call" id={c.id} onDone={onDeleted} />
     </>
   );
 }
@@ -52,7 +54,7 @@ export function CallList({ pncId, clientId }: { pncId?: string; clientId?: strin
             { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}</div></> },
             { label: 'From', render: c => <>{phoneNumber(c.fromNumber)}{pncId && c.clientName ? <div className="muted"><a href={href(`client/${c.clientId}`)}>{c.clientName}</a></div> : clientId && c.pncName ? <div className="muted"><a href={href(`pnc/${c.pncId}`)}>{c.pncName}</a></div> : null}</> },
             { label: 'Result', render: c => { const [l, cls] = OUTCOME[c.outcome ?? ''] ?? ['In progress', '']; return <><Pill cls={cls}>{l}</Pill>{c.answeredName && <div className="muted">{c.answeredName}{c.answeredRole === 'backup' ? ' (backup)' : ''}{c.talkSeconds ? ` · ${dur(c.talkSeconds)}` : ''}</div>}{c.outcome === 'voicemail' && c.voicemailSeconds ? <div className="muted">{dur(c.voicemailSeconds)}</div> : null}</>; } },
-            { label: 'Voicemail and message', render: c => <CallDetail c={c} /> },
+            { label: 'Voicemail and message', render: c => <CallDetail c={c} onDeleted={d.reload} /> },
             { label: 'Call back', render: c => !NEEDS_CALLBACK(c) ? null : c.handledAt
               ? <><span className="muted">Handled{c.handledName ? ` by ${c.handledName}` : ''}</span><div><button className="btn sm ghost" onClick={async () => { await api.post(`/api/phone/calls/${c.id}/handled`, { handled: false }); d.reload(); }}>Undo</button></div></>
               : <button className="btn sm" onClick={async () => { await api.post(`/api/phone/calls/${c.id}/handled`, { handled: true }); toast('Marked handled.'); d.reload(); }}>Mark handled</button> },
@@ -81,7 +83,7 @@ export function UnmatchedCalls({ onCreated }: { onCreated: () => void }) {
           { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}</div></> },
           { label: 'From', render: c => <>{phoneNumber(c.fromNumber)}{c.callerName && <div className="muted">Caller ID: {c.callerName}</div>}</> },
           { label: 'Result', render: c => { const [l, cls] = OUTCOME[c.outcome ?? ''] ?? ['In progress', '']; return <><Pill cls={cls}>{l}</Pill>{c.answeredName && <div className="muted">{c.answeredName}{c.talkSeconds ? ` · ${dur(c.talkSeconds)}` : ''}</div>}</>; } },
-          { label: 'Voicemail and message', render: c => <CallDetail c={c} /> },
+          { label: 'Voicemail and message', render: c => <CallDetail c={c} onDeleted={d.reload} /> },
           { label: '', render: c => <div className="acts-cell"><button className="btn sm primary" onClick={() => setMaking(c)}>Create PNC</button>
             <button className="btn sm ghost" onClick={async () => { await api.post(`/api/phone/calls/${c.id}/dismiss`, {}); toast('Removed from unmatched calls.'); d.reload(); }}>Not a client</button></div> },
         ]} />}
@@ -172,7 +174,7 @@ export function PhonePage() {
               columns={[
                 { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}</div></> },
                 { label: 'Caller', render: whoCell }, { label: 'Result', render: resultCell },
-                { label: 'Voicemail and message', render: c => <CallDetail c={c} /> },
+                { label: 'Voicemail and message', render: c => <CallDetail c={c} onDeleted={() => { day.reload(); log.reload(); }} /> },
                 { label: '', render: c => <button className="btn sm" onClick={() => handled(c, true)}>Mark handled</button> },
               ]} />
           </section>
@@ -196,7 +198,7 @@ export function PhonePage() {
                 { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}{c.routeMode === 'after_hours' ? ' · after hours' : ''}</div></> },
                 { label: 'Caller', render: whoCell }, { label: 'Result', render: resultCell },
                 { label: 'Wait', num: true, render: c => (c.outcome === 'answered' ? clock(c.waitSeconds) : '—') },
-                { label: 'Voicemail and message', render: c => <CallDetail c={c} /> },
+                { label: 'Voicemail and message', render: c => <CallDetail c={c} onDeleted={() => { day.reload(); log.reload(); }} /> },
                 { label: 'Call back', render: c => !NEEDS_CALLBACK(c) ? null : c.handledAt
                   ? <><span className="muted">Handled{c.handledName ? ` by ${c.handledName}` : ''}</span><div><button className="btn sm ghost" onClick={() => handled(c, false)}>Undo</button></div></>
                   : <button className="btn sm" onClick={() => handled(c, true)}>Mark handled</button> },

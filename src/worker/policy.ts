@@ -20,6 +20,12 @@ export function requireAdmin(c: Context<AppEnv>) {
   if (!isAdmin(m)) fail(403, 'This is for administrators.');
   return m;
 }
+/** Permanent deletes are Jasmine's alone; everyone else archives. */
+export function requireOwner(c: Context<AppEnv>) {
+  const m = c.get('member');
+  if (!isOwner(m)) fail(403, 'Only Jasmine can permanently delete records. Archive it instead.');
+  return m;
+}
 export function requireFolder(c: Context<AppEnv>, folderId: string) {
   const f = FOLDERS.find(x => x.id === folderId);
   if (!f) fail(404, 'Folder not found.');

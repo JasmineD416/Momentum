@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BOOK_STATUSES, BRANDS, CURRENCIES, MARKETING_EXPENSE_CATEGORIES, PAY_STATUSES } from '../../shared/constants';
 import { api, qs } from '../api';
 import { businessToday, fmtDate, fmtMonth, money } from '../format';
+import { DeleteRecord } from '../DeleteRecord';
 import { href } from '../router';
 import { isAdmin, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field } from '../ui';
@@ -71,12 +72,13 @@ export function MarketingExpenses() {
                 { label: 'Total', num: true, render: e => <strong>{money(e.amountCents + e.hstCents, e.currency)}</strong> },
                 { label: 'Payment', render: e => <><Status s={e.payStatus} />{e.paidDate && <div className="muted">{fmtDate(e.paidDate)}</div>}</> },
                 { label: 'Bookkeeping', render: e => e.state === 'Voided' ? <><Status s="Voided" /><div className="muted">{e.voidReason}</div></> : <Status s={e.bookStatus} /> },
-                { label: '', render: e => <div className="acts-cell">{e.receipt && <Ext href={e.receipt}>Receipt</Ext>}{e.state !== 'Voided' && (e.createdBy === me.id || isAdmin(me)) && <><button className="btn sm" onClick={() => setEditing(e)}>Edit</button><button className="btn sm danger" onClick={() => setVoiding(e)}>Void</button></>}</div> },
+                { label: '', render: e => <div className="acts-cell">{e.receipt && <Ext href={e.receipt}>Receipt</Ext>}{e.state !== 'Voided' && (e.createdBy === me.id || isAdmin(me)) && <><button className="btn sm" onClick={() => setEditing(e)}>Edit</button><button className="btn sm danger" onClick={() => setVoiding(e)}>Void</button></>}{e.state === 'Voided' && <DeleteRecord type="expense" id={e.id} onDone={list.reload} />}</div> },
               ]} />
           </>
         );
       }}</Loaded>
       {editing && <FormModal title={editing === 'new' ? 'Add marketing expense' : 'Edit expense'} fields={fields} onClose={() => setEditing(null)}
+        note={editing !== 'new' ? <DeleteRecord type="expense" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         initial={editing === 'new' ? { date: businessToday(), currency: 'CAD', payStatus: 'Unpaid', bookStatus: 'Not submitted', brand, campaignId } : editing}
         onSubmit={async v => {
           const payload = {

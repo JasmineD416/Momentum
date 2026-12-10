@@ -4,6 +4,7 @@ import { api } from '../api';
 import { fmtDateTime } from '../format';
 import { memberOptions, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Item = { id: string; title: string; kind: string; status: string; link: string; ownerId: string | null; ownerName: string | null; notes: string; updatedAt: string; rev: number };
 
@@ -30,6 +31,7 @@ export function Folder({ folderId }: { folderId: string }) {
       )}</Loaded>
       {editing && <FormModal title={editing === 'new' ? `Add to ${f.name}` : 'Edit item'} size="narrow" onClose={() => setEditing(null)}
         initial={editing === 'new' ? { kind: 'Document', status: 'Draft', ownerId: me.id } : editing}
+        note={editing !== 'new' ? <DeleteRecord type="folder-item" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         fields={[
           { k: 'title', l: 'Title', req: true, full: true }, { k: 'kind', l: 'Type', t: 'select', blank: false, o: FOLDER_KINDS },
           { k: 'status', l: 'Status', t: 'select', blank: false, o: ITEM_STATUSES }, { k: 'link', l: 'Box link', t: 'url', full: true, help: 'Paste the HTTPS link from Box.' },

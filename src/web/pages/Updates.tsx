@@ -5,6 +5,7 @@ import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { href } from '../router';
 import { hasDiv, isAdmin, useSession } from '../session';
 import { Empty, FormModal, Loaded, PageHead, Status, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type FieldKey = (typeof REPORT_FIELDS)[number][0];
 type Report = Record<FieldKey, string> & {
@@ -223,7 +224,7 @@ function OneUpdate({ id }: { id: string }) {
       <section className="card">
         <h3>{r.memberId === me.id ? 'Your' : `${r.authorName}’s`} {r.kind} update · {periodLabel(r.kind, { start: r.periodStart, end: r.periodEnd })}{r.scope === 'firm' && <span className="muted" style={{ fontWeight: 400 }}> · JD&amp;Co</span>} <Status s={r.status} />{r.reviewedAt && <> <Status s="Reviewed" /></>}</h3>
         <ReportBody r={r} onChange={d.reload} author={r.memberId === me.id} />
-        <p style={{ marginBottom: 0 }}><a href={href('updates')}>All EOD reports →</a></p>
+        <p className="row" style={{ marginBottom: 0, justifyContent: 'space-between' }}><a href={href('updates')}>All EOD reports →</a><DeleteRecord type="eod-report" id={r.id} onDone={() => { location.hash = href('updates'); }} /></p>
       </section>
     )}</Loaded>
   );

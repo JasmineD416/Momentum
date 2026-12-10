@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { ACTIVITY_DIRECTIONS, ACTIVITY_METHODS, ACTIVITY_OUTCOMES, BRANDS, CONTACT_SOURCES, EMAIL_PERMISSIONS } from '../../shared/constants';
 import { api, ApiError } from '../api';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
-import { href } from '../router';
+import { DeleteRecord } from '../DeleteRecord';
+import { go, href } from '../router';
 import { memberOptions, useSession } from '../session';
 import { DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast, type Field } from '../ui';
 
@@ -28,7 +29,7 @@ export const Brands = ({ brands }: { brands: string[] }) => (brands.length ? <di
 const overdue = (d: string, today: string) => (d && d < today ? { color: 'var(--bad)' } : undefined);
 
 /* ---------------- Contact form (with duplicate-email confirmation) ---------------- */
-function ContactForm({ contact, onClose, onSaved }: { contact?: MkContact; onClose: () => void; onSaved: () => void }) {
+function ContactForm({ contact, onClose, onSaved, onDeleted }: { contact?: MkContact; onClose: () => void; onSaved: () => void; onDeleted?: () => void }) {
   const { me, members } = useSession();
   const toast = useToast();
   const { companyOpts, campaignOpts } = useMarketingChoices();
@@ -49,7 +50,7 @@ function ContactForm({ contact, onClose, onSaved }: { contact?: MkContact; onClo
   return (
     <FormModal title={contact ? 'Edit marketing contact' : 'Add marketing contact'} fields={fields} onClose={onClose}
       initial={contact ?? { ownerId: me.id, status: 'Active', emailPermission: 'Unknown', brands: [] }}
-      note="Marketing contacts are separate from JD&Co client records. Don’t add client details here."
+      note={<>Marketing contacts are separate from JD&Co client records. Don’t add client details here.{contact && <> <DeleteRecord type="mk-contact" id={contact.id} onDone={() => { onClose(); (onDeleted ?? onSaved)(); }} /></>}</>}
       onSubmit={async v => {
         const payload = {
           name: v.name, email: v.email ?? '', phone: v.phone ?? '', companyId: v.companyId || null, role: v.role ?? '', source: v.source ?? '', brands: v.brands ?? [],
@@ -156,7 +157,7 @@ export function MarketingContactDetail({ id }: { id: string }) {
           </section>
         </div>
         <section className="card"><h3>Activity and stage history</h3><Timeline items={activities} /></section>
-        {modal === 'edit' && <ContactForm contact={c} onClose={() => setModal('')} onSaved={d.reload} />}
+        {modal === 'edit' && <ContactForm contact={c} onClose={() => setModal('')} onSaved={d.reload} onDeleted={() => go('mk-contacts')} />}
         {modal === 'activity' && <ActivityForm contactId={c.id} onClose={() => setModal('')} onSaved={d.reload} />}
       </>
     )}</Loaded>
@@ -187,6 +188,7 @@ export function Companies() {
           ]} />
       )}</Loaded>
       {editing && <FormModal title={editing === 'new' ? 'Add company' : 'Edit company'} onClose={() => setEditing(null)}
+        note={editing !== 'new' ? <DeleteRecord type="company" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         initial={editing === 'new' ? { ownerId: me.id, status: 'Active', brands: [] } : editing}
         fields={[
           { k: 'name', l: 'Name', req: true }, { k: 'website', l: 'Website', t: 'url' }, { k: 'industry', l: 'Industry' },

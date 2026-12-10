@@ -4,6 +4,7 @@ import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { useSession } from '../session';
 import { Confirm, DataTable, FormModal, Loaded, PageHead, Status, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Person = { id: string; name: string; codeName: string; title: string; role: string; active: number; inProgress: number; notStarted: number; overdue: number; doneWeek: number; lastUpdate: string | null };
 type Task = { id: string; memberId: string; taskDate: string; brand: string; title: string; status: string; dueDate: string; notes: string; addedBy: string | null; addedByName: string | null;
@@ -84,7 +85,7 @@ export function TaskTrackers() {
       {editing && current && <FormModal title={editing === 'new' ? (mine ? 'Add task' : `Add task for ${current.name}`) : 'Edit task'} onClose={() => setEditing(null)}
         initial={editing === 'new' ? { taskDate: today, status: 'Not started' }
           : editing.brand && !(BRANDS as readonly string[]).includes(editing.brand) ? { ...editing, brand: 'Other', brandOther: editing.brand } : editing}
-        note={editing === 'new' && !mine ? `This goes on ${current.name}’s tracker and they’ll see it in their Attention centre.` : undefined}
+        note={editing === 'new' ? (mine ? undefined : `This goes on ${current.name}’s tracker and they’ll see it in their Attention centre.`) : <DeleteRecord type="personal-task" id={editing.id} onDone={() => { setEditing(null); reload(); }} />}
         fields={[
           { k: 'title', l: 'Task / activity', req: true, full: true },
           { k: 'taskDate', l: 'Date', t: 'date', req: true }, { k: 'brand', l: 'Brand', t: 'select', o: [...BRANDS, 'Other'] },

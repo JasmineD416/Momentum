@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { CHECKLIST_ITEMS, CHECKLIST_STATUSES, MATTER_STATUSES } from '../../shared/constants';
 import type { AppEnv } from '../env';
-import { requireAdmin, requireFirm } from '../policy';
+import { requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 export const firm = new Hono<AppEnv>();
@@ -82,7 +82,7 @@ firm.patch('/clients/:id', async c => {
  * kept but unlinked. Refused while any of their files has expenses or faxes, which are records the firm must keep.
  */
 firm.delete('/clients/:id', async c => {
-  requireAdmin(c);
+  requireOwner(c);
   const db = c.env.DB, id = c.req.param('id');
   const client = await db.prepare('SELECT last_name, first_name FROM clients WHERE id = ?').bind(id).first<Record<string, string>>();
   if (!client) fail(404, 'Client not found.');

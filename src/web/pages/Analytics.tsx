@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { linkSource } from '../../shared/mcc';
 import { api } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { href } from '../router';
 import { Confirm, DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, useLoad, useToast, type Field, type Values } from '../ui';
@@ -106,6 +107,7 @@ function ObjectiveModal({ id, me, onClose, onChange }: { id: string; me?: McMe; 
             {o.status !== 'Retired' && <button className="btn sm" onClick={() => setModal('record')}>Record a result</button>}
             {canEdit && o.status !== 'Retired' && <button className="btn sm ghost" onClick={() => setModal('edit')}>Edit</button>}
             {canEdit && o.status !== 'Retired' && <button className="btn sm ghost danger" onClick={() => setModal('retire')}>Retire</button>}
+            <DeleteRecord type="mc-objective" id={o.id} onDone={() => { onClose(); onChange(); }} />
           </div>
           {o.status === 'Approved' && canEdit && <p className="muted" style={{ fontSize: 12 }}>Changing the measure, target, baseline or period sends it back for approval.</p>}
           <h4>Recorded results</h4>
@@ -366,8 +368,8 @@ export function IntegrationsPage() {
             { label: 'Seen', num: true, render: r => `${r.retryCount + 1}×` },
             { label: 'Since', render: r => <>{fmtDateTime(r.firstAt)}{r.retryCount > 0 && <div className="muted" style={{ fontSize: 12 }}>last {fmtDateTime(r.lastAt)}</div>}</> },
             { label: 'Owner', render: r => r.ownerName ?? <span style={{ color: 'var(--warn)' }}>Not assigned</span> },
-            { label: '', render: r => r.status === 'Open' ? <div className="mc-acts"><button className="btn sm ghost" onClick={() => setAssign(r)}>Assign</button><button className="btn sm" onClick={() => setResolve(r)}>Resolve</button></div>
-              : <span className="muted" style={{ fontSize: 12 }}>Resolved by {r.resolvedByName ?? 'the next run'}: {r.resolution}</span> },
+            { label: '', render: r => r.status === 'Open' ? <div className="mc-acts"><button className="btn sm ghost" onClick={() => setAssign(r)}>Assign</button><button className="btn sm" onClick={() => setResolve(r)}>Resolve</button><DeleteRecord type="mc-incident" id={r.id} onDone={reload} /></div>
+              : <><span className="muted" style={{ fontSize: 12 }}>Resolved by {r.resolvedByName ?? 'the next run'}: {r.resolution}</span> <DeleteRecord type="mc-incident" id={r.id} onDone={reload} /></> },
           ]} />
         )}</Loaded>
       </section>

@@ -3,9 +3,10 @@ import { ATTEMPT_METHODS, ATTEMPT_OUTCOMES, CASE_TYPES, PNC_CONTACT_METHODS, PNC
 import { api, ApiError } from '../api';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { go, href } from '../router';
-import { isAdmin, memberOptions, useSession } from '../session';
+import { isAdmin, memberOptions, useSession, isOwner } from '../session';
 import { CallList, UnmatchedCalls } from './Phone';
 import { Confirm, copyText, DataTable, DefList, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast, type Field, type Values } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; webLinkId?: string | null; webLinkName?: string | null; createdBy?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
 type Attempt = { id: string; at: string; method: string; outcome: string; notes: string; actorName: string | null; historicalStaff: string; direction: 'in' | 'out'; callId: string | null };
@@ -127,7 +128,7 @@ function WebsiteLinks({ onClose }: { onClose: () => void }) {
             { label: 'Name', render: l => <>{l.name}<div className="muted">Created {fmtDate(l.createdAt.slice(0, 10))}{l.createdByName ? ` by ${l.createdByName}` : ''}</div></> },
             { label: 'Status', render: l => l.active ? <Pill cls="ok">On</Pill> : <><Pill>Off</Pill><div className="muted">{fmtDate(l.revokedAt?.slice(0, 10))}{l.revokedByName ? ` by ${l.revokedByName}` : ''}</div></> },
             { label: 'Enquiries', num: true, render: l => <>{l.uses}<div className="muted">{l.lastUsedAt ? `last ${fmtDateTime(l.lastUsedAt)}` : 'none yet'}</div></> },
-            { label: '', render: l => l.active ? <button className="btn sm ghost" onClick={() => setOff(l)}>Switch off</button> : null },
+            { label: '', render: l => <div className="acts-cell">{l.active && <button className="btn sm ghost" onClick={() => setOff(l)}>Switch off</button>}<DeleteRecord type="intake-link" id={l.id} onDone={reload} /></div> },
           ]} />
       )}</Loaded>
       <div className="form-actions"><button className="btn primary" onClick={() => setCreating(true)}>New link</button></div>
@@ -159,7 +160,7 @@ export function PncDetail({ id }: { id: string }) {
       return (
         <>
           <PageHead title={p.name} sub={<><Status s={p.status} /> <Status s={p.urgency} /></>} crumb={<a href={href('pncs')}>← PNC tracker</a>}
-            actions={<>{isAdmin(me) && <button className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete PNC</button>}{p.status !== 'Retained' && <button className="btn" onClick={() => setModal('edit')}>Edit intake</button>}</>} />
+            actions={<>{isOwner(me) && <button className="btn danger-ghost" onClick={() => setDeleting(true)}>Delete permanently</button>}{p.status !== 'Retained' && <button className="btn" onClick={() => setModal('edit')}>Edit intake</button>}</>} />
           {deleting && <Confirm title="Delete this PNC?" label="Delete PNC" onClose={() => setDeleting(false)}
             text={<>{p.name} will be deleted with the PNC’s contact attempts and status history. Calls stay in the call log, unlinked.{p.convertedClientId ? ' The client file opened from it is kept.' : ''} This can’t be undone. To keep the record, set the status to Closed instead.</>}
             onConfirm={async () => { await api.del(`/api/pncs/${p.id}`); toast('PNC deleted.'); go('pncs'); }} />}

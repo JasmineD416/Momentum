@@ -4,6 +4,7 @@ import { fmtDate } from '../format';
 import { href } from '../router';
 import { hasDiv, isAdmin, memberOptions, useSession } from '../session';
 import { Empty, FormModal, Loaded, PageHead, Status, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Alert = { key: string; kind: string; title: string; detail: string; date: string; link: string; read?: boolean };
 type Reminder = { id: string; title: string; notes: string; dueDate: string; assigneeId: string; assigneeName: string; creatorId: string; creatorName: string; scope: string; status: string; rev: number };
@@ -59,7 +60,7 @@ export function AttentionCentre() {
                   <div className="t">{r.title} {r.scope === 'firm' && <Status s="JD&Co" />}</div>
                   <div className="d">{fmtDate(r.dueDate)}{r.assigneeId !== me.id ? ` · for ${r.assigneeName}` : r.creatorId !== me.id ? ` · from ${r.creatorName}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
                 </div>
-                <div className="btns">{r.status === 'Open' ? <button className="btn sm" onClick={() => complete(r)}>Complete</button> : <Status s="Completed" />}</div>
+                <div className="btns">{r.status === 'Open' ? <button className="btn sm" onClick={() => complete(r)}>Complete</button> : <Status s="Completed" />}<DeleteRecord type="reminder" id={r.id} onDone={reminders.reload} /></div>
               </li>
             ))}</ul>
           ) : <Empty>No reminders. Add one for anything you don’t want to forget.</Empty>}</Loaded>

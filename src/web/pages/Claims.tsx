@@ -4,6 +4,7 @@ import { api } from '../api';
 import { fmtDate, fmtDateTime, money } from '../format';
 import { hasDiv, isAdmin, useSession } from '../session';
 import { Confirm, DataTable, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type File_ = { id: string; fileName: string; contentType: string; size: number; uploadedAt: string };
 type Claim = {
@@ -81,6 +82,7 @@ export function ExpenseClaims() {
 
       {editing && <FormModal title={editing === 'new' ? 'Submit an expense' : 'Edit expense claim'} onClose={() => setEditing(null)} submitLabel={editing === 'new' ? 'Submit' : 'Save'}
         initial={editing === 'new' ? { currency: 'CAD', division: divisions.length === 1 ? divisions[0][0] : '' } : editing}
+        note={editing !== 'new' ? <DeleteRecord type="claim" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         fields={fields(editing === 'new')}
         live={v => v.payMethod === 'Credit card' && v.cardLast4 && !/^\d{4}$/.test(String(v.cardLast4).trim()) ? <p className="err">Enter only the last four digits of the card.</p> : null}
         onSubmit={async v => {

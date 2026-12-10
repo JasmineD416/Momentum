@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { parseCsv } from '../../shared/csv';
 import { CONSENT_BASES, EMAIL_BRANDS, IMPORT_ALIASES, IMPORT_CHUNK, IMPORT_COLUMNS, emailBrandName, type Sender } from '../../shared/email';
 import { api, ApiError } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { businessToday, fmtDate, fmtDateTime } from '../format';
 import { go, href } from '../router';
 import { hasDiv, isAdmin, useSession } from '../session';
@@ -184,6 +185,7 @@ export function EmailList({ brand }: { brand: string }) {
         }} />}
       {editing && <FormModal title="Edit details" size="narrow" onClose={() => setEditing(null)} initial={editing}
         intro={<p style={{ marginTop: 0 }}>{editing.email}. To change an address, add the new one and unsubscribe the old one.</p>}
+        note={<DeleteRecord type="subscriber" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} />}
         fields={[{ k: 'firstName', l: 'First name' }, { k: 'lastName', l: 'Last name' }, { k: 'company', l: 'Company' }, { k: 'phone', l: 'Phone', t: 'tel' }]}
         onSubmit={async v => { await api.patch(`/api/email/subscribers/${editing.id}`, { firstName: v.firstName ?? '', lastName: v.lastName ?? '', company: v.company ?? '', phone: v.phone ?? '', rev: editing.rev }); toast('Saved.'); list.reload(); }} />}
       {unsub && <Confirm title="Unsubscribe" label="Unsubscribe" text={`${unsub.email} will stop receiving ${name} emails. Use this when someone asks by phone, email or in person.`}

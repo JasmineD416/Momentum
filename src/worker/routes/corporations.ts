@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { CA_JURISDICTIONS, CORP_STATUSES, jurisdictionName, TAX_DONE, TAX_STATUSES, US_JURISDICTIONS } from '../../shared/constants';
 import type { AppEnv } from '../env';
-import { checkStaff, isAdmin, requireAdmin, requireDivision } from '../policy';
+import { checkStaff, isAdmin, requireAdmin, requireDivision, requireOwner } from '../policy';
 import { open, seal } from '../secretbox';
 import { audit, body, businessDate, csvCell, fail, newId, nowIso, optDate, rev, rowsToApi, text, toApi } from '../util';
 
@@ -151,7 +151,7 @@ corporations.get('/corporations/:id/history', async c => {
 });
 
 corporations.post('/corporations/:id/delete', async c => {
-  requireAdmin(c);
+  requireOwner(c);
   const r = await loadCorp(c, c.req.param('id'));
   const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM tax_filings WHERE corporation_id = ?').bind(r.id).first<number>('n');
   if (n) fail(400, 'This corporation has tax filings on record. Move it to Closed instead, so its history is kept.');
@@ -223,7 +223,7 @@ corporations.patch('/tax-filings/:id', async c => {
 });
 
 corporations.post('/tax-filings/:id/delete', async c => {
-  requireAdmin(c);
+  requireOwner(c);
   const f = (await c.env.DB.prepare('SELECT f.*, c.name FROM tax_filings f JOIN corporations c ON c.id = f.corporation_id WHERE f.id = ?').bind(c.req.param('id')).first<Row>()) ?? fail(404, 'Tax filing not found.');
   await c.env.DB.prepare('DELETE FROM tax_filings WHERE id = ?').bind(f.id).run();
   await history(c, f.corporation_id, 'Tax filing removed', `${f.authority} ${f.form}, year ending ${f.year_end}`);

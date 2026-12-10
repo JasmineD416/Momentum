@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { DataTable, FormModal, Loaded, PageHead, useLoad, useToast } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Lawyer = { id: string; name: string; firm: string; email: string; phone: string; practice: string; jurisdictions: string; notes: string; openFiles: number; rev: number };
 
@@ -22,6 +23,7 @@ export function Counsel() {
           ]} />
       )}</Loaded>
       {editing && <FormModal title={editing === 'new' ? 'Add lawyer' : 'Edit lawyer'} initial={editing === 'new' ? {} : editing} onClose={() => setEditing(null)}
+        note={editing !== 'new' ? <DeleteRecord type="counsel" id={editing.id} onDone={() => { setEditing(null); list.reload(); }} /> : undefined}
         fields={[{ k: 'name', l: 'Name', req: true }, { k: 'firm', l: 'Firm' }, { k: 'email', l: 'Email', t: 'email' }, { k: 'phone', l: 'Phone', t: 'tel' },
           { k: 'practice', l: 'Practice areas', full: true }, { k: 'jurisdictions', l: 'Jurisdictions', full: true }, { k: 'notes', l: 'Notes, including referral terms', t: 'textarea' }]}
         onSubmit={async v => {

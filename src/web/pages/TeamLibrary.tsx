@@ -6,6 +6,7 @@ import { fmtDate } from '../format';
 import { go } from '../router';
 import { isAdmin, useSession } from '../session';
 import { Confirm, Empty, Ext, FormModal, Loaded, PageHead, Pill, useLoad, useToast, type Field } from '../ui';
+import { DeleteRecord } from '../DeleteRecord';
 
 type Doc = {
   id: string; section: string; title: string; kind: string; division: string; description: string; link: string;
@@ -50,6 +51,7 @@ function useDocDialogs(reload: () => void, brand: boolean) {
     <>
       {editing && <FormModal title={'id' in editing ? 'Edit' : brand ? 'Add letterhead or logo' : 'Add a team document'} onClose={() => setEditing(null)} submitLabel={'id' in editing ? 'Save' : 'Add'}
         initial={'id' in editing ? editing : { section: editing.section, kind: brand ? 'Logo' : '' }} fields={fields(!('id' in editing))}
+        note={'id' in editing ? <DeleteRecord type="team-doc" id={editing.id} onDone={() => { setEditing(null); reload(); }} /> : undefined}
         onSubmit={async v => {
           if (!('id' in editing) && !v.file && !v.link) throw new Error('Upload a file or paste a Box link.');
           if (v.file && v.file.size > MAX_MB * 1024 * 1024) throw new Error(`The file is larger than ${MAX_MB} MB.`);

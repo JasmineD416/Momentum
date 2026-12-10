@@ -34,7 +34,7 @@ async function clientWithFile(fileNumber: string) {
 beforeEach(async () => { await get(OWNER, '/api/me'); });
 
 describe('deleting firm records', () => {
-  it('lets an administrator delete a client with their files, but not one whose files have expenses', async () => {
+  it('lets only Jasmine delete a client with their files, but not one whose files have expenses', async () => {
     const member = await addMember('Member');
     const admin = await addMember('Administrator');
     const { clientId, matterId } = await clientWithFile('FD100');
@@ -44,7 +44,8 @@ describe('deleting firm records', () => {
     expect((await post(OWNER, `/api/pncs/${pnc}/convert`, { retainerSigned: true, retainerDate: '2026-01-05', lawyerId: 'counsel-jasmine-daya', fileNumber: 'FD101', caseType: 'Other', linkClientId: clientId, rev: 1 })).status).toBe(201);
 
     expect((await del(member, `/api/clients/${clientId}`)).status).toBe(403);
-    expect((await del(admin, `/api/clients/${clientId}`)).status).toBe(200);
+    expect((await del(admin, `/api/clients/${clientId}`)).status).toBe(403);
+    expect((await del(OWNER, `/api/clients/${clientId}`)).status).toBe(200);
     expect((await get(OWNER, `/api/clients/${clientId}`)).status).toBe(404);
     expect((await get(OWNER, `/api/matters/${matterId}`)).status).toBe(404);
     const p = (await get(OWNER, `/api/pncs/${pnc}`)).data.pnc;
@@ -59,7 +60,7 @@ describe('deleting firm records', () => {
     expect((await get(OWNER, `/api/clients/${kept.clientId}`)).status).toBe(200);
   });
 
-  it('lets an administrator delete a PNC with its attempts', async () => {
+  it('lets Jasmine delete a PNC with its attempts', async () => {
     const member = await addMember('Member');
     const id = (await post(OWNER, '/api/pncs', { name: 'Sample Caller', status: 'New', followUp: '2031-01-01', data: { intakeStaffId: await ownerId() } })).data.id as string;
     expect((await post(OWNER, `/api/pncs/${id}/attempts`, { at: new Date().toISOString(), method: 'Call', outcome: 'Reached' })).status).toBe(201);
@@ -69,7 +70,7 @@ describe('deleting firm records', () => {
     expect((await get(OWNER, '/api/pncs?status=All')).data.pncs.some((x: Json) => x.id === id)).toBe(false);
   });
 
-  it('lets an administrator delete a file chart row', async () => {
+  it('lets Jasmine delete a file chart row', async () => {
     const member = await addMember('Member');
     const id = (await post(OWNER, '/api/file-chart', { section: 'active', clientMatter: 'Sample v. Example', currency: 'CAD', verification: 'Review' })).data.id as string;
     expect(id).toBeTruthy();

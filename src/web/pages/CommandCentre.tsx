@@ -3,6 +3,7 @@ import {
   MATRIX_LABEL, MC_BRAND_STATUSES, MC_CATEGORIES, MC_CHANNEL_STATUSES, MC_LINK_RELATIONS, MC_PLATFORMS, MC_PRIORITIES, MC_ROLES, MC_SOCIALPILOT, ROLE_HELP, type McRole,
 } from '../../shared/mcc';
 import { api } from '../api';
+import { DeleteRecord } from '../DeleteRecord';
 import { fmtDate, fmtDateTime } from '../format';
 import { go, href } from '../router';
 import { Confirm, DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast, type Field, type Values } from '../ui';
@@ -92,12 +93,12 @@ const brandPayload = (v: Values) => ({
   practiceAreas: String(v.practiceAreasText ?? '').split(/\n|;/).map(s => s.trim()).filter(Boolean),
 });
 
-function BrandForm({ me, brands, brand, parentId, onClose, onDone }: { me: Me; brands: Brand[]; brand?: Brand; parentId?: string; onClose: () => void; onDone: (id?: string) => void }) {
+function BrandForm({ me, brands, brand, parentId, onClose, onDone, onDeleted }: { me: Me; brands: Brand[]; brand?: Brand; parentId?: string; onClose: () => void; onDone: (id?: string) => void; onDeleted?: () => void }) {
   const toast = useToast();
   const initial = brand ? { ...brand, practiceAreasText: brand.practiceAreas.join('\n') } : { parentId: parentId ?? '', category: parentId ? 'Program' : 'Brand', status: 'Planned', priority: 'Normal', sort: 0 };
   return (
     <FormModal title={brand ? `Edit ${brand.name}` : 'Add a brand or sub-brand'} fields={brandFields(me, brands, brand)} initial={initial}
-      note="Add only what is confirmed. Put anything unconfirmed under “Still to confirm”."
+      note={<>Add only what is confirmed. Put anything unconfirmed under “Still to confirm”.{brand && <> <DeleteRecord type="brand" id={brand.id} onDone={() => { onClose(); (onDeleted ?? onDone)(); }} /></>}</>}
       onClose={onClose} onSubmit={async v => {
         if (brand) { await api.put(`/api/mcc/brands/${brand.id}`, { ...brandPayload(v), rev: brand.rev }); toast('Brand saved.'); onDone(); }
         else { const r = await api.post<{ id: string }>('/api/mcc/brands', brandPayload(v)); toast('Brand added.'); onDone(r.id); }
@@ -248,7 +249,7 @@ export function BrandDetail({ id }: { id: string }) {
             ]} />
           </section>}
           <section className="card"><h3>History</h3><HistoryList items={x.history} /></section>
-          {modal === 'edit' && me.data && all.data && <BrandForm me={me.data} brands={all.data.brands} brand={b} onClose={() => setModal('')} onDone={reload} />}
+          {modal === 'edit' && me.data && all.data && <BrandForm me={me.data} brands={all.data.brands} brand={b} onClose={() => setModal('')} onDone={reload} onDeleted={() => go('mc-brands')} />}
           {modal === 'child' && me.data && all.data && <BrandForm me={me.data} brands={all.data.brands} parentId={b.id} onClose={() => setModal('')} onDone={nid => nid && go(`mc-brand/${nid}`)} />}
           {modal === 'link' && all.data && <FormModal title={`Link ${b.name} to another brand`} onClose={() => setModal('')} fields={[
             { k: 'linkedBrandId', l: 'Brand', t: 'select', req: true, o: treeOrder(all.data.brands).filter(o => o.id !== b.id && o.status !== 'Archived').map(o => [o.id, o.path] as [string, string]) },
@@ -299,13 +300,13 @@ const channelPayload = (v: Values) => ({
   followers: v.followers === '' || v.followers === null || v.followers === undefined ? null : Number(v.followers),
 });
 
-function ChannelForm({ me, brands, channel, brandId, platform, onClose, onDone }: { me: Me; brands: Brand[]; channel?: Channel; brandId?: string; platform?: string; onClose: () => void; onDone: (id?: string) => void }) {
+function ChannelForm({ me, brands, channel, brandId, platform, onClose, onDone, onDeleted }: { me: Me; brands: Brand[]; channel?: Channel; brandId?: string; platform?: string; onClose: () => void; onDone: (id?: string) => void; onDeleted?: () => void }) {
   const toast = useToast();
   const inScope = (id: string) => me.role === 'Executive' || me.role === 'Manager' || (me.role === 'Contributor' && me.scope.includes(id));
   return (
     <FormModal title={channel ? `Edit ${channel.platform}: ${chName(channel)}` : 'Add a channel'} fields={channelFields(me, brands, !channel, inScope)}
       initial={channel ? { ...channel, followers: channel.followers ?? '' } : { brandId: brandId ?? '', platform: platform ?? '', status: 'Proposed', socialpilot: 'Unknown', timezone: 'America/Toronto' }}
-      note="Momentum never stores passwords. Record only where they are kept."
+      note={<>Momentum never stores passwords. Record only where they are kept.{channel && <> <DeleteRecord type="mc-channel" id={channel.id} onDone={() => { onClose(); (onDeleted ?? onDone)(); }} /></>}</>}
       onClose={onClose} onSubmit={async v => {
         if (channel) { await api.put(`/api/mcc/channels/${channel.id}`, { ...channelPayload(v), rev: channel.rev }); toast('Channel saved.'); onDone(); }
         else { const r = await api.post<{ id: string }>('/api/mcc/channels', { ...channelPayload(v), brandIds: [v.brandId] }); toast('Channel added.'); onDone(r.id); }
@@ -347,7 +348,7 @@ export function ChannelDetail({ id }: { id: string }) {
           ]} />
         </section>
         <section className="card"><h3>History</h3><HistoryList items={history} /></section>
-        {modal === 'edit' && me.data && all.data && <ChannelForm me={me.data} brands={all.data.brands} channel={c} onClose={() => setModal('')} onDone={() => d.reload()} />}
+        {modal === 'edit' && me.data && all.data && <ChannelForm me={me.data} brands={all.data.brands} channel={c} onClose={() => setModal('')} onDone={() => d.reload()} onDeleted={() => go('mc-channels')} />}
         {modal === 'link' && all.data && <FormModal title="Link this account to another brand" onClose={() => setModal('')} fields={[
           { k: 'brandId', l: 'Brand', t: 'select', req: true, o: treeOrder(all.data.brands).filter(b => !c.brandIds.includes(b.id) && b.status !== 'Archived').map(b => [b.id, b.path] as [string, string]) },
           { k: 'cadence', l: 'This brand’s cadence on the account', help: 'Only if different from the account’s cadence.' },

@@ -28,6 +28,7 @@ import { mccOps } from './routes/mccops';
 import { mccReports } from './routes/mccreports';
 import { mccInt } from './routes/mccintegrations';
 import { people } from './routes/people';
+import { records } from './routes/records';
 import { properties } from './routes/properties';
 import { pncs } from './routes/pncs';
 import { messageLog } from './routes/messagelog';
@@ -59,6 +60,7 @@ app.route('/', faxHooks);
 app.route('/', webIntakeHooks);
 app.route('/', phoneHooks);
 
+app.route('/api/records', records);
 app.route('/api', people);
 app.route('/api', firm);
 app.route('/api/web-intake', webIntake);

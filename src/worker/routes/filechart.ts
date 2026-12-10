@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { checkStaff, requireAdmin, requireFirm } from '../policy';
+import { checkStaff, requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, csvCell, fail, httpsUrl, newId, nowIso, optDate, rev, text, toApi, toCents } from '../util';
 import { excelDate, readXlsx } from '../xlsx';
 
@@ -86,7 +86,7 @@ fileChart.patch('/:id', async c => {
 });
 
 fileChart.post('/:id/delete', async c => {
-  requireAdmin(c);
+  requireOwner(c);
   const db = c.env.DB, id = c.req.param('id');
   const cur = await db.prepare('SELECT client_matter, file_number FROM file_chart WHERE id = ?').bind(id).first<Record<string, string>>();
   if (!cur) fail(404, 'File not found.');
