@@ -10,6 +10,7 @@ import { decideDirectRoute, decideRoute, identifyLine, LINE_KEYS, normalizeNumbe
 import { loadPhoneSettings, type PhoneSettings } from './settings';
 import * as texml from './texml';
 import { twilioVerify } from './twilio';
+import { endOutbound, getOutbound } from './outbound';
 
 /**
  * The phone webhooks, for Telnyx (TeXML) and Twilio (TwiML). A request carrying Twilio's signature is checked with
@@ -276,5 +277,54 @@ phoneHooks.post('/hooks/phone/:token/call-status', async c => {
   const callSid = pick(b, 'CallSid', 'call_sid', 'CallSidLegacy');
   const status = String(pick(b, 'CallStatus', 'call_status') ?? '').toLowerCase();
   if (callSid && isEndStatus(status) && (await finishCall(c.env, callSid, num(pick(b, 'CallDuration', 'call_duration', 'Duration'))))) await settleCall(c.env, callSid, v(c).settings);
+  return c.body(null, 204);
+});
+
+// 7. Outgoing calls (Twilio only): Twilio rang the staff member's cell from Momentum (routes/phone.ts, POST /outbound).
+const outboundCall = async (c: Context<AppEnv>) => (v(c).carrier === 'twilio' ? getOutbound(c.env, c.req.query('id') ?? '') : null);
+
+phoneHooks.post('/hooks/phone/:token/outbound-connect', async c => {
+  const o = await outboundCall(c);
+  if (!o) return xml(c, texml.hangup());
+  return xml(c, texml.screen({ prompt: 'Your call from Momentum. Press 1 to connect.', actionUrl: hookUrl(c, 'outbound-go', { id: o.id }) }));
+});
+
+phoneHooks.post('/hooks/phone/:token/outbound-go', async c => {
+  const o = await outboundCall(c);
+  if (!o || o.ended_at) return xml(c, texml.hangup());
+  if (pick(v(c).body, 'Digits') !== '1') { await endOutbound(c.env, o.id, 'you-missed'); return xml(c, texml.hangup()); }
+  await c.env.DB.prepare("UPDATE outbound_calls SET status = 'calling-them' WHERE id = ?").bind(o.id).run();
+  return xml(c, texml.dialOut({ callerId: o.from_number, number: o.to_number, actionUrl: hookUrl(c, 'outbound-done', { id: o.id }), legStatusUrl: hookUrl(c, 'outbound-leg', { id: o.id }) }));
+});
+
+phoneHooks.post('/hooks/phone/:token/outbound-leg', async c => {
+  const o = await outboundCall(c);
+  const status = String(pick(v(c).body, 'CallStatus') ?? '').toLowerCase();
+  if (o && !o.ended_at && (status === 'in-progress' || status === 'answered'))
+    await c.env.DB.prepare("UPDATE outbound_calls SET status = 'connected', connected_at = COALESCE(connected_at, ?) WHERE id = ?").bind(new Date().toISOString(), o.id).run();
+  return c.body(null, 204);
+});
+
+const DIAL_END: Record<string, string> = { completed: 'ended', answered: 'ended', 'no-answer': 'no-answer', busy: 'busy', failed: 'failed', canceled: 'ended' };
+phoneHooks.post('/hooks/phone/:token/outbound-done', async c => {
+  const o = await outboundCall(c);
+  if (o) {
+    const b = v(c).body, status = String(pick(b, 'DialCallStatus') ?? '').toLowerCase();
+    await endOutbound(c.env, o.id, DIAL_END[status] ?? 'ended', num(pick(b, 'DialCallDuration')));
+  }
+  return xml(c, texml.hangup());
+});
+
+// The call to the staff member's cell is over (it also ends the whole call).
+phoneHooks.post('/hooks/phone/:token/outbound-status', async c => {
+  const o = await outboundCall(c);
+  const b = v(c).body, status = String(pick(b, 'CallStatus') ?? '').toLowerCase();
+  if (o && !o.ended_at && isEndStatus(status)) {
+    if (o.status === 'calling-you') await endOutbound(c.env, o.id, status === 'failed' ? 'failed' : 'you-missed');
+    else {
+      const talk = o.connected_at ? Math.max(0, Math.round((Date.now() - Date.parse(o.connected_at)) / 1000)) : 0;
+      await endOutbound(c.env, o.id, o.status === 'connected' ? 'ended' : 'no-answer', o.status === 'connected' ? talk : undefined);
+    }
+  }
   return c.body(null, 204);
 });

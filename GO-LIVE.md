@@ -500,6 +500,16 @@ Call the Twilio number during a shift (Eastern time; outside shifts it goes stra
 3. Leave a voicemail: within a few minutes the recording plays from the call record, with Twilio's transcript (messages up to 2 minutes).
 4. A new caller who leaves a voicemail becomes a New PNC for the intake person.
 
+### 15A.5 Outgoing calls (You and the team)
+
+**Make a call** on the Phone page, **Call** next to a PNC's or client's phone number, or **Call back** on any call record:
+
+1. Momentum asks Twilio to ring your own cell: the cell in Phone settings › People, or else your **Mobile** in the Staff directory (Edit my details).
+2. Answer and press 1. Twilio calls the number from the line's Twilio number (the one you put in the line's numbers in 15A.2), so they see the firm's number, not yours.
+3. The call shows under **Outgoing calls** on the Phone page (staff see their own; administrators see everyone's), and on the PNC's contact attempts as Reached or No answer.
+
+On a trial account, both your cell and the number you call must be in Twilio's **Verified Caller IDs**; if one isn't, Momentum shows Twilio's reason.
+
 Upgrading the Twilio account removes the trial message and the verified-numbers limit. Set a usage alert in Twilio Console › Billing as a backstop.
 
 ## Updating the app later

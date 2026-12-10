@@ -73,7 +73,7 @@ export const RECORD_KINDS: Record<string, Kind> = {
 
 /** Plain names for what else goes, shown before Jasmine confirms. Anything not listed shows its table name. */
 const TABLE_NAMES: Record<string, string> = {
-  announcement_reads: 'read receipts', attempts: 'contact attempts', call_legs: 'call legs', call_recordings: 'call recordings', calls: 'calls',
+  announcement_reads: 'read receipts', attempts: 'contact attempts', call_legs: 'call legs', call_recordings: 'call recordings', calls: 'calls', outbound_calls: 'outgoing calls',
   chat_files: 'chat files', checklist: 'checklist items', clients: 'clients', contact_properties: 'property links', corporation_history: 'history entries',
   expenses: 'expenses', fax_assignments: 'fax assignments', fax_documents: 'fax documents', fax_events: 'fax events', fax_notifications: 'fax notifications',
   fax_records: 'faxes', fax_transmissions: 'fax transmissions', mailing_recipients: 'mailing recipients', mailings: 'mailings', matters: 'files (matters)',

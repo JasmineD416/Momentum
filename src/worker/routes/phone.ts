@@ -5,8 +5,9 @@ import { getCall, lineName, logAttempt } from '../phone/engine';
 import { DEFAULT_PHONE_SETTINGS, loadPhoneSettings, phoneSettingsInput } from '../phone/settings';
 import { callsNeedingCallBack, displayNumber } from '../phone/intake';
 import { buildNightly, buildWeekly, dayStart, daySummary, sendReport } from '../phone/reports';
-import { localTime } from '../phone/routing';
-import { requireAdmin, requireFirm } from '../policy';
+import { localTime, normalizeNumber } from '../phone/routing';
+import { callingReady, fromNumberFor, getOutbound, placeCall, staffCell } from '../phone/outbound';
+import { isAdmin, requireAdmin, requireFirm } from '../policy';
 import { addDays, mondayOf } from '../../shared/time';
 import { assertUpdated, audit, body, csvCell, fail, nowIso, rowsToApi } from '../util';
 
@@ -230,4 +231,48 @@ phone.get('/reports/sent', async c => {
   requireAdmin(c);
   const { results } = await c.env.DB.prepare('SELECT kind, period, sent_at, status, error FROM phone_reports_sent ORDER BY sent_at DESC LIMIT 20').all();
   return c.json({ sent: rowsToApi(results) });
+});
+
+/* ---------------- Outgoing calls through Twilio ("ring my cell first") ---------------- */
+
+phone.get('/outbound/setup', async c => {
+  const m = c.get('member'), s = await loadPhoneSettings(c.env.DB);
+  return c.json({ ready: callingReady(c.env), myCell: await staffCell(c.env, s, m.id), lines: (['ontario', 'alberta'] as const).map(k => ({ key: k, label: s.lines[k].label })) });
+});
+
+phone.post('/outbound', async c => {
+  const m = c.get('member'), env = c.env;
+  const v = await body(c, z.object({ to: z.string().trim().max(40), line: z.enum(['ontario', 'alberta']).default('ontario'), pncId: z.string().max(60).nullish(), clientId: z.string().max(60).nullish() }));
+  if (!callingReady(env)) fail(400, 'Calling needs Twilio to be set up first (Phone settings › Connection to the phone company).');
+  const to = normalizeNumber(v.to);
+  if (!/^\+1\d{10}$/.test(to)) fail(400, 'Enter a 10-digit North American phone number.');
+  const s = await loadPhoneSettings(env.DB);
+  const cell = await staffCell(env, s, m.id);
+  if (!cell) fail(400, 'Momentum doesn’t have your cell number yet. Add your mobile in the Staff directory (Edit my details), then try again.');
+  if (cell === to) fail(400, 'That’s your own cell.');
+  const exists = async (table: 'pncs' | 'clients', id?: string | null) => (id ? (await env.DB.prepare(`SELECT id FROM ${table} WHERE id = ?`).bind(id).first<string>('id')) ?? null : null);
+  const from = await fromNumberFor(env, s, v.line);
+  const base = (env.PUBLIC_BASE_URL || new URL(c.req.url).origin).replace(/\/$/, '');
+  const id = await placeCall(env, {
+    memberId: m.id, cell, from, to, line: v.line, pncId: await exists('pncs', v.pncId), clientId: await exists('clients', v.clientId),
+    hook: (path, params) => `${base}/hooks/phone/${env.PHONE_WEBHOOK_TOKEN}/${path}?${new URLSearchParams(params)}`,
+  });
+  await audit(c, 'Placed a phone call', displayNumber(to), 'firm');
+  return c.json({ id }, 201);
+});
+
+const OUT_FIELDS = `o.id, o.line, o.from_number, o.to_number, o.status, o.error, o.started_at, o.connected_at, o.ended_at, o.talk_seconds, o.pnc_id, o.client_id,
+  m.name AS member_name, p.name AS pnc_name, TRIM(COALESCE(cl.first_name, '') || ' ' || COALESCE(cl.last_name, '')) AS client_name`;
+const OUT_JOIN = 'FROM outbound_calls o JOIN members m ON m.id = o.member_id LEFT JOIN pncs p ON p.id = o.pnc_id LEFT JOIN clients cl ON cl.id = o.client_id';
+
+phone.get('/outbound', async c => {
+  const m = c.get('member'), all = isAdmin(m);
+  const { results } = await c.env.DB.prepare(`SELECT ${OUT_FIELDS} ${OUT_JOIN} ${all ? '' : 'WHERE o.member_id = ?'} ORDER BY o.started_at DESC LIMIT 100`).bind(...(all ? [] : [m.id])).all();
+  return c.json({ calls: rowsToApi(results) });
+});
+
+phone.get('/outbound/:id', async c => {
+  const m = c.get('member'), o = await getOutbound(c.env, c.req.param('id'));
+  if (!o || (o.member_id !== m.id && !isAdmin(m))) fail(404, 'Call not found.');
+  return c.json({ status: o!.status, error: o!.error, talkSeconds: o!.talk_seconds, ended: !!o!.ended_at });
 });

@@ -41,3 +41,11 @@ export function screen(o: { prompt: string; actionUrl: string }) {
 
 /** An empty answer: connects the screened staff member to the caller. */
 export const connect = () => wrap('');
+
+/** Twilio outgoing call, once the staff member pressed 1: dial the other person from the line's number. */
+export function dialOut(o: { callerId: string; number: string; actionUrl: string; legStatusUrl: string }) {
+  return wrap(
+    `<Say voice="Polly.Joanna-Neural">Connecting.</Say><Dial callerId="${esc(o.callerId)}" timeout="30" action="${esc(o.actionUrl)}" method="POST">` +
+      `<Number statusCallback="${esc(o.legStatusUrl)}" statusCallbackEvent="answered completed" statusCallbackMethod="POST">${esc(o.number)}</Number></Dial>`,
+  );
+}

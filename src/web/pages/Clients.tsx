@@ -6,6 +6,7 @@ import { go, href } from '../router';
 import { isAdmin, memberOptions, useSession } from '../session';
 import { Confirm, DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
+import { CallButton } from '../CallButton';
 import { CallList } from './Phone';
 import { ClientFaxHistory } from './Fax';
 
@@ -104,7 +105,7 @@ export function ClientDetail({ id }: { id: string }) {
       <>
         <PageHead title={clientName(client)} crumb={<a href={href('clients')}>← Client directory</a>} actions={<><DeleteRecord type="client" id={client.id} small={false} onDone={() => go('clients')} /><button className="btn" onClick={() => setEditing(true)}>Edit client</button></>} />
         <section className="card">
-          <DefList items={[['Email', client.email], ['Phone', client.phone], ['Date of birth', client.dob ? fmtDate(client.dob) : ''], ['Address', client.address],
+          <DefList items={[['Email', client.email], ['Phone', client.phone ? <>{client.phone} <CallButton to={client.phone} clientId={client.id} /></> : ''], ['Date of birth', client.dob ? fmtDate(client.dob) : ''], ['Address', client.address],
             ['Contact instructions', <span style={{ whiteSpace: 'pre-wrap' }}>{client.instructions}</span>],
             ['Client disbursements (incl. HST)', expenseTotals.length ? expenseTotals.map(t => money(t.total, t.currency)).join(' · ') : money(0)]]} />
         </section>

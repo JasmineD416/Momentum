@@ -7,6 +7,7 @@ import { isAdmin, memberOptions, useSession, isOwner } from '../session';
 import { CallList, UnmatchedCalls } from './Phone';
 import { Confirm, copyText, DataTable, DefList, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast, type Field, type Values } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
+import { CallButton } from '../CallButton';
 
 type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; webLinkId?: string | null; webLinkName?: string | null; createdBy?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
 type Attempt = { id: string; at: string; method: string; outcome: string; notes: string; actorName: string | null; historicalStaff: string; direction: 'in' | 'out'; callId: string | null };
@@ -166,7 +167,7 @@ export function PncDetail({ id }: { id: string }) {
             onConfirm={async () => { await api.del(`/api/pncs/${p.id}`); toast('PNC deleted.'); go('pncs'); }} />}
           <section className="card">
             <div className="dl-h">Contact and source</div>
-            <DefList items={[['Phone', p.phone], ['Email', p.email], ['Date of birth', x.dob ? fmtDate(x.dob) : ''], ['Address', x.address], ['Preferred contact', x.preferredContact], ['Source', x.source], ['Referred by', x.referrer]]} />
+            <DefList items={[['Phone', p.phone ? <>{p.phone} <CallButton to={p.phone} pncId={p.id} onEnded={d.reload} /></> : ''], ['Email', p.email], ['Date of birth', x.dob ? fmtDate(x.dob) : ''], ['Address', x.address], ['Preferred contact', x.preferredContact], ['Source', x.source], ['Referred by', x.referrer]]} />
             <div className="dl-h">Intake</div>
             <DefList items={[['Case type', p.caseType], ['Date of loss', x.lossDate ? fmtDate(x.lossDate) : ''], ['Date they contacted us', x.firstContact ? fmtDate(x.firstContact) : ''], ['How they contacted us', methodText(x)], ['Intake call taken by', p.intakeName ?? (systemMade(p) ? <span className="muted">Not yet ({p.webLinkId ? 'website enquiry' : 'phone'})</span> : '')], ['Came in through', p.webLinkName ?? x.createdFrom ?? ''], ['Assigned staff', p.assignedName ?? ''], ['Opposing party', x.opposingParty], ['Jurisdiction (Province/State)', x.jurisdiction], ['Summary', <span style={{ whiteSpace: 'pre-wrap' }}>{x.summary}</span>]]} />
             {(x.propertyAddress || x.lendingCompany || x.loanAmountCents) && <><div className="dl-h">Lending and property</div>

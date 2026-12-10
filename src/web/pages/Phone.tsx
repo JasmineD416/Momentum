@@ -5,6 +5,7 @@ import { isAdmin, useSession } from '../session';
 import { PncForm } from './Pncs';
 import { Confirm, DataTable, DefList, FormModal, Loaded, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
+import { CallButton } from '../CallButton';
 
 /* Phone system: the Phone page (today, calls needing a call back, the call log), call records on PNC and client pages, unmatched calls on the PNC tracker, and the administrators' Phone settings. */
 
@@ -25,6 +26,11 @@ type Call = {
   aiMessage: Record<string, string> | null; pncId: string | null; pncName: string | null; clientId: string | null; clientName: string | null;
   callerName: string; pncCreated: boolean; handledAt: string | null; handledName: string | null;
 };
+type Outgoing = { id: string; startedAt: string; fromNumber: string; toNumber: string; status: string; error: string; talkSeconds: number | null; memberName: string; pncId: string | null; pncName: string | null; clientId: string | null; clientName: string | null };
+const OUT_STATUS: Record<string, [string, string]> = {
+  'calling-you': ['Ringing you', 'info'], 'calling-them': ['Calling', 'info'], connected: ['On the call', 'ok'], ended: ['Ended', 'ok'],
+  'no-answer': ['No answer', 'warn'], busy: ['Busy', 'warn'], 'you-missed': ['Not placed', ''], failed: ['Failed', 'bad'],
+};
 const NEEDS_CALLBACK = (c: Call) => c.outcome === 'missed' || c.outcome === 'voicemail' || (c.outcome === 'ai' && !!c.aiMessage);
 const OUTCOME: Record<string, [string, string]> = { answered: ['Answered', 'ok'], voicemail: ['Voicemail', 'warn'], missed: ['Missed', 'bad'], ai: ['AI agent', 'info'] };
 const AI_LABELS: [string, string][] = [['caller_name', 'Name'], ['callback_number', 'Phone'], ['email', 'Email'], ['location', 'Province / state'], ['matter_type', 'Type of matter'], ['details', 'What happened'], ['best_time', 'Best time to call back'], ['urgent', 'Urgent?']];
@@ -36,7 +42,7 @@ function CallDetail({ c, onDeleted }: { c: Call; onDeleted: () => void }) {
       {!c.hasRecording && c.outcome === 'voicemail' && <div className="muted">{c.recordingStatus === 'Failed' ? 'The recording couldn’t be copied from Telnyx yet; Momentum keeps trying.' : 'Saving the recording…'}</div>}
       {c.transcript && <div className="pre-wrap" style={{ fontSize: 13 }}><span className="muted">Transcript: </span>{c.transcript}</div>}
       {c.aiMessage && <div style={{ fontSize: 13 }}>{AI_LABELS.filter(([k]) => c.aiMessage![k]).map(([k, l]) => <div key={k}><span className="muted">{l}: </span>{c.aiMessage![k]}</div>)}</div>}
-      <DeleteRecord type="call" id={c.id} onDone={onDeleted} />
+      <div className="acts-cell">{c.fromNumber && <CallButton to={c.fromNumber} pncId={c.pncId} clientId={c.clientId} label="Call back" />}<DeleteRecord type="call" id={c.id} onDone={onDeleted} /></div>
     </>
   );
 }
@@ -134,11 +140,12 @@ export function PhonePage() {
   const log = useLoad(() => api.get<{ calls: Call[]; more: boolean }>(`/api/phone/log${qs(filters)}`), [from, to, q, outcome, line]);
   const handled = async (c: Call, yes: boolean) => { await api.post(`/api/phone/calls/${c.id}/handled`, { handled: yes }); if (yes) toast('Marked handled.'); day.reload(); log.reload(); };
   const isToday = date === torontoDate();
+  const out = useLoad(() => api.get<{ calls: Outgoing[] }>('/api/phone/outbound'), []);
 
   return (
     <>
       <PageHead title="Phone calls" sub="Calls on the Ontario and Alberta lines, by line and by person (Eastern time). Voicemails, transcripts and AI-agent messages are confidential client information: they stay in Momentum."
-        actions={isAdmin(me) ? <a className="btn" href={href('phone-settings')}>Phone settings</a> : undefined} />
+        actions={<><CallButton label="Make a call" className="btn primary" onEnded={() => out.reload()} />{isAdmin(me) && <a className="btn" href={href('phone-settings')}>Phone settings</a>}</>} />
       <div className="toolbar">
         <label>Day <input type="date" value={date} max={torontoDate()} onChange={e => e.target.value && setDate(e.target.value)} /></label>
         <button className="btn sm" onClick={() => setDate(addDaysTo(date, -1))}>Previous day</button>
@@ -180,6 +187,18 @@ export function PhonePage() {
           </section>
         </>
       )}</Loaded>
+
+      {!!out.data?.calls.length && <section className="card"><h3>Outgoing calls</h3>
+        <DataTable rows={out.data.calls} rowKey={c => c.id} empty=""
+          columns={[
+            { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">From {phoneNumber(c.fromNumber)}</div></> },
+            { label: 'To', render: c => <>{c.pncId ? <a href={href(`pnc/${c.pncId}`)}>{c.pncName}</a> : c.clientId ? <a href={href(`client/${c.clientId}`)}>{c.clientName}</a> : null}<div className={c.pncId || c.clientId ? 'muted' : ''}>{phoneNumber(c.toNumber)}</div></> },
+            { label: 'Placed by', render: c => c.memberName },
+            { label: 'Result', render: c => { const [l, cls] = OUT_STATUS[c.status] ?? [c.status, '']; return <><Pill cls={cls}>{l}</Pill>{c.talkSeconds ? <div className="muted">{dur(c.talkSeconds)}</div> : null}{c.error && <div className="muted">{c.error}</div>}</>; } },
+            { label: '', render: c => <CallButton to={c.toNumber} pncId={c.pncId} clientId={c.clientId} label="Call again" onEnded={() => out.reload()} /> },
+          ]} />
+        <p className="muted">{isAdmin(me) ? 'Everyone’s' : 'Your'} latest 100 outgoing calls from Momentum.</p>
+      </section>}
 
       <section className="card"><h3>Call log</h3>
         <form className="toolbar" onSubmit={e => { e.preventDefault(); setQ(text.trim()); }}>
