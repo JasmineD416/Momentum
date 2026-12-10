@@ -8,7 +8,7 @@ import { DataTable, DefList, Ext, FormModal, Loaded, PageHead, Status, useLoad, 
 type Property = {
   id: string; name: string; address: string; ownership: string; currency: string;
   purchaseDate: string; purchasePriceCents: number | null; soldDate: string; soldPriceCents: number | null;
-  pmName: string; pmAddress: string; pmEmail: string; pmPhone: string; craBusinessNumber: string;
+  pmName: string; pmAddress: string; pmEmail: string; pmPhone: string; craBusinessNumber: string; taxMunicipality: string; rollNumber: string;
   mortgageCompany: string; loanNumber: string; insurer: string; policyNumber: string;
   status: string; notes: string; rev: number; currentTenants?: number;
 };
@@ -34,6 +34,7 @@ const PROPERTY_FIELDS: Field[] = [
   { k: 'h3', l: 'Property manager', t: 'h' },
   { k: 'pmName', l: 'Name' }, { k: 'pmPhone', l: 'Phone', t: 'tel' }, { k: 'pmEmail', l: 'Email', t: 'email' }, { k: 'pmAddress', l: 'Address', full: true },
   { k: 'h4', l: 'Tax, mortgage and insurance', t: 'h' },
+  { k: 'taxMunicipality', l: 'Tax municipality', help: 'The municipality that sends the property tax bill, e.g. City of Toronto.' }, { k: 'rollNumber', l: 'Roll number', help: 'The assessment roll number on the tax bill.' },
   { k: 'craBusinessNumber', l: 'CRA business number', help: '9 digits, optionally with the program account, e.g. 123456789 RT0001.' },
   { k: 'mortgageCompany', l: 'Mortgage company' }, { k: 'loanNumber', l: 'Loan number' },
   { k: 'insurer', l: 'Insurer' }, { k: 'policyNumber', l: 'Policy number' },
@@ -54,7 +55,7 @@ function propertyPayload(v: Values, status: string) {
     purchaseDate: v.purchaseDate ?? '', soldDate: v.soldDate ?? '',
     ...moneyPayload(PROPERTY_FIELDS, v),
     pmName: v.pmName ?? '', pmAddress: v.pmAddress ?? '', pmEmail: v.pmEmail ?? '', pmPhone: v.pmPhone ?? '',
-    craBusinessNumber: v.craBusinessNumber ?? '', mortgageCompany: v.mortgageCompany ?? '', loanNumber: v.loanNumber ?? '',
+    taxMunicipality: v.taxMunicipality ?? '', rollNumber: v.rollNumber ?? '', craBusinessNumber: v.craBusinessNumber ?? '', mortgageCompany: v.mortgageCompany ?? '', loanNumber: v.loanNumber ?? '',
     insurer: v.insurer ?? '', policyNumber: v.policyNumber ?? '', notes: v.notes ?? '',
   };
 }
@@ -145,6 +146,7 @@ export function PropertyDetail({ id }: { id: string }) {
             ['Ownership', p.ownership],
             ['Purchased', p.purchaseDate ? `${fmtDate(p.purchaseDate)}${p.purchasePriceCents !== null ? ' for ' + amount(p.purchasePriceCents, p.currency) : ''}` : amount(p.purchasePriceCents, p.currency)],
             ['Sold', p.soldDate ? `${fmtDate(p.soldDate)}${p.soldPriceCents !== null ? ' for ' + amount(p.soldPriceCents, p.currency) : ''}` : amount(p.soldPriceCents, p.currency)],
+            ['Tax municipality', p.taxMunicipality], ['Roll number', p.rollNumber],
             ['CRA business number', p.craBusinessNumber],
             ['Mortgage company', p.mortgageCompany], ['Loan number', p.loanNumber],
             ['Insurer', p.insurer], ['Policy number', p.policyNumber],

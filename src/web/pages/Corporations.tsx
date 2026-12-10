@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CORP_STATUSES, TAX_DONE, TAX_FORMS, TAX_STATUSES } from '../../shared/constants';
+import { CA_JURISDICTIONS, CORP_STATUSES, jurisdictionName, TAX_DONE, TAX_FORMS, TAX_STATUSES, US_JURISDICTIONS } from '../../shared/constants';
 import { api } from '../api';
 import { businessToday, fmtDate, fmtDateTime, money } from '../format';
 import { href } from '../router';
@@ -10,7 +10,7 @@ import { Confirm, DataTable, Empty, FormModal, Loaded, Modal, PageHead, Pill, us
 
 type StatusId = (typeof CORP_STATUSES)[number][0];
 type Corp = {
-  id: string; status: StatusId; name: string; country: 'CA' | 'US'; businessNumber: string; hasPin: boolean; description: string; assets: string; fiscalYearEnd: string; comments: string;
+  id: string; status: StatusId; name: string; country: 'CA' | 'US'; businessNumber: string; hasPin: boolean; jurisdiction: string; licenceName: string; licenceExpiry: string; description: string; assets: string; fiscalYearEnd: string; comments: string;
   statusDate: string; statusNote: string; openFilings: number; nextDue: string | null; rev: number;
 };
 const statusName = (s: string) => CORP_STATUSES.find(x => x[0] === s)?.[1] ?? s;
@@ -37,12 +37,14 @@ export function Corporations() {
       <Loaded state={list}>{d => (
         <DataTable rows={d.corporations} rowKey={c => c.id}
           empty={tab === 'active' ? 'No active corporations yet. Use Add corporation.' : tab === 'inactive' ? 'No inactive corporations. Move one here when its asset is sold.' : 'No closed corporations. Move one here once it’s shut down.'}
-          search={{ placeholder: 'Search corporations', text: c => [c.name, c.businessNumber, c.description, c.assets, c.comments, c.statusNote].join(' ') }}
+          search={{ placeholder: 'Search corporations', text: c => [c.name, c.businessNumber, c.licenceName, jurisdictionName(c.country, c.jurisdiction), c.description, c.assets, c.comments, c.statusNote].join(' ') }}
           columns={[
             { label: 'No.', num: true, render: (_c, i) => i + 1 },
             { label: 'Corporation', render: c => <><button type="button" className="linkish name fc-name" onClick={() => setEditing(c)}>{c.name}</button><div className="muted">{country(c.country)}</div>
+              {c.jurisdiction && <div className="muted">Incorporated in {jurisdictionName(c.country, c.jurisdiction)}</div>}
               {c.status !== 'active' && <div className="muted">{statusName(c.status)} since {fmtDate(c.statusDate)}{c.statusNote ? `: ${c.statusNote}` : ''}</div>}</> },
             { label: 'CRA BN / EIN', render: c => c.businessNumber || '—' },
+            { label: 'Business name licence', render: c => c.licenceName ? <>{c.licenceName}<div className={c.licenceExpiry && c.licenceExpiry < businessToday() ? 'bad' : 'muted'}>{c.licenceExpiry ? `${c.licenceExpiry < businessToday() ? 'Expired' : 'Expires'} ${fmtDate(c.licenceExpiry)}` : 'No expiry date'}</div></> : <span className="muted">—</span> },
             { label: 'PIN', render: c => (c.hasPin ? <button type="button" className="linkish" onClick={() => showPin(c)}>Show</button> : <span className="muted">—</span>) },
             { label: 'Description', render: c => <div className="fc-next">{c.description || '—'}</div> },
             { label: 'Assets held', render: c => <div className="fc-next">{c.assets || '—'}</div> },
@@ -81,14 +83,18 @@ function CorpForm({ corp, onClose, onSaved }: { corp?: Corp; onClose: () => void
   const [removing, setRemoving] = useState(false);
   const fields: Field[] = [
     { k: 'name', l: 'Corporation', req: true, full: true }, { k: 'country', l: 'Country', t: 'select', blank: false, o: [['CA', 'Canada (files with the CRA)'], ['US', 'United States (files with the IRS)']] },
+    { k: 'jurisdictionCA', l: 'Incorporated in', t: 'select', blank: 'Not recorded', o: CA_JURISDICTIONS, when: v => v.country !== 'US', help: 'The province or territory, or federally.' },
+    { k: 'jurisdictionUS', l: 'Incorporated in (state)', t: 'select', blank: 'Not recorded', o: US_JURISDICTIONS, when: v => v.country === 'US' },
     { k: 'businessNumber', l: 'CRA BN / EIN', help: 'The CRA business number, or the EIN for an American corporation.' },
+    { k: 'h1', l: 'Licence to carry on business under another name', t: 'h' },
+    { k: 'licenceName', l: 'Licensed business name', help: 'Leave empty if it only does business under its own name.' }, { k: 'licenceExpiry', l: 'Licence expires', t: 'date' },
     { k: 'pin', l: corp?.hasPin ? 'PIN (leave empty to keep the one on file)' : 'PIN', t: 'password', help: 'Stored encrypted and shown only when someone asks to see it.' },
     ...(corp?.hasPin ? [{ k: 'clearPin', l: 'Remove the PIN on file', t: 'check', cl: 'Remove it' } as Field] : []),
     { k: 'fyeMonth', l: 'Fiscal year end: month', t: 'select', o: MONTHS.map((m, i) => [String(i + 1).padStart(2, '0'), m] as [string, string]) },
     { k: 'fyeDay', l: 'Fiscal year end: day', t: 'number' },
     { k: 'description', l: 'Description', t: 'textarea', rows: 2 }, { k: 'assets', l: 'Assets held', t: 'textarea', rows: 2 }, { k: 'comments', l: 'Comments', t: 'textarea', rows: 3 },
   ];
-  const initial = corp ? { ...corp, pin: '', fyeMonth: corp.fiscalYearEnd.slice(0, 2), fyeDay: corp.fiscalYearEnd ? String(Number(corp.fiscalYearEnd.slice(3))) : '' } : { country: 'CA', fyeMonth: '12', fyeDay: '31' };
+  const initial = corp ? { ...corp, jurisdictionCA: corp.country === 'US' ? '' : corp.jurisdiction, jurisdictionUS: corp.country === 'US' ? corp.jurisdiction : '', pin: '', fyeMonth: corp.fiscalYearEnd.slice(0, 2), fyeDay: corp.fiscalYearEnd ? String(Number(corp.fiscalYearEnd.slice(3))) : '' } : { country: 'CA', fyeMonth: '12', fyeDay: '31' };
   return (
     <>
       <FormModal title={corp ? `Edit: ${corp.name}` : 'Add corporation'} fields={fields} initial={initial} onClose={onClose}
@@ -96,7 +102,8 @@ function CorpForm({ corp, onClose, onSaved }: { corp?: Corp; onClose: () => void
         onSubmit={async v => {
           const day = Number(v.fyeDay);
           if ((v.fyeMonth && !v.fyeDay) || (!v.fyeMonth && v.fyeDay) || (v.fyeDay && !(day >= 1 && day <= 31))) throw new Error('Give the fiscal year end as a month and a day (1–31).');
-          const payload: Record<string, unknown> = { name: v.name, country: v.country, businessNumber: v.businessNumber ?? '', description: v.description ?? '', assets: v.assets ?? '', comments: v.comments ?? '',
+          const juris = (v.country === 'US' ? v.jurisdictionUS : v.jurisdictionCA) ?? '';
+          const payload: Record<string, unknown> = { name: v.name, country: v.country, jurisdiction: juris, licenceName: (v.licenceName ?? '').trim(), licenceExpiry: v.licenceName ? v.licenceExpiry ?? '' : '', businessNumber: v.businessNumber ?? '', description: v.description ?? '', assets: v.assets ?? '', comments: v.comments ?? '',
             fiscalYearEnd: v.fyeMonth && v.fyeDay ? `${v.fyeMonth}-${String(day).padStart(2, '0')}` : '' };
           if (v.clearPin) payload.pin = ''; else if (v.pin) payload.pin = v.pin;
           if (corp) await api.patch(`/api/accounting/corporations/${corp.id}`, { ...payload, rev: corp.rev });

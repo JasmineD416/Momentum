@@ -32,6 +32,7 @@ const propertyBase = z.object({
   purchaseDate: optDate, purchasePriceCents: cents,
   soldDate: optDate, soldPriceCents: cents,
   pmName: text(160), pmAddress: text(400), pmEmail: optEmail, pmPhone: text(80),
+  taxMunicipality: text(150), rollNumber: text(60),
   craBusinessNumber: z.string().trim().max(40).regex(/^[0-9A-Za-z ]*$/, 'should be the 9-digit number, optionally with its program account (e.g. 123456789 RT0001)').default(''),
   mortgageCompany: text(200), loanNumber: text(80),
   insurer: text(200), policyNumber: text(80),
@@ -55,10 +56,10 @@ properties.post('/', async c => {
   const v = await body(c, propertyInput);
   const id = newId(), t = nowIso();
   await c.env.DB.prepare(`INSERT INTO properties (id, name, address, ownership, currency, purchase_date, purchase_price_cents, sold_date, sold_price_cents,
-      pm_name, pm_address, pm_email, pm_phone, cra_business_number, mortgage_company, loan_number, insurer, policy_number, status, notes, created_by, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      pm_name, pm_address, pm_email, pm_phone, cra_business_number, mortgage_company, loan_number, insurer, policy_number, status, notes, created_by, created_at, updated_at, tax_municipality, roll_number)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, v.name, v.address, v.ownership, v.currency, v.purchaseDate, v.purchasePriceCents, v.soldDate, v.soldPriceCents,
-      v.pmName, v.pmAddress, v.pmEmail, v.pmPhone, v.craBusinessNumber, v.mortgageCompany, v.loanNumber, v.insurer, v.policyNumber, v.status, v.notes, c.get('member').id, t, t).run();
+      v.pmName, v.pmAddress, v.pmEmail, v.pmPhone, v.craBusinessNumber, v.mortgageCompany, v.loanNumber, v.insurer, v.policyNumber, v.status, v.notes, c.get('member').id, t, t, v.taxMunicipality, v.rollNumber).run();
   await note(c, 'Added property', v.name);
   return c.json({ id }, 201);
 });
@@ -78,10 +79,10 @@ properties.patch('/:id', async c => {
   await loadProperty(c, c.req.param('id'));
   const r = await c.env.DB.prepare(`UPDATE properties SET name = ?, address = ?, ownership = ?, currency = ?, purchase_date = ?, purchase_price_cents = ?, sold_date = ?, sold_price_cents = ?,
       pm_name = ?, pm_address = ?, pm_email = ?, pm_phone = ?, cra_business_number = ?, mortgage_company = ?, loan_number = ?, insurer = ?, policy_number = ?, status = ?, notes = ?,
-      updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
+      tax_municipality = ?, roll_number = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
     .bind(v.name, v.address, v.ownership, v.currency, v.purchaseDate, v.purchasePriceCents, v.soldDate, v.soldPriceCents,
       v.pmName, v.pmAddress, v.pmEmail, v.pmPhone, v.craBusinessNumber, v.mortgageCompany, v.loanNumber, v.insurer, v.policyNumber, v.status, v.notes,
-      nowIso(), c.req.param('id'), v.rev).run();
+      v.taxMunicipality, v.rollNumber, nowIso(), c.req.param('id'), v.rev).run();
   assertUpdated(r, 'This property');
   await note(c, 'Updated property', v.name);
   return c.json({ ok: true });

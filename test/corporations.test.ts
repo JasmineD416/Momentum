@@ -78,6 +78,22 @@ describe('Corporations', () => {
     const hist = (await call(BOOKS, 'GET', `/api/accounting/corporations/${ids.ca}/history`)).data.history.map((h: Json) => h.action);
     expect(hist).toEqual(expect.arrayContaining(['Moved to Inactive', 'Moved to Closed']));
   });
+
+  it('records where a corporation is incorporated and any licence to carry on business under another name', async () => {
+    // The province or state must belong to the corporation's country.
+    expect((await call(BOOKS, 'POST', '/api/accounting/corporations', { name: 'Sample Wrong Place Inc.', country: 'CA', jurisdiction: 'DE' })).status).toBe(400);
+    const r = await call(BOOKS, 'POST', '/api/accounting/corporations', { name: 'Sample Delaware Inc.', country: 'US', fiscalYearEnd: '12-31', jurisdiction: 'DE', licenceName: 'Sample Trading Co.', licenceExpiry: '2027-03-31' });
+    expect(r.status).toBe(201);
+    let row = await corp(r.data.id);
+    expect([row.jurisdiction, row.licenceName, row.licenceExpiry]).toEqual(['DE', 'Sample Trading Co.', '2027-03-31']);
+    expect((await call(BOOKS, 'PATCH', `/api/accounting/corporations/${r.data.id}`, { name: row.name, country: 'US', fiscalYearEnd: '12-31', jurisdiction: 'NY', licenceName: '', licenceExpiry: '', rev: row.rev })).status).toBe(200);
+    row = await corp(r.data.id);
+    expect([row.jurisdiction, row.licenceName]).toEqual(['NY', '']);
+    const hist = (await call(BOOKS, 'GET', `/api/accounting/corporations/${r.data.id}/history`)).data.history.map((h: Json) => h.detail).join(' ');
+    expect(hist).toMatch(/Incorporated in/);
+    expect(hist).toMatch(/Licensed business name/);
+    expect((await call(BOOKS, 'POST', `/api/accounting/corporations/${r.data.id}/status`, { rev: row.rev, status: 'closed', note: 'Test done' })).status).toBe(200);
+  });
 });
 
 describe('Income tax filing tracker', () => {

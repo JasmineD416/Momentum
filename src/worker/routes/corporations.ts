@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { CORP_STATUSES, TAX_DONE, TAX_STATUSES } from '../../shared/constants';
+import { CA_JURISDICTIONS, CORP_STATUSES, jurisdictionName, TAX_DONE, TAX_STATUSES, US_JURISDICTIONS } from '../../shared/constants';
 import type { AppEnv } from '../env';
 import { checkStaff, isAdmin, requireAdmin, requireDivision } from '../policy';
 import { open, seal } from '../secretbox';
@@ -64,7 +64,8 @@ const corpInput = z.object({
   businessNumber: z.string().trim().max(40).default(''), description: text(2000), assets: text(2000), fiscalYearEnd: fye, comments: text(4000),
   /** undefined keeps the stored PIN; '' clears it. */
   pin: z.string().trim().max(60).optional(),
-});
+  jurisdiction: z.string().trim().max(10).default(''), licenceName: text(200), licenceExpiry: optDate,
+}).refine(v => !v.jurisdiction || (v.country === 'US' ? US_JURISDICTIONS : CA_JURISDICTIONS).some(j => j[0] === v.jurisdiction), { message: 'Choose where it’s incorporated from the list for its country.', path: ['jurisdiction'] });
 
 async function history(c: Context<AppEnv>, corpId: string, action: string, detail = '') {
   await c.env.DB.prepare('INSERT INTO corporation_history (id, corporation_id, at, actor_id, action, detail) VALUES (?, ?, ?, ?, ?, ?)')
@@ -92,24 +93,25 @@ corporations.get('/corporations', async c => {
 corporations.post('/corporations', async c => {
   const m = c.get('member'), v = await body(c, corpInput);
   const id = newId(), t = nowIso();
-  await c.env.DB.prepare(`INSERT INTO corporations (id, name, country, business_number, pin_sealed, description, assets, fiscal_year_end, comments, created_by, created_at, updated_by, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, v.name, v.country, v.businessNumber, v.pin ? await seal(c.env, v.pin, `corp-pin:${id}`) : null, v.description, v.assets, v.fiscalYearEnd, v.comments, m.id, t, m.id, t).run();
+  await c.env.DB.prepare(`INSERT INTO corporations (id, name, country, business_number, pin_sealed, description, assets, fiscal_year_end, comments, jurisdiction, licence_name, licence_expiry, created_by, created_at, updated_by, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, v.name, v.country, v.businessNumber, v.pin ? await seal(c.env, v.pin, `corp-pin:${id}`) : null, v.description, v.assets, v.fiscalYearEnd, v.comments, v.jurisdiction, v.licenceName, v.licenceExpiry, m.id, t, m.id, t).run();
   await history(c, id, 'Added', `Added as Active (${v.country === 'CA' ? 'files with the CRA' : 'files with the IRS'})`);
   await audit(c, 'Added corporation', v.name);
   return c.json({ id }, 201);
 });
 
 corporations.patch('/corporations/:id', async c => {
-  const m = c.get('member'), v = await body(c, corpInput.extend({ rev }));
+  const m = c.get('member'), v = await body(c, corpInput.and(z.object({ rev })));
   const r = await loadCorp(c, c.req.param('id'));
   const pin = v.pin === undefined ? r.pin_sealed : v.pin ? await seal(c.env, v.pin, `corp-pin:${r.id}`) : null;
   const res = await c.env.DB.prepare(`UPDATE corporations SET name = ?, country = ?, business_number = ?, pin_sealed = ?, description = ?, assets = ?, fiscal_year_end = ?, comments = ?,
-      updated_by = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
-    .bind(v.name, v.country, v.businessNumber, pin, v.description, v.assets, v.fiscalYearEnd, v.comments, m.id, nowIso(), r.id, v.rev).run();
+      jurisdiction = ?, licence_name = ?, licence_expiry = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
+    .bind(v.name, v.country, v.businessNumber, pin, v.description, v.assets, v.fiscalYearEnd, v.comments, v.jurisdiction, v.licenceName, v.licenceExpiry, m.id, nowIso(), r.id, v.rev).run();
   if (!res.meta.changes) fail(409, 'This corporation was changed by someone else since you opened it. Refresh and try again.');
   const changed = ([['name', 'name', 'Name'], ['country', 'country', 'Country'], ['businessNumber', 'business_number', 'Business number'], ['assets', 'assets', 'Assets held'],
-    ['fiscalYearEnd', 'fiscal_year_end', 'Fiscal year end'], ['description', 'description', 'Description'], ['comments', 'comments', 'Comments']] as const)
+    ['fiscalYearEnd', 'fiscal_year_end', 'Fiscal year end'], ['description', 'description', 'Description'], ['comments', 'comments', 'Comments'],
+    ['jurisdiction', 'jurisdiction', 'Incorporated in'], ['licenceName', 'licence_name', 'Licensed business name'], ['licenceExpiry', 'licence_expiry', 'Licence expiry']] as const)
     .filter(([k, col]) => String(v[k] ?? '') !== String(r[col] ?? '')).map(([, , l]) => l as string);
   if (v.pin !== undefined && pin !== r.pin_sealed) changed.push(v.pin ? 'PIN changed' : 'PIN removed');
   if (changed.length) await history(c, r.id, 'Updated', changed.join(', '));
@@ -165,8 +167,8 @@ corporations.post('/corporations/:id/delete', async c => {
 corporations.get('/corporations-export', async c => {
   requireAdmin(c);
   const { results } = await c.env.DB.prepare("SELECT * FROM corporations ORDER BY CASE status WHEN 'active' THEN 1 WHEN 'inactive' THEN 2 ELSE 3 END, name COLLATE NOCASE").all<Row>();
-  const lines = [['No.', 'Corporation', 'Status', 'Country', 'CRA BN / EIN', 'PIN on file', 'Description', 'Assets held', 'Fiscal year end', 'Comments', 'Status date', 'Status note'],
-    ...results.map((r, i) => [i + 1, r.name, statusName(r.status), r.country === 'CA' ? 'Canada' : 'United States', r.business_number, r.pin_sealed ? 'Yes' : 'No', r.description, r.assets, r.fiscal_year_end, r.comments, r.status_date, r.status_note])];
+  const lines = [['No.', 'Corporation', 'Status', 'Country', 'Incorporated in', 'Licensed business name', 'Licence expires', 'CRA BN / EIN', 'PIN on file', 'Description', 'Assets held', 'Fiscal year end', 'Comments', 'Status date', 'Status note'],
+    ...results.map((r, i) => [i + 1, r.name, statusName(r.status), r.country === 'CA' ? 'Canada' : 'United States', r.jurisdiction ? jurisdictionName(String(r.country), String(r.jurisdiction)) : '', r.licence_name, r.licence_expiry, r.business_number, r.pin_sealed ? 'Yes' : 'No', r.description, r.assets, r.fiscal_year_end, r.comments, r.status_date, r.status_note])];
   await audit(c, 'Exported the corporations chart', `${results.length} corporations`);
   return new Response('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), {
     headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="corporations-${businessDate()}.csv"` },

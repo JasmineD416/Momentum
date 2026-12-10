@@ -27,7 +27,7 @@ const patch = (u: string, p: string, b: unknown) => call(u, 'PATCH', p, b);
 const property = (over: Json = {}) => ({
   name: 'Maple St duplex', address: '12 Maple St, Toronto ON', ownership: 'Example Holdings Inc. (100%)', currency: 'CAD',
   purchaseDate: '2020-05-01', purchasePriceCents: 85000000, pmName: 'Pat Manager', pmEmail: 'pm@example.test', pmPhone: '416-555-0100',
-  craBusinessNumber: '123456789 RT0001', mortgageCompany: 'Example Bank', loanNumber: 'LN-0001', insurer: 'Example Insurance', policyNumber: 'POL-1', ...over,
+  taxMunicipality: 'City of Sample', rollNumber: '1904-123-456-78900', craBusinessNumber: '123456789 RT0001', mortgageCompany: 'Example Bank', loanNumber: 'LN-0001', insurer: 'Example Insurance', policyNumber: 'POL-1', ...over,
 });
 
 beforeAll(async () => {
@@ -56,6 +56,7 @@ describe('Properties access', () => {
     expect(status).toBe(201);
     const d = (await get(STAFF, `/api/properties/${data.id}`)).data.property;
     expect(d.purchasePriceCents).toBe(85000000);
+    expect([d.taxMunicipality, d.rollNumber]).toEqual(['City of Sample', '1904-123-456-78900']);
     expect(d.soldPriceCents).toBeNull();
     expect((await patch(STAFF, `/api/properties/${data.id}`, property({ name: 'Birch Ave', status: 'Sold', soldDate: '2026-01-15', soldPriceCents: 99000000, rev: d.rev }))).status).toBe(200);
     expect((await patch(STAFF, `/api/properties/${data.id}`, property({ name: 'Birch Ave', rev: d.rev }))).status).toBe(409);
