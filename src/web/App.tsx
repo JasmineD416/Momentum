@@ -48,7 +48,7 @@ type NavGroup = { title: string; division?: string; admin?: boolean; icon?: Reac
 const NAV_OPEN_KEY = 'momentum.nav.open';
 
 const NAV: NavGroup[] = [
-  { title: 'Team', items: [{ path: 'overview', label: 'Overview' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
+  { title: 'Team', items: [{ path: 'overview', label: 'Dashboard' }, { path: 'announcements', label: 'Announcements' }, { path: 'messages', label: 'Direct messages' }, { path: 'attention', label: 'Attention centre' },
     { path: 'team', label: 'Team workspace' }, { path: 'trackers', label: 'Task trackers' }, { path: 'calendar', label: 'Team calendar' }, { path: 'updates', label: 'EOD Report' },
     { path: 'directory', label: 'Staff directory' }, { path: 'documents', label: 'Team documents' }, { path: 'brand', label: 'Letterhead & logos' }, { path: 'claims', label: 'Expense claims' }] },
   { title: 'Phone Centre', division: 'jdco', icon: <PhoneIcon />, items: [{ path: 'phone', label: 'Calls' }, { path: 'phone-settings', label: 'Settings', admin: true }] },
@@ -74,12 +74,14 @@ const NAV: NavGroup[] = [
     { path: 'studio-library', label: 'Published library' }, { path: 'studio-settings', label: 'Studio settings', admin: true },
     { heading: 'Files and contacts' }, { path: 'contacts/publishing', label: 'Contacts' }, ...FOLDERS.filter(f => f.division === 'publishing').map(f => ({ path: `folder/${f.id}`, label: f.name })),
   ] },
-  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing' && d.id !== 'accounting').map(d => ({
+  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing' && d.id !== 'accounting' && d.id !== 'personal').map(d => ({
     title: d.name, division: d.id,
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
   { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
   { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'contacts/properties', label: 'Contacts' }] },
+  // JD Personal sits last, just above Administration.
+  { title: 'JD Personal', division: 'personal', items: [{ path: 'contacts/personal', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
 ];
 

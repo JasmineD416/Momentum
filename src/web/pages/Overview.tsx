@@ -19,7 +19,7 @@ export function Overview() {
   const h = new Date().getHours(), greet = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   return (
     <>
-      <PageHead title="Overview" sub={`Good ${greet}, ${me.name.split(' ')[0]}. Here’s where things stand on ${fmtDate(today)}.`} />
+      <PageHead title="Dashboard" sub={`Good ${greet}, ${me.name.split(' ')[0]}. Here’s where things stand on ${fmtDate(today)}.`} />
       <Loaded state={summary}>{s => (
         <>
           {s.firm && (

@@ -137,8 +137,8 @@ people.patch('/members/:id', async c => {
 people.get('/audit', async c => {
   const m = c.get('member');
   const limit = Math.min(Number(c.req.query('limit')) || 25, 200);
-  // Firm and property activity is shown only to people with that division.
-  const hidden = [!hasFirm(m) && "'firm'", !hasDivision(m, 'properties') && "'properties'"].filter(Boolean);
+  // Firm, property and JD Personal activity is shown only to people with that division.
+  const hidden = [!hasFirm(m) && "'firm'", !hasDivision(m, 'properties') && "'properties'", !hasDivision(m, 'personal') && "'personal'"].filter(Boolean);
   const { results } = await c.env.DB.prepare(`SELECT a.*, m.name AS actor_name FROM audit a LEFT JOIN members m ON m.id = a.actor_id ${hidden.length ? `WHERE a.scope NOT IN (${hidden.join(', ')})` : ''} ORDER BY a.at DESC LIMIT ?`)
     .bind(limit).all();
   return c.json({ audit: results.map(r => ({ id: r.id, at: r.at, actor: r.actor_name, action: r.action, entity: r.entity, scope: r.scope })) });

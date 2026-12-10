@@ -40,7 +40,7 @@ function check(m: Member, v: Input) {
   if (v.chargeDate > new Date(Date.now() + 86400000).toISOString().slice(0, 10)) fail(400, 'The charge date can’t be in the future.');
 }
 
-const auditScope = (division: string) => (division === 'jdco' ? 'firm' : division === 'properties' ? 'properties' : 'general') as 'firm' | 'properties' | 'general';
+const auditScope = (division: string) => (division === 'jdco' ? 'firm' : division === 'properties' ? 'properties' : division === 'personal' ? 'personal' : 'general') as 'firm' | 'properties' | 'personal' | 'general';
 const canSee = (m: Member, row: Record<string, unknown>) => row.member_id === m.id || (isAdmin(m) && (!row.division || hasDivision(m, String(row.division))));
 const canReview = (m: Member, row: Record<string, unknown>) => isAdmin(m) && canSee(m, row) && (row.member_id !== m.id || isOwner(m));
 
