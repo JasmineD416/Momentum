@@ -9,16 +9,18 @@ import { addTranscriptToPnc, settleCall } from './intake';
 import { decideDirectRoute, decideRoute, identifyLine, LINE_KEYS, normalizeNumber, ringOrder, type LineKey } from './routing';
 import { loadPhoneSettings, type PhoneSettings } from './settings';
 import * as texml from './texml';
+import { twilioVerify } from './twilio';
 
 /**
- * The Telnyx TeXML endpoints (ported from the momentum-phone reference, src/app.js). Telnyx waits on each answer while the
+ * The phone webhooks, for Telnyx (TeXML) and Twilio (TwiML). A request carrying Twilio's signature is checked with
+ * TWILIO_AUTH_TOKEN and answered in Twilio's dialect; everything else is treated as Telnyx. The Telnyx TeXML endpoints (ported from the momentum-phone reference, src/app.js). Telnyx waits on each answer while the
  * caller hears ringing, so each one only reads and writes the database before answering; slower work (copying voicemail
  * audio) happens after. Every path needs the secret token (PHONE_WEBHOOK_TOKEN); requests Telnyx signs are checked with
  * the same Ed25519 key as faxes. Answers contain only call instructions, never call or client details.
  */
 export const phoneHooks = new Hono<AppEnv>();
 
-type Vars = { body: Record<string, string>; settings: PhoneSettings };
+type Vars = { body: Record<string, string>; settings: PhoneSettings; carrier: texml.Carrier };
 const vars = new WeakMap<Request, Vars>();
 const v = (c: Context<AppEnv>) => vars.get(c.req.raw)!;
 
@@ -49,12 +51,23 @@ phoneHooks.use('/hooks/phone/:token/*', async (c, next) => {
   const raw = await c.req.text();
   if (raw.length > 200_000) return c.json({ error: 'Too large.' }, 413);
   const settings = await loadPhoneSettings(c.env.DB);
+  const twilioSig = c.req.header('x-twilio-signature');
+  if (twilioSig) {
+    // Twilio signs the exact public address it called, so rebuild it from PUBLIC_BASE_URL (the server sits behind Caddy).
+    const u = new URL(c.req.url);
+    if (!twilioVerify(c.env.TWILIO_AUTH_TOKEN, `${base(c)}${u.pathname}${u.search}`, raw, twilioSig)) {
+      console.warn('Phone webhook refused: bad Twilio signature, or TWILIO_AUTH_TOKEN isn’t set');
+      return c.json({ error: 'Invalid signature.' }, 401);
+    }
+    vars.set(c.req.raw, { body: parseBody(raw, c.req.header('content-type') || ''), settings, carrier: 'twilio' });
+    return next();
+  }
   const signed = !!c.req.header('telnyx-signature-ed25519');
   if (signed ? !(c.env.TELNYX_PUBLIC_KEY && telnyx.verify(c.env, raw, n => c.req.header(n))) : settings.requireSignature) {
     console.warn('Phone webhook refused: bad or missing signature');
     return c.json({ error: 'Invalid signature.' }, 401);
   }
-  vars.set(c.req.raw, { body: parseBody(raw, c.req.header('content-type') || ''), settings });
+  vars.set(c.req.raw, { body: parseBody(raw, c.req.header('content-type') || ''), settings, carrier: 'telnyx' });
   await next();
 });
 
@@ -65,12 +78,13 @@ const hookUrl = (c: Context<AppEnv>, path: string, params: Record<string, string
   return `${base(c)}/hooks/phone/${c.req.param('token')}/${path}${qs ? `?${qs}` : ''}`;
 };
 
-/** The SIP address of a person's softphone, or null when they aren't linked to a staff member with a SIP username. */
-async function sipFor(env: Env, s: PhoneSettings, person: string) {
+/** Where to ring a person: their cell on Twilio; on Telnyx, their softphone (null when they aren't linked to a staff member with a SIP username). */
+async function phoneFor(env: Env, s: PhoneSettings, person: string, carrier: texml.Carrier) {
   const p = s.people.find(x => x.key === person);
+  if (carrier === 'twilio') return p?.cell ? { memberId: p.memberId ?? null, uri: '', cell: p.cell as string } : null;
   if (!p?.memberId) return null;
   const m = await env.DB.prepare('SELECT id, sip_username FROM members WHERE id = ? AND active = 1').bind(p.memberId).first<{ id: string; sip_username: string }>();
-  return m?.sip_username ? { memberId: m.id, uri: `sip:${m.sip_username}@sip.telnyx.com` } : null;
+  return m?.sip_username ? { memberId: m.id, uri: `sip:${m.sip_username}@sip.telnyx.com`, cell: '' } : null;
 }
 
 function isBox(s: PhoneSettings, box: string) {
@@ -90,17 +104,23 @@ async function voicemailFor(c: Context<AppEnv>, callSid: string, box: string) {
   const call = { call: callSid };
   return xml(c, texml.voicemail({
     greeting, greetingAudioUrl: audio, actionUrl: hookUrl(c, 'voicemail-done', call),
-    recordingUrl: hookUrl(c, 'voicemail-recording', call), transcriptUrl: hookUrl(c, 'voicemail-transcript', call),
+    recordingUrl: hookUrl(c, 'voicemail-recording', call), transcriptUrl: hookUrl(c, 'voicemail-transcript', call), carrier: v(c).carrier,
   }));
 }
 
 /** Rings the first person in `order` who has a phone set up; with nobody left, the caller reaches voicemail. */
 async function ringNext(c: Context<AppEnv>, callSid: string, callId: string, order: string[], role: 'primary' | 'backup', box: string, label: string) {
-  const s = v(c).settings;
+  const { settings: s, carrier } = v(c);
   for (let i = 0; i < order.length; i++) {
-    const sip = await sipFor(c.env, s, order[i]);
-    if (!sip) { console.warn(`Phone: ${order[i]} has no linked staff member or SIP username; skipped`); role = 'backup'; continue; }
+    const sip = await phoneFor(c.env, s, order[i], carrier);
+    if (!sip) { console.warn(`Phone: ${order[i]} has ${carrier === 'twilio' ? 'no cell number' : 'no linked staff member or SIP username'}; skipped`); role = 'backup'; continue; }
     await startLeg(c.env, callId, order[i], sip.memberId, role);
+    if (sip.cell) return xml(c, texml.dialCell({
+      number: sip.cell, ringSeconds: s.ringSeconds,
+      actionUrl: hookUrl(c, 'dial-result', { call: callSid, agent: order[i], next: order.slice(i + 1).join(','), box, label, screen: '1' }),
+      legStatusUrl: hookUrl(c, 'leg-status', { call: callSid, agent: order[i], screen: '1' }),
+      screenUrl: hookUrl(c, 'screen', { call: callSid, agent: order[i], label }),
+    }));
     return xml(c, texml.dialAgent({
       sipUri: sip.uri, ringSeconds: s.ringSeconds, displayName: label,
       actionUrl: hookUrl(c, 'dial-result', { call: callSid, agent: order[i], next: order.slice(i + 1).join(','), box, label }),
@@ -139,7 +159,7 @@ phoneHooks.post('/hooks/phone/:token/inbound', async c => {
   const route = decideRoute(s, lineKey, now);
   if (route.mode === 'after_hours') {
     const shift = route.reason === 'holiday' ? 'Holiday' : 'After hours';
-    if (s.aiAssistantId) {
+    if (s.aiAssistantId && v(c).carrier === 'telnyx') {   // the AI assistant is a Telnyx feature; on Twilio, after-hours callers reach voicemail
       await createCall(c.env, { callSid, line: lineKey, from, to, callerName, routeMode: 'after_hours', shift, outcome: 'ai' });
       return xml(c, texml.aiAgent(s.aiAssistantId));
     }
@@ -162,7 +182,8 @@ phoneHooks.post('/hooks/phone/:token/dial-result', async c => {
   const duration = num(pick(b, 'DialCallDuration', 'dial_call_duration'));
   const call = await getCall(c.env, callSid);
   if (!call) return voicemailFor(c, callSid, box);
-  const answered = call.answered_by === agent || (status === 'completed' && (duration ?? 0) > 0);
+  // A screened cell only counts as answered once the person pressed 1 (its own voicemail also "completes" the call).
+  const answered = call.answered_by === agent || (c.req.query('screen') !== '1' && status === 'completed' && (duration ?? 0) > 0);
   if (answered && !call.answered_by) await legAnswered(c.env, call, agent);
   await legEnded(c.env, call, agent, answered ? 'answered' : status || 'no-answer', duration);
   if (answered) return xml(c, texml.hangup());
@@ -179,10 +200,23 @@ phoneHooks.post('/hooks/phone/:token/leg-status', async c => {
   const call = await getCall(c.env, c.req.query('call') ?? ''), agent = c.req.query('agent') ?? '';
   if (call && agent) {
     const status = String(pick(b, 'CallStatus', 'call_status', 'status') ?? '').toLowerCase();
-    if (status === 'in-progress' || status === 'answered') await legAnswered(c.env, call, agent);
+    if ((status === 'in-progress' || status === 'answered') && c.req.query('screen') !== '1') await legAnswered(c.env, call, agent);
     if (isEndStatus(status)) await legEnded(c.env, (await getCall(c.env, call.call_sid))!, agent, status, num(pick(b, 'CallDuration', 'call_duration', 'Duration')));
   }
   return c.body(null, 204);
+});
+
+// 3b. Twilio cells: the person who picked up presses 1 to take the call.
+phoneHooks.post('/hooks/phone/:token/screen', c => {
+  const label = (c.req.query('label') ?? '').slice(0, 80) || v(c).settings.firmName;
+  return xml(c, texml.screen({ prompt: `${label} call. Press 1 to answer.`, actionUrl: hookUrl(c, 'screen-result', { call: c.req.query('call') ?? '', agent: c.req.query('agent') ?? '' }) }));
+});
+
+phoneHooks.post('/hooks/phone/:token/screen-result', async c => {
+  const call = await getCall(c.env, c.req.query('call') ?? ''), agent = c.req.query('agent') ?? '';
+  if (pick(v(c).body, 'Digits') !== '1' || !call || (call.answered_by && call.answered_by !== agent)) return xml(c, texml.hangup());
+  await legAnswered(c.env, call, agent);
+  return xml(c, texml.connect());
 });
 
 // 4. Voicemail.

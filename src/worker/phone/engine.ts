@@ -143,11 +143,12 @@ export async function logAttempt(env: Env, call: CallRow, settings?: Pick<PhoneS
 /* ---------------- Voicemail audio ---------------- */
 
 const MAX_AUDIO = 25 * 1024 * 1024;
-/** Telnyx serves recordings from its own API or from presigned Amazon S3 links; nothing else is fetched. */
+const TWILIO_HOST = /(^|\.)twilio\.com$/i;
+/** Telnyx and Twilio serve recordings from their own APIs or from presigned links (Amazon S3, Twilio's CDN); nothing else is fetched. */
 export function recordingUrlAllowed(url: string) {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && (/(^|\.)telnyx\.com$/i.test(u.hostname) || /(^|\.)amazonaws\.com$/i.test(u.hostname));
+    return u.protocol === 'https:' && [/(^|\.)telnyx\.com$/i, TWILIO_HOST, /(^|\.)twiliocdn\.com$/i, /(^|\.)amazonaws\.com$/i].some(r => r.test(u.hostname));
   } catch { return false; }
 }
 /** Tests replace this; the server uses fetch. */
@@ -160,11 +161,22 @@ export async function saveRecording(env: Env, callId: string) {
   if (!call?.recording_url || call.recording_status === 'Saved') return;
   await db.prepare('UPDATE calls SET recording_attempts = recording_attempts + 1 WHERE id = ?').bind(callId).run();
   try {
-    if (!recordingUrlAllowed(call.recording_url)) throw new Error('The recording link isn’t a Telnyx HTTPS link.');
+    if (!recordingUrlAllowed(call.recording_url)) throw new Error('The recording link isn’t a Telnyx or Twilio HTTPS link.');
     const u = new URL(call.recording_url);
     const headers: Record<string, string> = {};
     if (/(^|\.)telnyx\.com$/i.test(u.hostname) && env.TELNYX_API_KEY) headers.authorization = `Bearer ${env.TELNYX_API_KEY}`;
-    const res = await recordingFetch.fetch(call.recording_url, { headers, redirect: 'error', signal: AbortSignal.timeout(60_000) });
+    if (TWILIO_HOST.test(u.hostname)) {
+      if (!/\.(mp3|wav)$/i.test(u.pathname)) u.pathname += '.mp3';   // Twilio's link has no extension; .mp3 is smaller than its default WAV
+      if (env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN) headers.authorization = `Basic ${Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString('base64')}`;
+    }
+    const signal = AbortSignal.timeout(60_000);
+    let res = await recordingFetch.fetch(u.href, { headers, redirect: 'manual', signal });
+    if (res.status >= 300 && res.status < 400) {
+      // Followed by hand so the API key never goes to the presigned link, and only to an allowed host.
+      const to = res.headers.get('location') ? new URL(res.headers.get('location')!, u).href : '';
+      if (!recordingUrlAllowed(to)) throw new Error('The recording link redirected somewhere unexpected.');
+      res = await recordingFetch.fetch(to, { redirect: 'error', signal });
+    }
     if (!res.ok) throw new Error(`The recording link returned ${res.status}.`);
     const type = (res.headers.get('content-type') || 'audio/mpeg').split(';')[0].trim().toLowerCase();
     if (!/^audio\//.test(type) && type !== 'application/octet-stream') throw new Error(`The recording link returned ${type}, not audio.`);

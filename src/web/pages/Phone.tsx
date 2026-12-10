@@ -214,7 +214,7 @@ export function PhonePage() {
 
 /* ---------------- Phone settings (administrators) ---------------- */
 
-type Person = { key: string; name: string; memberId: string | null };
+type Person = { key: string; name: string; memberId: string | null; cell?: string };
 type Line = { label: string; number: string; otherNumbers: string[]; greeting: string; greetingAudioUrl: string };
 type Shift = { name: string; days: number[]; start: string; end: string; primary: string; backup: { ontario: string | null; alberta: string | null } };
 type Settings = {
@@ -223,7 +223,7 @@ type Settings = {
   intakePerson: string | null; alertEmails: string[]; notifyFromName: string; notifyFromEmail: string;
   reportEmails: string[]; nightlyReport: boolean; nightlyTime: string; weeklyReport: boolean; weeklyDay: number; weeklyTime: string;
 };
-type SettingsData = { settings: Settings; staff: { id: string; name: string; sipUsername: string }[]; setup: { webhookToken: boolean; signingKey: boolean; apiKey: boolean; baseUrl: string } };
+type SettingsData = { settings: Settings; staff: { id: string; name: string; sipUsername: string }[]; setup: { webhookToken: boolean; signingKey: boolean; apiKey: boolean; twilio: boolean; baseUrl: string } };
 const DAYS: [string, string][] = [['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat'], ['7', 'Sun']];
 const LINES = ['ontario', 'alberta'] as const;
 const daysText = (d: number[]) => (d.join() === '1,2,3,4,5' ? 'Mon–Fri' : d.map(n => DAYS[n - 1][1]).join(', '));
@@ -238,7 +238,7 @@ export function PhoneSettings() {
 
   return (
     <>
-      <PageHead title="Phone settings" sub="Who answers the Ontario and Alberta lines and when (Eastern time), ring time, voicemail greetings and holidays. Telnyx keys are server secrets and are never shown here." />
+      <PageHead title="Phone settings" sub="Who answers the Ontario and Alberta lines and when (Eastern time), ring time, voicemail greetings and holidays. Telnyx and Twilio keys are server secrets and are never shown here." />
       <Loaded state={d}>{({ settings: s, staff, setup }) => {
         const nameOf = (k: string | null) => (k ? s.people.find(p => p.key === k)?.name ?? k : 'General voicemail');
         const personOpts: [string, string][] = s.people.map(p => [p.key, p.name]);
@@ -248,23 +248,32 @@ export function PhoneSettings() {
           toast('Phone settings saved.'); d.reload();
         };
         const hook = (p: string) => `${setup.baseUrl}/hooks/phone/<PHONE_WEBHOOK_TOKEN>/${p}`;
-        const missing = [!setup.webhookToken && 'PHONE_WEBHOOK_TOKEN', !setup.apiKey && 'TELNYX_API_KEY', !setup.signingKey && 'TELNYX_PUBLIC_KEY'].filter(Boolean);
-        const unlinked = s.people.filter(p => !p.memberId || !sipOf(p.memberId));
+        const telnyx = setup.apiKey && setup.signingKey;
+        const missing = [!setup.webhookToken && 'PHONE_WEBHOOK_TOKEN', !telnyx && !setup.twilio && 'TELNYX_API_KEY and TELNYX_PUBLIC_KEY, or TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN'].filter(Boolean);
+        const unlinked = telnyx || !setup.twilio ? s.people.filter(p => !p.memberId || !sipOf(p.memberId)) : [];
+        const noCell = setup.twilio ? s.people.filter(p => !p.cell) : [];
+        const ready = (on: boolean, keys: string) => (on ? <span style={{ color: 'var(--ok)' }}>Ready</span> : <span className="muted">Not set up ({keys} not on the server)</span>);
         const shiftIdx = modal.startsWith('shift:') ? Number(modal.slice(6)) : -1;
         const editShift = shiftIdx >= 0 ? s.shifts[shiftIdx] : undefined;
         const lineKey = modal.startsWith('line:') ? (modal.slice(5) as 'ontario' | 'alberta') : null;
         return (
           <>
-            <section className={`card${missing.length || unlinked.length ? ' fax-alert warn' : ''}`}><h3>Connection to Telnyx</h3>
+            <section className={`card${missing.length || unlinked.length ? ' fax-alert warn' : ''}`}><h3>Connection to the phone company</h3>
               <DefList items={[
-                ['Server settings', missing.length ? <span style={{ color: 'var(--bad)' }}>Missing on the server: {missing.join(', ')}</span> : <span style={{ color: 'var(--ok)' }}>Ready</span>],
-                ['People ready to take calls', unlinked.length ? <span style={{ color: 'var(--bad)' }}>Not yet: {unlinked.map(p => p.name).join(', ')} (no staff member or SIP username). Calls skip them.</span> : 'Everyone'],
-                ['TeXML Voice URL', <code className="hash">{hook('inbound')}</code>],
-                ['TeXML status callback', <code className="hash">{hook('call-status')}</code>],
-                ['AI assistant save_message webhook', <code className="hash">{hook('ai-message')}</code>],
-                ['Signature check', s.requireSignature ? 'Required on every request' : 'Checked when Telnyx signs a request; the secret in the address is always required'],
+                ['Server settings', missing.length ? <span style={{ color: 'var(--bad)' }}>Missing on the server: {missing.join('; ')}</span> : <span style={{ color: 'var(--ok)' }}>Ready</span>],
+                ['Telnyx', ready(telnyx, 'TELNYX_API_KEY and TELNYX_PUBLIC_KEY')],
+                ['Twilio', ready(setup.twilio, 'TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN')],
+                ...(unlinked.length ? [['Telnyx: people ready', <span style={{ color: 'var(--bad)' }}>Not yet: {unlinked.map(p => p.name).join(', ')} (no staff member or SIP username). Calls skip them.</span>] as [string, ReactNode]] : []),
+                ...(noCell.length ? [['Twilio: people ready', <span style={{ color: 'var(--bad)' }}>Not yet: {noCell.map(p => p.name).join(', ')} (no cell number). Calls skip them.</span>] as [string, ReactNode]] : []),
+                ['Telnyx TeXML Voice URL', <code className="hash">{hook('inbound')}</code>],
+                ['Telnyx TeXML status callback', <code className="hash">{hook('call-status')}</code>],
+                ['Telnyx AI assistant save_message webhook', <code className="hash">{hook('ai-message')}</code>],
+                ['Twilio “A call comes in” (HTTP POST)', <code className="hash">{hook('inbound')}</code>],
+                ['Twilio “Call status changes”', <code className="hash">{hook('call-status')}</code>],
+                ['Signature check', <>Twilio’s signature is always checked. Telnyx: {s.requireSignature ? 'required on every request' : 'checked when Telnyx signs a request'}. The secret in the address is always required.</>],
               ]} />
-              <p className="muted">Setup steps, the after-hours assistant, the cell-phone safety net and the test checklist are in GO-LIVE.md, section 15.</p>
+              {setup.twilio && <p className="muted">On Twilio, calls ring each person’s cell. When they pick up they hear “… call. Press 1 to answer”; if they don’t press 1 (or their voicemail answers), the next person rings. The after-hours AI assistant is Telnyx only: on Twilio, after-hours callers reach voicemail.</p>}
+              <p className="muted">Setup steps, the after-hours assistant, the cell-phone safety net and the test checklist are in GO-LIVE.md, section 15 (Telnyx) and 15A (Twilio).</p>
             </section>
 
             <section className="card"><h3>People <button className="btn sm" onClick={() => setModal('people')}>Edit</button></h3>
@@ -273,6 +282,7 @@ export function PhoneSettings() {
                   { label: 'Name in the schedule', render: p => p.name },
                   { label: 'Momentum staff member', render: p => staff.find(m => m.id === p.memberId)?.name ?? <span style={{ color: 'var(--bad)' }}>Not linked</span> },
                   { label: 'SIP username (softphone login)', render: p => sipOf(p.memberId) || <span className="muted">—</span> },
+                  { label: 'Cell (rings on Twilio)', render: p => (p.cell ? phoneNumber(p.cell) : <span className="muted">—</span>) },
                 ]} />
             </section>
 
@@ -336,12 +346,13 @@ export function PhoneSettings() {
               const fields: Field[] = s.people.flatMap(p => [
                 { k: `h-${p.key}`, l: p.name, t: 'h' as const },
                 { k: `m-${p.key}`, l: 'Momentum staff member', t: 'select' as const, o: memberOpts, help: p.memberId ? undefined : 'Suggested from the name; check it before saving.' },
-                { k: `s-${p.key}`, l: 'SIP username', help: 'The username of their Telnyx SIP credential connection, e.g. momentum' + p.key },
+                { k: `s-${p.key}`, l: 'SIP username (Telnyx)', help: 'The username of their Telnyx SIP credential connection, e.g. momentum' + p.key },
+                { k: `c-${p.key}`, l: 'Cell number (Twilio)', t: 'tel' as const, help: 'Twilio rings this. On a Twilio trial, add it in Twilio under Verified Caller IDs first.' },
               ]);
-              const initial: Values = Object.fromEntries(s.people.flatMap(p => [[`m-${p.key}`, guess(p)], [`s-${p.key}`, sipOf(guess(p))]]));
+              const initial: Values = Object.fromEntries(s.people.flatMap(p => [[`m-${p.key}`, guess(p)], [`s-${p.key}`, sipOf(guess(p))], [`c-${p.key}`, p.cell ?? '']]));
               return <FormModal title="People who answer the phones" fields={fields} initial={initial} onClose={() => setModal('')}
                 onSubmit={async v => {
-                  const people = s.people.map(p => ({ ...p, memberId: v[`m-${p.key}`] || null }));
+                  const people = s.people.map(p => ({ ...p, memberId: v[`m-${p.key}`] || null, cell: String(v[`c-${p.key}`] ?? '').trim() }));
                   const sips: Record<string, string> = {};
                   for (const p of people) if (p.memberId) sips[p.memberId] = String(v[`s-${p.key}`] ?? '').trim();
                   await save({ ...s, people }, sips);
@@ -364,8 +375,8 @@ export function PhoneSettings() {
               }} />}
 
             {lineKey && <FormModal title={`Edit ${s.lines[lineKey].label}`} onClose={() => setModal('')}
-              fields={[{ k: 'label', l: 'Name shown on staff phones', req: true }, { k: 'number', l: 'Telnyx number', t: 'tel', help: '10 digits, e.g. (416) 555-0100' },
-                { k: 'otherNumbers', l: 'Other numbers for this line (optional)', t: 'textarea', rows: 2, help: 'One per line. Calls to these ring exactly like the main number: use it for a test number, or add the RingCentral number before its port completes.' },
+              fields={[{ k: 'label', l: 'Name shown on staff phones', req: true }, { k: 'number', l: 'Phone number', t: 'tel', help: '10 digits, e.g. (416) 555-0100' },
+                { k: 'otherNumbers', l: 'Other numbers for this line (optional)', t: 'textarea', rows: 2, help: 'One per line. Calls to these ring exactly like the main number: use it for a test number (such as a Twilio trial number), or add the RingCentral number before its port completes.' },
                 { k: 'greeting', l: 'General voicemail greeting (read aloud)', t: 'textarea', req: true }, { k: 'greetingAudioUrl', l: 'Or a recorded greeting (HTTPS link to an MP3)', t: 'url' }]}
               initial={{ ...s.lines[lineKey], otherNumbers: (s.lines[lineKey].otherNumbers ?? []).join('\n') }}
               onSubmit={async v => save({ ...s, lines: { ...s.lines, [lineKey]: { label: v.label, number: v.number ?? '', otherNumbers: String(v.otherNumbers ?? '').split('\n').map(x => x.trim()).filter(Boolean), greeting: v.greeting, greetingAudioUrl: v.greetingAudioUrl ?? '' } } })} />}

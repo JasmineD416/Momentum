@@ -26,7 +26,7 @@ phone.get('/settings', async c => {
   const { results } = await db.prepare(`SELECT id, name, sip_username FROM members WHERE active = 1 AND (role = 'Owner' OR EXISTS (SELECT 1 FROM json_each(divisions) WHERE value = 'jdco')) ORDER BY name`).all();
   return c.json({
     settings: s, defaults: DEFAULT_PHONE_SETTINGS, staff: rowsToApi(results),
-    setup: { webhookToken: (c.env.PHONE_WEBHOOK_TOKEN || '').length >= 32, signingKey: !!c.env.TELNYX_PUBLIC_KEY, apiKey: !!c.env.TELNYX_API_KEY, baseUrl: (c.env.PUBLIC_BASE_URL || new URL(c.req.url).origin).replace(/\/$/, '') },
+    setup: { webhookToken: (c.env.PHONE_WEBHOOK_TOKEN || '').length >= 32, signingKey: !!c.env.TELNYX_PUBLIC_KEY, apiKey: !!c.env.TELNYX_API_KEY, twilio: !!(c.env.TWILIO_ACCOUNT_SID && c.env.TWILIO_AUTH_TOKEN), baseUrl: (c.env.PUBLIC_BASE_URL || new URL(c.req.url).origin).replace(/\/$/, '') },
   });
 });
 

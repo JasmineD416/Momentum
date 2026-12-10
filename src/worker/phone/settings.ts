@@ -6,7 +6,8 @@ import { LINE_KEYS, normalizeNumber, type LineKey, type RoutingConfig } from './
  * momentum-phone config/momentum.config.js. All times are Eastern (America/Toronto).
  */
 
-export type Person = { key: string; name: string; memberId: string | null };
+/** `cell`: the number Twilio rings for this person ('' = none; Telnyx rings their softphone instead). */
+export type Person = { key: string; name: string; memberId: string | null; cell?: string };
 export type Line = { label: string; number: string; otherNumbers: string[]; greeting: string; greetingAudioUrl: string };
 export interface PhoneSettings extends RoutingConfig {
   firmName: string;
@@ -86,7 +87,7 @@ const holidayList = z.array(date).max(100).default([]);
 export const phoneSettingsInput = z.object({
   firmName: z.string().trim().min(1).max(80),
   ringSeconds: z.number().int().min(5, 'Ring time must be at least 5 seconds.').max(60, 'Ring time can be at most 60 seconds.'),
-  people: z.array(z.object({ key, name: z.string().trim().min(1).max(60), memberId: z.string().nullable() })).min(1).max(20),
+  people: z.array(z.object({ key, name: z.string().trim().min(1).max(60), memberId: z.string().nullable(), cell: phone.default('') })).min(1).max(20),
   lines: z.object({ ontario: lineInput, alberta: lineInput }),
   shifts: z.array(z.object({
     name: z.string().trim().min(1).max(60), days: z.array(z.number().int().min(1).max(7)).min(1), start: hhmm, end: hhmm,

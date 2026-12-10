@@ -65,6 +65,9 @@ export interface Env {
   /* ---------- Phone system (see GO-LIVE.md, "Phone system") ---------- */
   /** Secret (at least 32 characters): must appear in every Telnyx phone webhook address (/hooks/phone/<token>/…). Uses TELNYX_API_KEY and TELNYX_PUBLIC_KEY above. */
   PHONE_WEBHOOK_TOKEN?: string;
+  /** Twilio (optional, instead of or alongside Telnyx): the account SID (AC…) and Auth Token. The token checks Twilio's webhook signatures; both copy voicemail audio. */
+  TWILIO_ACCOUNT_SID?: string;
+  TWILIO_AUTH_TOKEN?: string;
 }
 
 export interface Member {

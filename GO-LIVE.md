@@ -448,6 +448,60 @@ Record the results and fix anything before porting.
 
 About $1 a month per number; incoming and outgoing calls well under 1¢ a minute; the AI assistant about 5–6¢ a minute, only after hours. Set a monthly spending limit on the outbound voice profile as a backstop.
 
+## 15A. Phone system on Twilio (instead of Telnyx)
+
+Momentum also works with Twilio. It recognises a Twilio call by Twilio's signature, so both can be set up at once. On Twilio:
+
+- Each call rings the **cell** of whoever is on shift. When they pick up they hear "Momentum Ontario call. Press 1 to answer". If they don't press 1, or their own voicemail answers, the next person rings, then the line's voicemail.
+- Who rings when, busy skipping, call records, voicemail recordings and transcripts, PNCs for new callers, alerts and the nightly and weekly emails all work as on Telnyx.
+- The after-hours AI assistant is Telnyx only: on Twilio, after-hours callers reach voicemail.
+
+### 15A.1 Server settings (You)
+
+From the **Twilio Console** home page, copy the **Account SID** (starts with `AC`) and the **Auth Token** (select Show). The Auth Token is a password for the whole Twilio account: keep it out of email and chat.
+
+Sign in to the server and open the settings file:
+
+```
+ssh deploy@172.105.0.58
+nano /opt/momentum/.env
+```
+
+Add these lines (and `PHONE_WEBHOOK_TOKEN` from 15.1 if it isn't there yet), save, then restart:
+
+```
+TWILIO_ACCOUNT_SID=<Account SID>
+TWILIO_AUTH_TOKEN=<Auth Token>
+```
+```
+cd /opt/momentum && docker compose up -d
+```
+
+In Momentum, **Phone settings › Connection to the phone company** should now show **Twilio: Ready**.
+
+### 15A.2 The Twilio number (You)
+
+1. Twilio Console › **Phone Numbers › Manage › Active numbers** › your number.
+2. Under **Voice Configuration**: **Configure with** Webhook; **A call comes in**: Webhook, the address shown in Phone settings as *Twilio "A call comes in"*, **HTTP POST**.
+3. **Call status changes**: the address shown as *Twilio "Call status changes"*. Save.
+4. In Momentum, **Phone settings › Lines › Ontario › Edit**: put the Twilio number in **Other numbers for this line**, so it rings like the Ontario line without changing the main number. (Use Alberta instead to test that line.)
+
+### 15A.3 Cell numbers (You)
+
+1. **Phone settings › People › Edit**: type each person's **Cell number (Twilio)**. Anyone without one is skipped.
+2. **Trial accounts only**: Twilio will only ring numbers you've verified. Twilio Console › **Phone Numbers › Manage › Verified Caller IDs** › add each of those cells (Twilio calls or texts a code to confirm).
+
+### 15A.4 Test calls (You and the team)
+
+Call the Twilio number during a shift (Eastern time; outside shifts it goes straight to voicemail). On a trial account, callers first hear Twilio's trial message and press a key to continue; if Twilio won't put the call through, verify the number you're calling from as well.
+
+1. The person on shift's cell rings; they press 1 and are connected. The call appears in the Phone Centre as answered by them.
+2. Call again and don't press 1 (or let it go to their voicemail): the backup rings, then the line's voicemail plays.
+3. Leave a voicemail: within a few minutes the recording plays from the call record, with Twilio's transcript (messages up to 2 minutes).
+4. A new caller who leaves a voicemail becomes a New PNC for the intake person.
+
+Upgrading the Twilio account removes the trial message and the verified-numbers limit. Set a usage alert in Twilio Console › Billing as a backstop.
+
 ## Updating the app later
 
 Make changes on a branch and open a pull request; the **Test** workflow runs on it. Merge to `main` and **Deploy** does the rest.
