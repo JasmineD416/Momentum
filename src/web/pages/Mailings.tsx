@@ -22,6 +22,7 @@ type Detail = {
   mailing: Mailing; sender: (Sender & { dailyLimit?: number }) | null; checks: Check[]; audience: number; audienceDetail: Summary | null; remaining: number; approvals: Approval[];
   problems: { email: string; status: string; error: string; bounced: number; complained: number }[]; providerReady: boolean; readiness: string; needsLicensee: boolean;
   can: { review: boolean; license: boolean; send: boolean };
+  breaker: { sent: number; complaints: number; rate: number; tripped: boolean; overriddenAt: string | null; canOverride: boolean } | null;
 };
 type Report = {
   counts: Record<string, number>; totals: { sent: number; delivered: number; clicked: number; opened: number; bounced: number; complaints: number; unsubscribed: number };
@@ -147,7 +148,7 @@ export function MailingDetail({ id }: { id: string }) {
   const empty: Form = { name: '', subject: '', preheader: '', format: 'markdown', body: '', blocks: null, campaignId: '', audience: { all: true, segments: [], tags: [], directories: [], exclude: { segments: [], tags: [] } }, relevance: '', purpose: 'marketing' };
   const [form, setForm] = useState<Form>(empty);
   const [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const [confirm, setConfirm] = useState<'' | 'send' | 'schedule' | 'pause' | 'resume' | 'cancel' | 'submit' | 'approve' | 'request-changes' | 'withdraw'>('');
+  const [confirm, setConfirm] = useState<'' | 'override' | 'send' | 'schedule' | 'pause' | 'resume' | 'cancel' | 'submit' | 'approve' | 'request-changes' | 'withdraw'>('');
   const [when, setWhen] = useState('');
   const m = d.data?.mailing;
   useEffect(() => {
@@ -220,7 +221,7 @@ export function MailingDetail({ id }: { id: string }) {
                   <div className="field"><label htmlFor="ml-camp">Campaign</label><select id="ml-camp" value={form.campaignId} disabled={!draft} onChange={e => set('campaignId', e.target.value)}><option value="">None</option>{(campaigns.data?.campaigns ?? []).filter(c => c.brand === brandName).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
                   <div className="field full"><label htmlFor="ml-subj">Subject</label><input id="ml-subj" value={form.subject} disabled={!draft} maxLength={200} onChange={e => set('subject', e.target.value)} /><small>{form.subject.length} characters. Use {'{{first_name}}'} to personalise.</small></div>
                   <div className="field full"><label htmlFor="ml-pre">Preview text</label><input id="ml-pre" value={form.preheader} disabled={!draft} maxLength={200} onChange={e => set('preheader', e.target.value)} /><small>Shown after the subject in the inbox.</small></div>
-                  {form.blocks ? <div className="field full"><label>Content</label><BlockEditor blocks={form.blocks} disabled={!draft} onChange={b => set('blocks', b)} /></div> : <>
+                  {form.blocks ? <div className="field full"><label>Content</label><BlockEditor blocks={form.blocks} brand={ml.brand} disabled={!draft} onChange={b => set('blocks', b)} /></div> : <>
                     <div className="field full"><label htmlFor="ml-fmt">Format</label>
                       <select id="ml-fmt" value={form.format} disabled={!draft} onChange={e => set('format', e.target.value as Form['format'])}><option value="markdown">Simple (headings, bold, links, buttons)</option><option value="html">HTML (paste a design from another tool)</option></select></div>
                     <div className="field full"><label htmlFor="ml-body">Body</label><textarea id="ml-body" rows={18} value={form.body} disabled={!draft} onChange={e => set('body', e.target.value)} style={{ fontFamily: form.format === 'html' ? 'ui-monospace, Consolas, monospace' : undefined, fontSize: form.format === 'html' ? 12.5 : undefined }} />
@@ -251,6 +252,9 @@ export function MailingDetail({ id }: { id: string }) {
                   {draft && ['In review', 'Approved'].includes(ml.approvalStatus) && <button className="btn ghost" onClick={() => setConfirm('withdraw')}>Withdraw</button>}
                 </div>
                 {x.readiness && draft && approved && <p className="warnbox" style={{ marginTop: 8 }}>{x.readiness}</p>}
+                {x.breaker?.tripped && !x.breaker.overriddenAt && <div className="warnbox" style={{ marginTop: 8 }}>{nameOf(brands.data?.brands, ml.brand)}’s spam complaints are {(x.breaker.rate * 100).toFixed(2)}% over the last 7 days ({x.breaker.complaints} of {n(x.breaker.sent)}), above 0.1%. A new mailing starts only with Jasmine’s approval. Check the list and the content first.
+                  {x.breaker.canOverride && <div style={{ marginTop: 6 }}><button className="btn sm" onClick={() => setConfirm('override')}>Allow this mailing</button></div>}</div>}
+                {x.breaker?.tripped && x.breaker.overriddenAt && <p className="muted" style={{ fontSize: 12 }}>Allowed by Jasmine despite high complaints, {fmtDateTime(x.breaker.overriddenAt)}.</p>}
                 {x.approvals.length > 0 && <ul className="alist" style={{ marginTop: 10 }}>{x.approvals.map(a => <li key={a.id}><div className="grow"><div><strong>{ACTION_TEXT[a.action] ?? a.action}</strong> by {a.actorName}{a.role && a.role !== 'author' && ` (${a.role.replace('+', ' and ')})`}</div>{a.comment && <div className="d">“{a.comment}”</div>}<div className="muted" style={{ fontSize: 12 }}>{fmtDateTime(a.at)}</div></div></li>)}</ul>}
                 <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Any edit after approval sends it back for review: what is approved is exactly what is sent.</p>
               </section>
@@ -282,6 +286,8 @@ export function MailingDetail({ id }: { id: string }) {
             fields={[{ k: 'comment', l: 'Comment (optional)', t: 'textarea', rows: 3 }]} onSubmit={async v => act('approve', { comment: v.comment ?? '' })} />}
           {confirm === 'request-changes' && <FormModal title="Ask for changes" size="narrow" submitLabel="Send back" onClose={() => setConfirm('')} fields={[{ k: 'comment', l: 'What needs to change', t: 'textarea', rows: 4, req: true }]}
             onSubmit={async v => act('request-changes', { comment: v.comment })} />}
+          {confirm === 'override' && <FormModal title="Allow despite complaints" size="narrow" submitLabel="Allow" onClose={() => setConfirm('')} fields={[{ k: 'reason', l: 'Why it is safe to send', t: 'textarea', rows: 3, req: true }]}
+            onSubmit={async v => { await api.post(`/api/email/mailings/${id}/breaker-override`, { rev: ml.rev, reason: v.reason }); toast('Allowed.'); d.reload(); }} />}
           {confirm === 'withdraw' && <Confirm title="Withdraw" label="Withdraw" text="It goes back to a draft that needs reviewing again." onClose={() => setConfirm('')} onConfirm={() => act('withdraw')} />}
           {confirm === 'pause' && <Confirm title="Pause sending" label="Pause" text="Nothing more goes out until you resume." onClose={() => setConfirm('')} onConfirm={() => act('pause')} />}
           {confirm === 'resume' && <Confirm title="Resume sending" label="Resume" text={ml.pauseReason.startsWith('Paused automatically') ? 'This mailing was paused because of bounces or spam reports. Resume only after checking the list.' : 'Sending continues within a minute.'} onClose={() => setConfirm('')} onConfirm={() => act('resume')} />}

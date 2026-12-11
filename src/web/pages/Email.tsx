@@ -8,11 +8,12 @@ import { go, href } from '../router';
 import { isAdmin, useSession } from '../session';
 import { Confirm, DataTable, DefList, Empty, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast } from '../ui';
 import { BrandSelect, consentBody, consentFields, n, nameOf, useBrands } from './emailShared';
+import { CustomFieldsCard, CustomValues } from './EmailMore';
 
-type SenderRow = Sender & { dailyLimit: number; rev: number; contactLine: string; privacyUrl: string; configurationSet: string; clickTracking: number; openTracking: number; requiresLicenseeApproval: number; identityStatus: string; identityCheckedAt: string | null };
+type SenderRow = Sender & { warmup: { startDate: string; firstDay: number; growth: number } | null; dailyLimit: number; rev: number; contactLine: string; privacyUrl: string; configurationSet: string; clickTracking: number; openTracking: number; requiresLicenseeApproval: number; identityStatus: string; identityCheckedAt: string | null };
 type BrandRow = {
   id: string; name: string; status: string; legalName: string; frequencyDays: number; licenseeIds: string[]; rev: number; canReview: boolean;
-  sender: SenderRow | null; dailyLimit: number; sentToday: number; subscribed: number; unsubscribed: number; expired: number; expiring: number; needsReview: number;
+  sender: SenderRow | null; dailyLimit: number; maxDailyLimit: number; sentToday: number; subscribed: number; unsubscribed: number; expired: number; expiring: number; needsReview: number;
 };
 type Overview = { providerReady: boolean; suppressed: number | null; canSend: boolean; brands: BrandRow[] };
 const BRAND_STATUS: Record<string, string> = { 'Setting up': 'warn', Active: 'ok', Paused: 'bad', Retired: '' };
@@ -21,17 +22,17 @@ export const SetupBanner = () => <p className="warnbox">Email sending isn’t sw
 
 /** Links between the email screens. */
 export function EmailNav({ active }: { active: string }) {
-  const tabs: [string, string][] = [['email', 'Lists'], ['email-review', 'Review queue'], ['email-segments', 'Segments'], ['email-templates', 'Templates'], ['mailings', 'Mailings']];
-  return <div className="toolbar" style={{ gap: 6 }}>{tabs.map(([p, l]) => <a key={p} className={`btn sm${p === active ? ' primary' : ' ghost'}`} href={href(p)}>{l}</a>)}</div>;
+  const tabs: [string, string][] = [['email', 'Lists'], ['email-review', 'Review queue'], ['email-segments', 'Segments'], ['email-templates', 'Templates'], ['email-images', 'Images'], ['email-forms', 'Sign-up forms'],
+    ['mailings', 'Mailings'], ['email-calendar', 'Calendar'], ['email-analytics', 'Analytics']];
+  return <div className="toolbar" style={{ gap: 6, flexWrap: 'wrap' }}>{tabs.map(([p, l]) => <a key={p} className={`btn sm${p === active ? ' primary' : ' ghost'}`} href={href(p)}>{l}</a>)}</div>;
 }
-
 /* ---------------- Sender and brand settings ---------------- */
 function SenderForm({ brand, onClose, onSaved }: { brand: BrandRow; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const s = brand.sender;
   return (
     <FormModal title={`${brand.name} sender`} onClose={onClose}
-      initial={s ? { ...s, clickTracking: !!s.clickTracking, openTracking: !!s.openTracking, requiresLicenseeApproval: !!s.requiresLicenseeApproval } : { fromName: brand.name, dailyLimit: '200', accent: '#C14B8A', clickTracking: true, requiresLicenseeApproval: brand.id === 'jdco' }}
+      initial={s ? { ...s, clickTracking: !!s.clickTracking, openTracking: !!s.openTracking, requiresLicenseeApproval: !!s.requiresLicenseeApproval, warmupOn: !!s.warmup, warmupStart: s.warmup?.startDate ?? businessToday(), warmupFirst: String(s.warmup?.firstDay ?? 200), warmupGrowth: String(s.warmup?.growth ?? 2) } : { warmupOn: true, warmupStart: businessToday(), warmupFirst: '200', warmupGrowth: '2', fromName: brand.name, dailyLimit: '200', accent: '#C14B8A', clickTracking: true, requiresLicenseeApproval: brand.id === 'jdco' }}
       intro={<p className="infobox">Send from a subdomain this brand owns (for example news@lawgirl.ca), verified in Amazon SES with DKIM, a custom MAIL FROM domain (SPF) and DMARC. New domains should start around 200 a day and roughly double each week.</p>}
       fields={[
         { k: 'fromName', l: 'From name', req: true }, { k: 'fromEmail', l: 'From address', t: 'email', req: true },
@@ -42,13 +43,16 @@ function SenderForm({ brand, onClose, onSaved }: { brand: BrandRow; onClose: () 
         { k: 'logoUrl', l: 'Logo image link', t: 'url', help: 'An https:// link to a PNG or JPG, about 400 px wide.' }, { k: 'accent', l: 'Accent colour', help: 'For example #C14B8A.' },
         { k: 'footerNote', l: 'Footer note', t: 'textarea', help: 'Optional, for example a disclaimer. JD&Co: “This email is not legal advice.”' },
         { k: 'clickTracking', l: 'Click tracking', t: 'check', cl: 'Count clicks (set in the SES configuration set)' }, { k: 'openTracking', l: 'Open tracking', t: 'check', cl: 'Count opens (off by default; unreliable and more intrusive)' },
+        { k: 'warmupOn', l: 'Warm-up', t: 'check', full: true, cl: 'Warm up this domain: start small and grow each week (recommended for a new domain)' },
+        { k: 'warmupStart', l: 'Warm-up starts', t: 'date', when: v => !!v.warmupOn }, { k: 'warmupFirst', l: 'First week: emails a day', t: 'number', when: v => !!v.warmupOn },
+        { k: 'warmupGrowth', l: 'Multiply each week by', t: 'select', blank: false, when: v => !!v.warmupOn, o: [['1.5', '1.5×'], ['2', '2× (usual)'], ['3', '3×']], help: 'The daily limit above is the most it will ever reach. Slow down if bounces pass 2% or spam reports 0.1%.' },
         ...(brand.id === 'jdco' ? [] : [{ k: 'requiresLicenseeApproval', l: 'Lawyer approval', t: 'check' as const, cl: 'Every mailing needs a lawyer’s approval' }]),
       ]}
       onSubmit={async v => {
         await api.put(`/api/email/senders/${brand.id}`, {
           fromName: v.fromName, fromEmail: v.fromEmail, replyTo: v.replyTo ?? '', postalAddress: v.postalAddress, contactLine: v.contactLine, dailyLimit: Number(v.dailyLimit),
           privacyUrl: v.privacyUrl ?? '', configurationSet: v.configurationSet ?? '', logoUrl: v.logoUrl ?? '', accent: v.accent || '#C14B8A', footerNote: v.footerNote ?? '',
-          clickTracking: !!v.clickTracking, openTracking: !!v.openTracking, ...(brand.id === 'jdco' ? {} : { requiresLicenseeApproval: !!v.requiresLicenseeApproval }), rev: s?.rev,
+          clickTracking: !!v.clickTracking, openTracking: !!v.openTracking, warmup: v.warmupOn ? { startDate: v.warmupStart, firstDay: Number(v.warmupFirst) || 200, growth: Number(v.warmupGrowth) || 2 } : null, ...(brand.id === 'jdco' ? {} : { requiresLicenseeApproval: !!v.requiresLicenseeApproval }), rev: s?.rev,
         });
         toast('Sender saved.'); onSaved();
       }} />
@@ -116,7 +120,7 @@ export function EmailHome() {
                 </div>
                 <div className="muted" style={{ fontSize: 12.5 }}>
                   {b.sender ? <>From {b.sender.fromName} &lt;{b.sender.fromEmail}&gt; · domain {b.sender.identityStatus || 'not checked'}<br /></> : <>No sender yet<br /></>}
-                  Sent today: {n(b.sentToday)} of {n(b.dailyLimit)}
+                  Sent today: {n(b.sentToday)} of {n(b.dailyLimit)}{b.dailyLimit < b.maxDailyLimit && ' (warming up)'}
                   {b.needsReview > 0 && <><br /><a href={href(`email-review/${b.id}`)}>{n(b.needsReview)} contacts need evidence review</a></>}
                   {b.expiring > 0 && <><br />{n(b.expiring)} implied consents end within 30 days</>}
                   {b.expired > 0 && <><br />{n(b.expired)} implied consents have ended (not emailed)</>}
@@ -243,6 +247,7 @@ export function EmailList({ brand }: { brand: string }) {
             ]} />
         </section>
       )}</Loaded>
+      <CustomFieldsCard brand={brand} />
       {newDir && <FormModal title="New directory" size="narrow" onClose={() => setNewDir(false)}
         fields={[{ k: 'name', l: 'Name', req: true }, { k: 'sourceSummary', l: 'Where the contacts come from', t: 'textarea', rows: 2 }, { k: 'description', l: 'Notes', t: 'textarea', rows: 2 }]}
         onSubmit={async v => { await api.post('/api/email/directories', { brand, name: v.name, sourceSummary: v.sourceSummary ?? '', description: v.description ?? '' }); toast('Directory created.'); dirs.reload(); }} />}
@@ -305,6 +310,7 @@ function SubscriberDetail({ brand, sub, onClose, onChanged }: { brand: string; s
               ['Address check', `${s.emailStatus}${s.emailCheckNote ? `: ${s.emailCheckNote}` : ''}`],
               ['Tags', x.tags.join(', ') || '—'], ['Directories', x.directories.map(r => r.name).join(', ') || '—'],
             ]} />
+            <CustomValues brand={brand} subscriberId={s.id} />
             <h4>Consent evidence</h4>
             <DataTable rows={x.evidence} rowKey={e => e.id} empty="No evidence recorded."
               columns={[
@@ -395,7 +401,8 @@ export function EmailImport({ brand: initialBrand }: { brand?: string }) {
   const brand = brands.some(b => b.id === brandSel) ? brandSel : brands[0]?.id ?? '';
   const dirs = useLoad(() => (brand ? api.get<{ directories: Directory[] }>(`/api/email/directories?brand=${brand}`) : Promise.resolve({ directories: [] })), [brand]);
   const [file, setFile] = useState(''), [rows, setRows] = useState<string[][]>([]);
-  const [map, setMap] = useState<Record<string, number>>({});
+  const [map, setMap] = useState<Record<string, number>>({}), [cmap, setCmap] = useState<Record<string, number>>({});
+  const cfields = useLoad(() => (brand ? api.get<{ fields: { key: string; label: string }[] }>(`/api/email/fields/${brand}`) : Promise.resolve({ fields: [] })), [brand]);
   const [basis, setBasis] = useState('express_written'), [consentDate, setConsentDate] = useState(businessToday()), [source, setSource] = useState(''), [attest, setAttest] = useState(false);
   const [directoryId, setDirectoryId] = useState(''), [newDirectory, setNewDirectory] = useState(''), [tag, setTag] = useState('');
   const [sourceUrl, setSourceUrl] = useState(''), [relevanceNote, setRelevanceNote] = useState(''), [noSolicitation, setNoSolicitation] = useState(false);
@@ -412,9 +419,12 @@ export function EmailImport({ brand: initialBrand }: { brand?: string }) {
     if (parsed.length < 2) return toast('That file has no rows under the header.');
     const guess: Record<string, number> = {};
     parsed[0].forEach((h, i) => { const k = IMPORT_ALIASES[h.trim().toLowerCase()]; if (k && guess[k] === undefined) guess[k] = i; });
-    setFile(f.name); setRows(parsed); setMap(guess); setProgress(null); setProblems([]); setFinished(false); reset();
+    const cguess: Record<string, number> = {};
+    for (const cf of cfields.data?.fields ?? []) { const i = parsed[0].findIndex(h => [cf.key, cf.label.toLowerCase()].includes(h.trim().toLowerCase())); if (i >= 0) cguess[cf.key] = i; }
+    setFile(f.name); setRows(parsed); setMap(guess); setCmap(cguess); setProgress(null); setProblems([]); setFinished(false); reset();
   };
   const pick = (r: string[]): Mapped => Object.fromEntries(IMPORT_COLUMNS.map(k => [k, map[k] === undefined ? '' : (r[map[k]] ?? '').trim()])) as Mapped;
+  const pickAll = (r: string[]) => ({ ...pick(r), custom: Object.fromEntries(Object.entries(cmap).map(([k, i]) => [k, (r[i] ?? '').trim().slice(0, 500)])) });
   const head = () => ({ brand, basis, consentDate, consentSource: source.trim(), directoryId, tag: tag.trim(), sourceUrl: sourceUrl.trim(), relevanceNote: relevanceNote.trim(), noSolicitationChecked: noSolicitation });
   const validate = () => {
     if (map.email === undefined) return 'Choose which column holds the email address.';
@@ -430,7 +440,7 @@ export function EmailImport({ brand: initialBrand }: { brand?: string }) {
     try {
       const sum: DryRun = { newContacts: 0, addedToList: 0, alreadyOnList: 0, skipped: 0, risky: 0, needsReview: 0, reasons: {} };
       for (let i = 0; i * IMPORT_CHUNK < body.length; i++) {
-        const r = await api.post<DryRun>('/api/email/imports/dry-run', { ...head(), index: i, rows: body.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK).map(pick) });
+        const r = await api.post<DryRun>('/api/email/imports/dry-run', { ...head(), index: i, rows: body.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK).map(pickAll) });
         for (const k of ['newContacts', 'addedToList', 'alreadyOnList', 'skipped', 'risky', 'needsReview'] as const) sum[k] += r[k];
         for (const [k, v] of Object.entries(r.reasons)) sum.reasons[k] = (sum.reasons[k] ?? 0) + v;
       }
@@ -451,7 +461,7 @@ export function EmailImport({ brand: initialBrand }: { brand?: string }) {
       const found: Problem[] = [];
       setProgress({ ...sum });
       for (let i = 0; i < total; i++) {
-        const chunk = body.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK).map(pick);
+        const chunk = body.slice(i * IMPORT_CHUNK, (i + 1) * IMPORT_CHUNK).map(pickAll);
         let res: { added: number; existing: number; skipped: number; errors: Problem[] } | null = null;
         // Each chunk can be safely retried: the server ignores a chunk it has already applied.
         for (let attempt = 0; attempt < 4 && !res; attempt++) {
@@ -489,6 +499,12 @@ export function EmailImport({ brand: initialBrand }: { brand?: string }) {
           <div className="fgrid">{IMPORT_COLUMNS.map(k => (
             <div className="field" key={k}><label htmlFor={`map-${k}`}>{COLUMN_LABELS[k]}</label>
               <select id={`map-${k}`} value={map[k] ?? ''} disabled={busy} onChange={e => { reset(); setMap(m => { const x = { ...m }; if (e.target.value === '') delete x[k]; else x[k] = Number(e.target.value); return x; }); }}>
+                <option value="">Not in this file</option>{header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
+              </select></div>
+          ))}
+          {(cfields.data?.fields ?? []).map(cf => (
+            <div className="field" key={`c-${cf.key}`}><label htmlFor={`cmap-${cf.key}`}>{cf.label} (custom)</label>
+              <select id={`cmap-${cf.key}`} value={cmap[cf.key] ?? ''} disabled={busy} onChange={e => { reset(); setCmap(m => { const x = { ...m }; if (e.target.value === '') delete x[cf.key]; else x[cf.key] = Number(e.target.value); return x; }); }}>
                 <option value="">Not in this file</option>{header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
               </select></div>
           ))}</div>

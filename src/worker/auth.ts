@@ -61,6 +61,7 @@ const UPLOADS = [
   { path: /^\/api\/studio\/editions\/[^/]+\/files$/, max: 20 * 1024 * 1024 },
   { path: /^\/api\/studio\/feedback\/[^/]+\/attachment$/, max: 20 * 1024 * 1024 },
   { path: /^\/api\/fax\/simulate\/incoming$/, max: MAX_TEAM_FILE_BYTES },
+  { path: /^\/api\/email\/assets$/, max: 5 * 1024 * 1024 },
 ];
 
 /** Mutations must come from this site as JSON (blocks cross-site form posts). */

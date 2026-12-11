@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { BLOCK_TYPES, CONSENT_BASES, REVIEW_BASES, type Block, type EmailBrandInfo } from '../../shared/email';
 import { api } from '../api';
-import { useLoad, type Field } from '../ui';
+import { Empty, Loaded, Modal, useLoad, useToast, type Field } from '../ui';
 
 export type BrandInfo = EmailBrandInfo & { frequencyDays: number; licenseeIds: string[]; rev: number };
 export const n = (x: number) => (x ?? 0).toLocaleString('en-CA');
@@ -43,7 +44,43 @@ export const STARTER_BLOCKS: Block[] = [
   { type: 'text', md: 'Warmly,\nThe team' },
 ];
 
-export function BlockEditor({ blocks, onChange, disabled }: { blocks: Block[]; onChange: (b: Block[]) => void; disabled?: boolean }) {
+export type Asset = { id: string; brand: string; name: string; contentType: string; width: number; height: number; size: number; alt: string; source: string; url: string; createdAt: string; createdByName: string | null; createdBy: string };
+
+/** Upload one image to a brand's library. Canva: Share › Download as PNG or JPG, then upload here. */
+export async function uploadAsset(brand: string, file: File, opts: { alt?: string; canva?: boolean } = {}) {
+  return api.upload<{ id: string; url: string; duplicate?: boolean }>(`/api/email/assets?brand=${brand}&name=${encodeURIComponent(file.name.replace(/\.[a-z]+$/i, ''))}&alt=${encodeURIComponent(opts.alt ?? '')}${opts.canva ? '&source=canva' : ''}`, file);
+}
+
+/** Pick an image from the brand's library, or upload a new one. */
+export function AssetPicker({ brand, onPick, onClose }: { brand: string; onPick: (a: { url: string; alt: string; width: number }) => void; onClose: () => void }) {
+  const toast = useToast();
+  const list = useLoad(() => api.get<{ assets: Asset[] }>(`/api/email/assets?brand=${brand}`), [brand]);
+  const [busy, setBusy] = useState(false), [canva, setCanva] = useState(false);
+  return (
+    <Modal title="Choose an image" onClose={onClose}>
+      <div className="toolbar" style={{ gap: 8 }}>
+        <label className="btn sm primary" style={{ cursor: 'pointer' }}>{busy ? 'Uploading…' : 'Upload image'}<input type="file" accept="image/png,image/jpeg,image/gif" className="sr" disabled={busy}
+          onChange={async e => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; setBusy(true); try { await uploadAsset(brand, file, { canva }); list.reload(); } catch (x) { toast((x as Error).message); } finally { setBusy(false); } }} /></label>
+        <label className="chk"><input type="checkbox" checked={canva} onChange={e => setCanva(e.target.checked)} /> Exported from Canva</label>
+      </div>
+      <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>PNG, JPG or GIF up to 5 MB; 600–1200 px wide works best. Location and camera details are removed. Images are public once used in an email, so use marketing images only, never client documents.</p>
+      <Loaded state={list}>{x => !x.assets.length ? <Empty>No images yet.</Empty> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
+          {x.assets.map(a => (
+            <button key={a.id} type="button" className="card" style={{ margin: 0, padding: 6, cursor: 'pointer', textAlign: 'left' }} onClick={() => { onPick({ url: a.url, alt: a.alt, width: a.width }); onClose(); }}>
+              <img src={new URL(a.url).pathname} alt={a.alt} style={{ width: '100%', height: 90, objectFit: 'contain', background: '#f4f2f5' }} />
+              <div style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</div>
+              <div className="muted" style={{ fontSize: 11 }}>{a.width}×{a.height}</div>
+            </button>
+          ))}
+        </div>
+      )}</Loaded>
+    </Modal>
+  );
+}
+
+export function BlockEditor({ blocks, onChange, disabled, brand }: { blocks: Block[]; onChange: (b: Block[]) => void; disabled?: boolean; brand?: string | null }) {
+  const [picking, setPicking] = useState<number | null>(null);
   const set = (i: number, b: Block) => onChange(blocks.map((x, j) => (j === i ? b : x)));
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= blocks.length) return; const c = [...blocks]; [c[i], c[j]] = [c[j], c[i]]; onChange(c); };
   return (
@@ -64,7 +101,7 @@ export function BlockEditor({ blocks, onChange, disabled }: { blocks: Block[]; o
           </div>}
           {b.type === 'text' && <textarea aria-label="Text" rows={4} value={b.md} disabled={disabled} onChange={e => set(i, { ...b, md: e.target.value })} style={{ width: '100%' }} />}
           {b.type === 'image' && <div className="fgrid">
-            <div className="field full"><label>Image link (https://)</label><input value={b.url} disabled={disabled} onChange={e => set(i, { ...b, url: e.target.value })} /></div>
+            <div className="field full"><label>Image link (https://)</label><div style={{ display: 'flex', gap: 6 }}><input value={b.url} disabled={disabled} onChange={e => set(i, { ...b, url: e.target.value })} style={{ flex: 1, minWidth: 0 }} />{brand && !disabled && <button type="button" className="btn sm" onClick={() => setPicking(i)}>Library</button>}</div></div>
             <div className="field"><label>Alt text (required)</label><input value={b.alt} disabled={disabled} maxLength={300} onChange={e => set(i, { ...b, alt: e.target.value })} /></div>
             <div className="field"><label>Link when clicked (optional)</label><input value={b.link ?? ''} disabled={disabled} onChange={e => set(i, { ...b, link: e.target.value || undefined })} /></div>
           </div>}
@@ -78,6 +115,8 @@ export function BlockEditor({ blocks, onChange, disabled }: { blocks: Block[]; o
       {!disabled && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {BLOCK_TYPES.map(t => <button key={t} type="button" className="btn sm" onClick={() => onChange([...blocks, blank(t)])}>+ {LABELS[t]}</button>)}
       </div>}
+      {picking !== null && brand && <AssetPicker brand={brand} onClose={() => setPicking(null)} onPick={a => { const b = blocks[picking]; if (b?.type === 'image') set(picking, { ...b, url: a.url, alt: b.alt || a.alt, width: Math.min(536, a.width) }); }} />}
+      <p className="muted" style={{ fontSize: 12 }}>Personalise with {'{{first_name|there}}'}, {'{{organization}}'}, {'{{job_title}}'}, {'{{province}}'} or a custom field such as {'{{custom.renewal_date|soon}}'}.</p>
       <p className="muted" style={{ fontSize: 12 }}>The footer with the legal name, postal address, contact line, unsubscribe and preference links is always added and can’t be removed.</p>
     </div>
   );

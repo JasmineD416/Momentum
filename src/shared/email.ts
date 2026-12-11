@@ -70,17 +70,22 @@ export type Block =
   | { type: 'spacer'; height?: number };
 export const BLOCK_TYPES = ['heading', 'text', 'image', 'button', 'divider', 'spacer'] as const;
 export type MailContent = { subject: string; preheader: string; format: 'markdown' | 'html'; body: string; blocks?: Block[] | null };
-export type Person = { email: string; firstName: string; lastName: string; company: string; jobTitle?: string; province?: string };
+export type Person = { email: string; firstName: string; lastName: string; company: string; jobTitle?: string; province?: string; custom?: Record<string, string> };
+/** A custom field's key: lower case letters, digits and underscores. Used in merge tags as {{custom.key}}. */
+export const FIELD_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 /** Links in the footer: unsubscribe (required) and the preference centre (optional). */
 export type FooterLinks = string | { unsubscribe: string; preferences?: string };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const safeUrl = (u: string) => (/^(https:\/\/|mailto:)/i.test(u) ? u : '#');
 
-/** Replace {{first_name}}, {{last_name}}, {{name}}, {{company}}, {{organization}}, {{job_title}}, {{province}} and {{email}}, with optional fallbacks: {{first_name|there}}. */
+/**
+ * Replace {{first_name}}, {{last_name}}, {{name}}, {{company}}, {{organization}}, {{job_title}}, {{province}}, {{email}} and
+ * custom fields ({{custom.renewal_date}}), with optional fallbacks: {{first_name|there}}.
+ */
 export function merge(text: string, p: Person, escapeValues = false) {
-  return text.replace(/\{\{\s*(first_name|last_name|name|company|organization|job_title|province|email)\s*(?:\|([^}]*))?\}\}/g, (_, k: string, fallback = '') => {
-    const v = k === 'first_name' ? p.firstName : k === 'last_name' ? p.lastName : k === 'company' || k === 'organization' ? p.company : k === 'email' ? p.email
+  return text.replace(/\{\{\s*(first_name|last_name|name|company|organization|job_title|province|email|custom\.[a-z][a-z0-9_]{0,39})\s*(?:\|([^}]*))?\}\}/g, (_, k: string, fallback = '') => {
+    const v = k.startsWith('custom.') ? String(p.custom?.[k.slice(7)] ?? '') : k === 'first_name' ? p.firstName : k === 'last_name' ? p.lastName : k === 'company' || k === 'organization' ? p.company : k === 'email' ? p.email
       : k === 'job_title' ? p.jobTitle ?? '' : k === 'province' ? p.province ?? '' : [p.firstName, p.lastName].filter(Boolean).join(' ');
     const out = v.trim() || fallback.trim();
     return escapeValues ? esc(out) : out;

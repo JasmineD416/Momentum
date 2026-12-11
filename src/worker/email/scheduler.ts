@@ -4,6 +4,7 @@ import type { Env } from '../env';
 import { newId, toApi } from '../util';
 import { loadBrands, type BrandRow } from './consent';
 import { AUDIENCE_FROM, Params, audienceCondition, frequencyCutoff, gateReason, parseAudience, segmentLoader } from './gate';
+import { brandBreaker, breakerText, effectiveLimit, feedMetrics } from './platform';
 import { preferencesUrl, providerReady, sendRaw, unsubscribeMailto, unsubscribeUrl } from './mail';
 
 /** Pause a mailing when bounces or spam complaints pass the levels mailbox providers penalize. */
@@ -28,13 +29,19 @@ export function mailingProblem(m: Record<string, unknown>, brand: BrandRow | und
   return '';
 }
 
+/** Custom field values as strings (for merge tags). */
+export function customOf(raw: unknown): Record<string, string> {
+  try { const o = JSON.parse(String(raw || '{}')); return o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v == null ? '' : String(v)])) : {}; } catch { return {}; }
+}
+
 async function startDue(env: Env, now: Date, brands: BrandRow[]) {
   const db = env.DB, today = nyDate(now), stamp = now.toISOString();
   const { results } = await db.prepare("SELECT * FROM mailings WHERE status = 'Scheduled' AND scheduled_at <= ?").bind(stamp).all<Record<string, unknown>>();
   for (const m of results) {
     const brand = brands.find(b => b.id === m.brand);
     const sender = await db.prepare('SELECT * FROM email_senders WHERE brand = ?').bind(m.brand).first<Record<string, unknown>>();
-    const problem = mailingProblem(m, brand, sender);
+    let problem = mailingProblem(m, brand, sender);
+    if (!problem && !m.breaker_override_at) { const b = await brandBreaker(db, String(m.brand), now); if (b.tripped) problem = breakerText(b); }
     if (problem) {
       await db.prepare("UPDATE mailings SET status = 'Draft', scheduled_at = NULL, pause_reason = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND status = 'Scheduled'").bind(`Not started: ${problem}`, stamp, m.id).run();
       continue;
@@ -65,7 +72,7 @@ async function safetyPause(env: Env) {
     .bind(LIMITS.minSample, LIMITS.complaintRate, LIMITS.bounceRate).run();
 }
 
-type Claimed = { id: string; email: string; subscriber_id: string; first_name: string; last_name: string; company: string; job_title: string; province: string; basis: string | null; evidence_id: string | null; why: string };
+type Claimed = { id: string; email: string; subscriber_id: string; first_name: string; last_name: string; company: string; job_title: string; province: string; custom: string; basis: string | null; evidence_id: string | null; why: string };
 
 /** Send up to `limit` messages of one mailing. Returns messages attempted (sent or failed) and whether SES throttled. */
 async function sendSome(env: Env, m: Record<string, unknown>, brand: BrandRow, sRow: Record<string, unknown>, limit: number, now: Date) {
@@ -76,7 +83,7 @@ async function sendSome(env: Env, m: Record<string, unknown>, brand: BrandRow, s
     .bind(claim, now.toISOString(), m.id, limit).run();
   const p = new Params();
   const reason = gateReason(p, { brand: brandId, today, mailingId: String(m.id), frequencyCutoff: frequencyCutoff(now, brand.frequencyDays) });
-  const { results: batch } = await db.prepare(`SELECT r.id, r.email, r.subscriber_id, s.first_name, s.last_name, s.company, s.job_title, s.province, sub.consent_basis AS basis, sub.latest_evidence_id AS evidence_id,
+  const { results: batch } = await db.prepare(`SELECT r.id, r.email, r.subscriber_id, s.first_name, s.last_name, s.company, s.job_title, s.province, s.custom, sub.consent_basis AS basis, sub.latest_evidence_id AS evidence_id,
       CASE WHEN sub.subscriber_id IS NULL THEN 'Not on this list' ELSE ${reason} END AS why
     FROM mailing_recipients r JOIN subscribers s ON s.id = r.subscriber_id LEFT JOIN subscriptions sub ON sub.subscriber_id = r.subscriber_id AND sub.brand = ${p.add(brandId)}
     WHERE r.claim = ${p.add(claim)}`).bind(...p.values).all<Claimed>();
@@ -95,7 +102,7 @@ async function sendSome(env: Env, m: Record<string, unknown>, brand: BrandRow, s
     if (throttled) { updates.push(db.prepare("UPDATE mailing_recipients SET status = 'Queued', claim = NULL WHERE id = ?").bind(r.id)); return; }
     const token = { subscriberId: r.subscriber_id, brand: brandId, mailingId: String(m.id) };
     const unsub = await unsubscribeUrl(env, token);
-    const msg = renderEmail(sender, content, { email: r.email, firstName: r.first_name, lastName: r.last_name, company: r.company, jobTitle: r.job_title, province: r.province },
+    const msg = renderEmail(sender, content, { email: r.email, firstName: r.first_name, lastName: r.last_name, company: r.company, jobTitle: r.job_title, province: r.province, custom: customOf(r.custom) },
       { unsubscribe: unsub, preferences: await preferencesUrl(env, token) });
     let res;
     try {
@@ -151,7 +158,7 @@ export async function runScheduler(env: Env, now = new Date()) {
     const brand = brands.find(b => b.id === brandId);
     const sRow = await db.prepare('SELECT * FROM email_senders WHERE brand = ?').bind(brandId).first<Record<string, unknown>>();
     const used = Number((await db.prepare('SELECT n FROM send_counts WHERE brand = ? AND day = ?').bind(brandId, today).first<{ n: number }>())?.n ?? 0);
-    let allowance = Math.min(share, Number(sRow?.daily_limit ?? 0) - used);
+    let allowance = Math.min(share, effectiveLimit(sRow, today) - used);
     for (const m of mailings) {
       const problem = mailingProblem(m, brand, sRow);
       if (problem) {
@@ -169,5 +176,11 @@ export async function runScheduler(env: Env, now = new Date()) {
   }
   await db.prepare(`UPDATE mailings SET status = 'Sent', finished_at = ?, rev = rev + 1 WHERE status = 'Sending'
     AND NOT EXISTS (SELECT 1 FROM mailing_recipients r WHERE r.mailing_id = mailings.id AND r.status IN ('Queued', 'Sending'))`).bind(new Date().toISOString()).run();
+  // Once an hour, refresh the Command Centre's email results.
+  if (now.getUTCMinutes() === 7) {
+    await feedMetrics(env, now).catch(e => console.error('Email metrics feed failed', e));
+    // Unconfirmed sign-ups are kept 30 days after their link expires, then removed.
+    await db.prepare('DELETE FROM email_pending_optins WHERE confirmed_at IS NULL AND expires_at < ?').bind(new Date(now.getTime() - 30 * 86400_000).toISOString()).run();
+  }
   return { sent, failed, throttled };
 }

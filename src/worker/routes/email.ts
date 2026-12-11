@@ -1,10 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { CONSENT_BASIS_IDS, IMPORT_CHUNK, REVIEW_BASES, basisInfo, impliedUntil, isEmailAddress, type ConsentBasis } from '../../shared/email';
+import { CONSENT_BASIS_IDS, FIELD_KEY, IMPORT_CHUNK, REVIEW_BASES, basisInfo, impliedUntil, isEmailAddress, type ConsentBasis } from '../../shared/email';
 import { nyDate } from '../../shared/time';
 import { addressDeps, checkAddresses } from '../email/addresses';
 import { canUseBrand, consentStatements, evidenceProblem, loadBrands, logStatement, requireBrand, unsubscribe, type BrandRow, type Evidence } from '../email/consent';
 import { checkIdentity, providerReady } from '../email/mail';
+import { effectiveLimit, warmupSchema } from '../email/platform';
 import { senderFromRow } from '../email/scheduler';
 import type { AppEnv, Member } from '../env';
 import { isAdmin, isOwner, requireAdmin, requireDivision } from '../policy';
@@ -81,7 +82,7 @@ email.get('/overview', async c => {
       const k = counts.results.find(r => r.brand === b.id), s = senders.results.find(r => r.brand === b.id);
       return {
         id: b.id, name: b.name, status: b.status, legalName: b.legalName, frequencyDays: b.frequencyDays, licenseeIds: b.licenseeIds, rev: b.rev, canReview: await canReview(c, b),
-        sender: s ? senderFromRow(s, b) : null, dailyLimit: Number(s?.daily_limit ?? 500), sentToday: Number(sent.results.find(r => r.brand === b.id)?.n ?? 0),
+        sender: s ? { ...senderFromRow(s, b), warmup: s.warmup_plan ? JSON.parse(String(s.warmup_plan)) : null } : null, dailyLimit: s ? effectiveLimit(s, d) : 500, maxDailyLimit: Number(s?.daily_limit ?? 500), sentToday: Number(sent.results.find(r => r.brand === b.id)?.n ?? 0),
         subscribed: Number(k?.subscribed ?? 0), unsubscribed: Number(k?.unsubscribed ?? 0), expired: Number(k?.expired ?? 0), expiring: Number(k?.expiring ?? 0), needsReview: Number(k?.needs_review ?? 0),
       };
     })),
@@ -97,6 +98,7 @@ const senderInput = z.object({
   privacyUrl: httpsUrl, configurationSet: z.string().trim().regex(/^[A-Za-z0-9_-]{0,64}$/, 'may use letters, numbers, - and _').default(''),
   logoUrl: httpsUrl, accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a colour like #C14B8A').default('#C14B8A'), footerNote: text(500),
   clickTracking: z.boolean().default(true), openTracking: z.boolean().default(false), requiresLicenseeApproval: z.boolean().optional(), rev: rev.optional(),
+  warmup: warmupSchema.nullable().default(null),
 });
 
 email.put('/senders/:brand', async c => {
@@ -108,16 +110,16 @@ email.put('/senders/:brand', async c => {
   const cur = await db.prepare('SELECT rev, from_email, requires_licensee_approval FROM email_senders WHERE brand = ?').bind(b.id).first<{ rev: number; from_email: string; requires_licensee_approval: number }>();
   // The firm's mailings always need a lawyer's approval.
   const licensee = b.id === 'jdco' ? 1 : v.requiresLicenseeApproval === undefined ? cur?.requires_licensee_approval ?? 0 : v.requiresLicenseeApproval ? 1 : 0;
-  const cols = [v.fromName, v.fromEmail, v.replyTo, v.postalAddress, v.dailyLimit, v.logoUrl, v.accent, v.footerNote, v.contactLine, v.privacyUrl, v.configurationSet, v.clickTracking ? 1 : 0, v.openTracking ? 1 : 0, licensee];
+  const cols = [v.fromName, v.fromEmail, v.replyTo, v.postalAddress, v.dailyLimit, v.logoUrl, v.accent, v.footerNote, v.contactLine, v.privacyUrl, v.configurationSet, v.clickTracking ? 1 : 0, v.openTracking ? 1 : 0, licensee, v.warmup ? JSON.stringify(v.warmup) : ''];
   if (!cur) {
-    await db.prepare(`INSERT INTO email_senders (brand, from_name, from_email, reply_to, postal_address, daily_limit, logo_url, accent, footer_note, contact_line, privacy_url, configuration_set, click_tracking, open_tracking, requires_licensee_approval, updated_by, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(b.id, ...cols, me, t).run();
+    await db.prepare(`INSERT INTO email_senders (brand, from_name, from_email, reply_to, postal_address, daily_limit, logo_url, accent, footer_note, contact_line, privacy_url, configuration_set, click_tracking, open_tracking, requires_licensee_approval, warmup_plan, updated_by, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(b.id, ...cols, me, t).run();
   } else {
     if (!v.rev) fail(409, 'Refresh and try again; these settings already exist.');
     // A new from address has to be verified again.
     const reset = cur.from_email.split('@')[1] !== v.fromEmail.split('@')[1];
     const r = await db.prepare(`UPDATE email_senders SET from_name = ?, from_email = ?, reply_to = ?, postal_address = ?, daily_limit = ?, logo_url = ?, accent = ?, footer_note = ?, contact_line = ?, privacy_url = ?,
-      configuration_set = ?, click_tracking = ?, open_tracking = ?, requires_licensee_approval = ?, ${reset ? "identity_status = '', identity_checked_at = NULL," : ''} updated_by = ?, updated_at = ?, rev = rev + 1 WHERE brand = ? AND rev = ?`)
+      configuration_set = ?, click_tracking = ?, open_tracking = ?, requires_licensee_approval = ?, warmup_plan = ?, ${reset ? "identity_status = '', identity_checked_at = NULL," : ''} updated_by = ?, updated_at = ?, rev = rev + 1 WHERE brand = ? AND rev = ?`)
       .bind(...cols, me, t, b.id, v.rev).run();
     assertUpdated(r, 'These sender settings');
   }
@@ -473,6 +475,7 @@ email.post('/imports', async c => {
 const rowSchema = z.object({
   email: z.string().max(320).default(''), firstName: text(100), lastName: text(100), company: text(200), phone: text(60), jobTitle: text(150), organizationType: text(100), industry: text(100),
   city: text(100), province: text(60), country: text(60), website: text(300), sourceUrl: text(500), consentDate: z.string().max(40).default(''), consentSource: text(300),
+  custom: z.record(z.string().regex(FIELD_KEY), z.string().max(500)).default({}),
 });
 type Row = z.infer<typeof rowSchema>;
 /** Normalise common date formats from exports to YYYY-MM-DD; '' if unreadable. */
@@ -568,14 +571,18 @@ email.post('/imports/:id/chunks', async c => {
       stmts.push(db.prepare('UPDATE subscribers SET first_name = ?, last_name = ?, company = ?, phone = ?, job_title = ?, organization_type = ?, industry = ?, city = ?, province = ?, country = ?, website = ?, updated_at = ?, rev = rev + 1 WHERE id = ?')
         .bind(...personValues(merged), t, sid));
   };
-  const extras = (sid: string, em: string) => {
+  const fieldKeys = new Set((await db.prepare('SELECT key FROM email_fields WHERE brand = ?').bind(imp!.brand).all<{ key: string }>()).results.map(f => f.key));
+  const extras = (sid: string, em: string, x?: Row) => {
+    // Custom field values for the brand's own fields; other keys are ignored. Blank cells don't clear a value.
+    const custom = Object.fromEntries(Object.entries(x?.custom ?? {}).filter(([k, val]) => fieldKeys.has(k) && val.trim()).map(([k, val]) => [k, val.trim()]));
+    if (Object.keys(custom).length) stmts.push(db.prepare('UPDATE subscribers SET custom = json_patch(custom, ?), updated_at = ? WHERE id = ?').bind(JSON.stringify(custom), t, sid));
     if (opts.directoryId) stmts.push(db.prepare('INSERT OR IGNORE INTO email_directory_members (directory_id, subscriber_id, added_at, import_id) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM email_directories WHERE id = ? AND brand = ?)').bind(opts.directoryId, sid, t, id, opts.directoryId, imp!.brand));
     if (opts.tag) stmts.push(db.prepare('INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id) SELECT id, ? FROM email_tags WHERE brand = ? AND name = ?').bind(sid, imp!.brand, opts.tag));
     const chk = r.checks.get(em);
     if (chk && chk.status !== 'Unchecked') stmts.push(db.prepare('UPDATE subscribers SET email_status = ?, email_check_note = ?, email_checked_at = ? WHERE id = ?').bind(chk.status, chk.note, t, sid));
   };
   if (opts.tag) stmts.push(db.prepare('INSERT OR IGNORE INTO email_tags (id, brand, name, created_at) VALUES (?, ?, ?, ?)').bind(newId(), imp!.brand, opts.tag, t));
-  for (const x of r.existing) { fill(x.sub.id, x.sub, x.r); extras(x.sub.id, x.em); }
+  for (const x of r.existing) { fill(x.sub.id, x.sub, x.r); extras(x.sub.id, x.em, x.r); }
   for (const x of r.add) {
     const sid = x.sub?.id ?? newId();
     if (!x.sub) stmts.push(db.prepare(`INSERT INTO subscribers (id, email, ${PERSON_COLS}, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (email) DO NOTHING`)
@@ -585,7 +592,7 @@ email.post('/imports/:id/chunks', async c => {
       basis, consentDate: x.date, method: 'import', notes: (x.r.consentSource || imp!.consent_source).slice(0, 300), importId: id,
       sourceUrl: x.sourceUrl, relevanceNote: opts.relevanceNote, noSolicitationChecked: opts.noSolicitationChecked,
     }));
-    extras(sid, x.em);
+    extras(sid, x.em, x.r);
   }
   const kept = (JSON.parse(imp!.errors) as Problem[]).concat(r.problems).slice(0, 500);
   // Recording the chunk number in the same transaction makes a retried chunk a no-op.

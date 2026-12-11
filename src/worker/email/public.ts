@@ -3,6 +3,7 @@ import type { AppEnv, Env } from '../env';
 import { newId, nowIso } from '../util';
 import { brandName, consentStatements, logStatement, unsubscribe } from './consent';
 import { readUnsubscribeToken, type UnsubPayload } from './mail';
+import { allow, clientIp } from './ratelimit';
 import { verifySns, type SnsMessage } from './sns';
 
 /**
@@ -12,11 +13,16 @@ import { verifySns, type SnsMessage } from './sns';
 export const publicEmail = new Hono<AppEnv>();
 export { unsubscribe };
 
-const page = (title: string, body: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
+export const page = (title: string, body: string, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
 <style>body{font-family:Arial,Helvetica,sans-serif;background:#f5f3f6;color:#222;margin:0;padding:48px 16px}main{max-width:460px;margin:auto;background:#fff;border-radius:10px;padding:28px;border-top:4px solid #C14B8A}h1{font-size:20px;margin:0 0 12px}button{background:#111;color:#fff;border:0;border-radius:6px;padding:11px 18px;font-size:15px;cursor:pointer}button.ghost{background:#fff;color:#111;border:1px solid #bbb}p{line-height:1.5}label{display:block;font-size:13px;margin:12px 0 4px}input{width:100%;box-sizing:border-box;padding:9px;border:1px solid #ccc;border-radius:6px;font-size:15px}form{margin:16px 0 0}.muted{color:#6b6470;font-size:13px}</style>
 </head><body><main>${body}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
-const escHtml = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
+export const escHtml = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 const invalid = () => page('Link not valid', '<h1>This link isn’t valid</h1><p>It may have been copied incompletely. Reply to the email and ask to be removed, and we’ll take care of it.</p>', 400);
+
+// Rate limits: generous for people, tight for anything scripted. Same limit for /u and /p.
+const tooMany = () => page('Too many requests', '<h1>Too many requests</h1><p>Please wait a few minutes and try again.</p>', 429);
+publicEmail.use('/u/*', async (c, next) => (allow(`up:${clientIp(h => c.req.header(h))}`, 60, 10 * 60_000) ? next() : tooMany()));
+publicEmail.use('/p/*', async (c, next) => (allow(`up:${clientIp(h => c.req.header(h))}`, 60, 10 * 60_000) ? next() : tooMany()));
 
 async function tokenOf(c: Context<AppEnv>) {
   try { return await readUnsubscribeToken(c.env, c.req.param('token') ?? ''); } catch { return null; }
@@ -104,7 +110,7 @@ publicEmail.post('/p/:token', async c => {
       const name = await brandName(db, p.brand);
       await db.batch(consentStatements(db, { subscriberId: p.subscriberId, brand: p.brand, actorId: null, source: 'preference_centre', change: 'resubscribed', fromValue: 'Unsubscribed' }, {
         basis: 'express_written', consentDate: nowIso().slice(0, 10), method: 'preference_centre', notes: 'Subscribed again from the preference centre',
-        requestWording: RESUBSCRIBE_WORDING(name), ip: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? '', userAgent: c.req.header('user-agent') ?? '',
+        requestWording: RESUBSCRIBE_WORDING(name), ip: clientIp(h => c.req.header(h)), userAgent: c.req.header('user-agent') ?? '',
       }));
     }
     return preferences(c, p, 'Thanks. Your choice is saved.');

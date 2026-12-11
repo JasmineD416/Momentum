@@ -308,6 +308,18 @@ The server sends queued mail once a minute, `SEND_BATCH_SIZE` messages at a time
 6. Register each domain with **Google Postmaster Tools** (postmaster.google.com) to watch your Gmail reputation.
 7. Keep Sender and HubSpot until each business has sent a few clean mailings from Momentum, then cancel them.
 
+### 13.6 Sign-up forms, images and warm-up
+
+- **Warm-up:** under **Sender**, tick **Warm-up** for each new domain. Momentum starts at the first-week number (200 is usual) and multiplies it each week, never above the daily limit. The overview shows "(warming up)" until it reaches the limit.
+- **Sign-up forms** (**Email lists › Sign-up forms**, administrators):
+  - The wording must name the brand and say people can unsubscribe at any time. Never pre-tick the box.
+  - Add every website the form will sit on (for example `https://lawgirl.ca`). Sign-ups from other sites are refused.
+  - Paste the **embed code** into an HTML block on the site, or share the form's own link.
+  - People are added only after they click the link in the confirmation email, which comes from the brand's sender. So the brand's domain must show **Verified** before a form will send anything.
+- **Images** (**Email lists › Images**): for Canva designs, use Share › Download as PNG or JPG and upload them here. Images are served publicly at `/e/a/…` because email apps fetch them without signing in, so upload marketing images only.
+- **Command Centre:** each brand's monthly email totals appear in the Command Centre's results every hour, with the source "Momentum email". The Email Analytics page has a button to update them right away.
+- **Spam complaints over 0.1%** across a brand's last 7 days block that brand's new mailings until Jasmine allows each one on the mailing page.
+
 ## 14. Fax Centre (Telnyx)
 
 Momentum's Fax Centre (sidebar › Fax Centre) sends and receives faxes through Telnyx Programmable Fax. Until the steps below are done it works in **draft-only** mode: staff can prepare faxes, but nothing is sent. Don't publish the number until the acceptance tests in the developer brief (section 25) have passed.

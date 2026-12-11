@@ -5,9 +5,10 @@ import { nyDate } from '../../shared/time';
 import { loadBrands, requireBrand, canUseBrand, type BrandRow } from '../email/consent';
 import { AUDIENCE_FROM, Params, audienceSchema, audienceSummary, compileRule, ruleSchema, segmentLoader, type Rule } from '../email/gate';
 import { preferencesUrl, providerReady, sendRaw, unsubscribeMailto, unsubscribeUrl } from '../email/mail';
+import { brandBreaker, breakerText } from '../email/platform';
 import { contentOf, mailingProblem, runScheduler, senderFromRow } from '../email/scheduler';
 import type { AppEnv } from '../env';
-import { requireAdmin, requireDivision } from '../policy';
+import { isOwner, requireAdmin, requireDivision } from '../policy';
 import { assertUpdated, audit, body, fail, newId, nowIso, rev, rowsToApi, text, toApi } from '../util';
 import { canReview, canSend, isLicensee } from './email';
 
@@ -138,6 +139,22 @@ emailCampaigns.put('/templates/:id', async c => {
   assertUpdated(r, 'This template');
   return c.json({ ok: true });
 });
+/** Bring back an earlier version: saved as a new version that needs approving again. */
+emailCampaigns.post('/templates/:id/restore', async c => {
+  const v = await body(c, z.object({ version: z.number().int().min(1), rev }));
+  const tp = await loadTemplate(c, c.req.param('id'));
+  if (!tp.brand) requireAdmin(c);
+  const db = c.env.DB, old = await db.prepare('SELECT blocks FROM email_template_versions WHERE template_id = ? AND version = ?').bind(tp.id, v.version).first<{ blocks: string }>();
+  if (!old) fail(404, 'That version doesn’t exist.');
+  const t = nowIso(), version = Number(tp.version) + 1;
+  const [r] = await db.batch([
+    db.prepare("UPDATE email_templates SET blocks = ?, version = ?, status = 'Draft', approved_by = NULL, approved_at = NULL, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?").bind(old!.blocks, version, t, tp.id, v.rev),
+    db.prepare('INSERT INTO email_template_versions (template_id, version, blocks, saved_by, saved_at) SELECT ?, ?, ?, ?, ? WHERE changes() > 0').bind(tp.id, version, old!.blocks, c.get('member').id, t),
+  ]);
+  assertUpdated(r, 'This template');
+  await audit(c, 'Restored email template version', `${tp.name}: version ${v.version} saved as ${version}`);
+  return c.json({ ok: true, version });
+});
 emailCampaigns.post('/templates/:id/:action{approve|archive}', async c => {
   const v = await body(c, z.object({ rev }));
   const tp = await loadTemplate(c, c.req.param('id'));
@@ -215,6 +232,7 @@ emailCampaigns.get('/mailings/:id', async c => {
     sender, checks: checkMailing(contentOf(r), sender), audience: summary ? summary.eligible : Number(r.recipient_count), audienceDetail: summary,
     remaining: Number(queued.results[0]?.n ?? 0), problems: rowsToApi(problems.results), approvals: rowsToApi(approvals.results), providerReady: providerReady(c.env),
     readiness: mailingProblem(r, brand, sRow), needsLicensee: needsLicensee(sRow, brand),
+    breaker: draft ? { ...(await brandBreaker(db, brand.id)), overriddenAt: r.breaker_override_at ?? null, canOverride: isOwner(me) } : null,
     can: { review: !isAuthor && (await canReview(c, brand)), license: needsLicensee(sRow, brand) && isLicensee(me, brand), send: await canSend(c) },
   });
 });
@@ -373,6 +391,7 @@ emailCampaigns.post('/mailings/:id/send', async c => {
   const problem = mailingProblem(r, brand, sRow);
   if (problem) fail(400, problem);
   if (!providerReady(c.env)) fail(400, 'Email sending isn’t configured yet (see GO-LIVE.md, “Email sending”).');
+  if (!r.breaker_override_at) { const br = await brandBreaker(db, brand.id); if (br.tripped) fail(409, breakerText(br)); }
   const s = await audienceSummary(db, { id: String(r.id), brand: brand.id, audience: String(r.audience) }, today(), new Date(), brand.frequencyDays);
   if (!s.eligible) fail(400, 'Nobody in this audience can be emailed right now.');
   const at = v.scheduledAt ? new Date(v.scheduledAt) : new Date();
@@ -382,6 +401,19 @@ emailCampaigns.post('/mailings/:id/send', async c => {
   assertUpdated(res, 'This mailing');
   await audit(c, v.scheduledAt ? 'Scheduled mailing' : 'Started mailing', `${brand.id}: ${r.name} (${s.eligible} eligible, ${s.matched - s.eligible} blocked)`);
   return c.json({ ok: true, scheduledAt: at.toISOString(), eligible: s.eligible });
+});
+
+/** The Owner lets one mailing start although the brand's spam complaints are above the circuit-breaker level. */
+emailCampaigns.post('/mailings/:id/breaker-override', async c => {
+  if (!isOwner(c.get('member'))) fail(403, 'Only Jasmine can approve this.');
+  const v = await body(c, z.object({ rev, reason: z.string().trim().min(5, 'Say why it is safe to send.').max(500) }));
+  const { m: r, brand } = await loadMailing(c, c.req.param('id'));
+  if (r.status !== 'Draft') fail(409, 'Only a draft can be approved to start.');
+  const res = await c.env.DB.prepare('UPDATE mailings SET breaker_override_by = ?, breaker_override_at = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?')
+    .bind(c.get('member').id, nowIso(), nowIso(), r.id, v.rev).run();
+  assertUpdated(res, 'This mailing');
+  await audit(c, 'Allowed mailing past complaint limit', `${brand.id}: ${r.name}. ${v.reason}`);
+  return c.json({ ok: true });
 });
 
 emailCampaigns.post('/mailings/:id/:action{pause|resume|cancel}', async c => {

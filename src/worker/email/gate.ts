@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FIELD_KEY } from '../../shared/email';
 import { fail } from '../util';
 
 /**
@@ -18,12 +19,16 @@ const FIELDS = {
   organization_type: 's.organization_type', industry: 's.industry', email: 's.email', consent_basis: 'sub.consent_basis', email_status: 's.email_status',
 } as const;
 const DATE_FIELDS = { consent_date: 'sub.consent_date', subscribed_at: 'sub.created_at' } as const;
-export const SEGMENT_FIELDS = [...Object.keys(FIELDS), ...Object.keys(DATE_FIELDS), 'tag', 'directory', 'segment'] as const;
+export const SEGMENT_FIELDS = [...Object.keys(FIELDS), ...Object.keys(DATE_FIELDS), 'tag', 'directory', 'segment', 'custom', 'engagement'] as const;
 
 const textOps = z.enum(['is', 'is_not', 'in', 'not_in', 'contains', 'starts_with', 'is_empty', 'not_empty']);
 const leaf = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), field: z.enum(Object.keys(FIELDS) as [keyof typeof FIELDS, ...(keyof typeof FIELDS)[]]), op: textOps, value: z.union([z.string().max(200), z.array(z.string().max(200)).max(200)]).default('') }),
   z.object({ kind: z.literal('date'), field: z.enum(Object.keys(DATE_FIELDS) as [keyof typeof DATE_FIELDS, ...(keyof typeof DATE_FIELDS)[]]), op: z.enum(['before', 'after', 'within_days']), value: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.number().int().min(0).max(36500)]) }),
+  // A brand's custom field (subscribers.custom); the key is checked against the allowed pattern and sent as a parameter.
+  z.object({ kind: z.literal('custom'), field: z.string().regex(FIELD_KEY), op: z.enum([...textOps.options, 'before', 'after']), value: z.union([z.string().max(200), z.array(z.string().max(200)).max(200)]).default('') }),
+  // Engagement with this brand's mailings.
+  z.object({ kind: z.literal('engagement'), field: z.enum(['clicked', 'delivered']), op: z.enum(['within_days', 'not_within_days']), value: z.number().int().min(1).max(3650) }),
   z.object({ kind: z.literal('member'), field: z.enum(['tag', 'directory', 'segment']), op: z.enum(['in', 'not_in']), value: z.array(z.string().min(1).max(64)).min(1).max(50) }),
 ]);
 export type Leaf = z.infer<typeof leaf>;
@@ -42,8 +47,16 @@ export function compileRule(rule: Rule, ctx: Ctx): string {
   }
   if (++ctx.leaves.n > 100) fail(400, 'Too many conditions (100 at most).');
   const { p } = ctx;
-  if (rule.kind === 'text') {
-    const col = `lower(${FIELDS[rule.field]})`;
+  if (rule.kind === 'engagement') {
+    const col = rule.field === 'clicked' ? 'r.first_click_at' : 'r.delivered_at';
+    return `${rule.op === 'not_within_days' ? 'NOT ' : ''}EXISTS (SELECT 1 FROM mailing_recipients r JOIN mailings m ON m.id = r.mailing_id WHERE r.subscriber_id = s.id AND m.brand = ${p.add(ctx.brand)} AND ${col} >= datetime('now', ${p.add(`-${rule.value} days`)}))`;
+  }
+  if (rule.kind === 'custom' && (rule.op === 'before' || rule.op === 'after')) {
+    const v = Array.isArray(rule.value) ? rule.value[0] ?? '' : rule.value;
+    return `COALESCE(json_extract(s.custom, ${p.add(`$.${rule.field}`)}), '') ${rule.op === 'before' ? '<' : '>'} ${p.add(v.trim())} AND COALESCE(json_extract(s.custom, ${p.add(`$.${rule.field}`)}), '') <> ''`;
+  }
+  if (rule.kind === 'text' || rule.kind === 'custom') {
+    const col = rule.kind === 'custom' ? `lower(CAST(COALESCE(json_extract(s.custom, ${p.add(`$.${rule.field}`)}), '') AS TEXT))` : `lower(${FIELDS[rule.field]})`;
     const list = (Array.isArray(rule.value) ? rule.value : [rule.value]).map(v => v.trim().toLowerCase());
     const one = list[0] ?? '';
     switch (rule.op) {
@@ -56,6 +69,7 @@ export function compileRule(rule: Rule, ctx: Ctx): string {
       case 'is_empty': return `${col} = ''`;
       case 'not_empty': return `${col} <> ''`;
     }
+    return '0';
   }
   if (rule.kind === 'date') {
     const col = `substr(${DATE_FIELDS[rule.field]}, 1, 10)`;

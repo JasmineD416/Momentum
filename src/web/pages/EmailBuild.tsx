@@ -9,7 +9,7 @@ import { EmailNav } from './Email';
 import { BlockEditor, BrandSelect, STARTER_BLOCKS, n, nameOf, useBrands } from './emailShared';
 
 /* ---------------- Segments ---------------- */
-type Leaf = { kind: 'text' | 'date' | 'member'; field: string; op: string; value: string | string[] | number };
+type Leaf = { kind: 'text' | 'date' | 'member' | 'custom' | 'engagement'; field: string; op: string; value: string | string[] | number };
 type Rules = Leaf | { all: Rules[] } | { any: Rules[] };
 type Segment = { id: string; brand: string; name: string; rules: Rules; createdByName: string | null; updatedAt: string; rev: number };
 
@@ -17,12 +17,16 @@ const TEXT_FIELDS: [string, string][] = [['province', 'Province or state'], ['co
   ['organization_type', 'Organization type'], ['industry', 'Industry'], ['email', 'Email'], ['consent_basis', 'Consent basis'], ['email_status', 'Address check']];
 const DATE_FIELDS: [string, string][] = [['consent_date', 'Consent date'], ['subscribed_at', 'Added to the list']];
 const MEMBER_FIELDS: [string, string][] = [['tag', 'Tag'], ['directory', 'Directory'], ['segment', 'Another segment']];
+const ENGAGE_FIELDS: [string, string][] = [['clicked', 'Clicked a link'], ['delivered', 'Received an email']];
+const ENGAGE_OPS: [string, string][] = [['within_days', 'in the last (days)'], ['not_within_days', 'not in the last (days)']];
+const CUSTOM_OPS: [string, string][] = [...[['is', 'is'], ['is_not', 'is not'], ['contains', 'contains'], ['is_empty', 'is empty'], ['not_empty', 'is not empty']] as [string, string][], ['before', 'is before'], ['after', 'is after']];
+const CUSTOM = 'custom:';
 const TEXT_OPS: [string, string][] = [['is', 'is'], ['is_not', 'is not'], ['in', 'is one of'], ['not_in', 'is none of'], ['contains', 'contains'], ['starts_with', 'starts with'], ['is_empty', 'is empty'], ['not_empty', 'is not empty']];
 const DATE_OPS: [string, string][] = [['within_days', 'within the last (days)'], ['before', 'before'], ['after', 'after']];
 const MEMBER_OPS: [string, string][] = [['in', 'is in'], ['not_in', 'is not in']];
-const kindOf = (field: string): Leaf['kind'] => (DATE_FIELDS.some(f => f[0] === field) ? 'date' : MEMBER_FIELDS.some(f => f[0] === field) ? 'member' : 'text');
-const labelOf = (field: string) => [...TEXT_FIELDS, ...DATE_FIELDS, ...MEMBER_FIELDS].find(f => f[0] === field)?.[1] ?? field;
-const opsFor = (k: Leaf['kind']) => (k === 'date' ? DATE_OPS : k === 'member' ? MEMBER_OPS : TEXT_OPS);
+const kindOf = (field: string): Leaf['kind'] => (field.startsWith(CUSTOM) ? 'custom' : ENGAGE_FIELDS.some(f => f[0] === field) ? 'engagement' : DATE_FIELDS.some(f => f[0] === field) ? 'date' : MEMBER_FIELDS.some(f => f[0] === field) ? 'member' : 'text');
+const labelOf = (field: string) => [...TEXT_FIELDS, ...DATE_FIELDS, ...MEMBER_FIELDS, ...ENGAGE_FIELDS].find(f => f[0] === field)?.[1] ?? field;
+const opsFor = (k: Leaf['kind']) => (k === 'date' ? DATE_OPS : k === 'member' ? MEMBER_OPS : k === 'engagement' ? ENGAGE_OPS : k === 'custom' ? CUSTOM_OPS : TEXT_OPS);
 
 function describe(r: Rules, names: Record<string, string>): string {
   if ('all' in r) return r.all.map(x => describe(x, names)).join(' and ');
@@ -36,6 +40,7 @@ function SegmentEditor({ brand, seg, segments, onClose, onSaved }: { brand: stri
   const toast = useToast();
   const tags = useLoad(() => api.get<{ tags: { id: string; name: string }[] }>(`/api/email/tags?brand=${brand}`), [brand]);
   const dirs = useLoad(() => api.get<{ directories: { id: string; name: string }[] }>(`/api/email/directories?brand=${brand}`), [brand]);
+  const cfs = useLoad(() => api.get<{ fields: { key: string; label: string; type: string }[] }>(`/api/email/fields/${brand}`), [brand]);
   const init = seg?.rules;
   const flat = init && ('all' in init || 'any' in init) && (('all' in init ? init.all : init.any) as Rules[]).every(x => 'kind' in x);
   const [name, setName] = useState(seg?.name ?? '');
@@ -43,7 +48,7 @@ function SegmentEditor({ brand, seg, segments, onClose, onSaved }: { brand: stri
   const [leaves, setLeaves] = useState<Leaf[]>(init ? (flat ? (('all' in init ? init.all : (init as { any: Rules[] }).any) as Leaf[]) : 'kind' in init ? [init as Leaf] : []) : [{ kind: 'text', field: 'province', op: 'is', value: 'ON' }]);
   const [preview, setPreview] = useState<Preview | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const complex = !!init && !flat && !('kind' in init);
-  const rules = (): Rules => ({ [mode]: leaves.map(l => ({ ...l, value: l.kind === 'date' && l.op === 'within_days' ? Number(l.value) || 0 : l.value })) } as Rules);
+  const rules = (): Rules => ({ [mode]: leaves.map(l => ({ ...l, value: (l.kind === 'date' && l.op === 'within_days') || l.kind === 'engagement' ? Number(l.value) || 0 : l.value })) } as Rules);
   const options = (field: string): [string, string][] => field === 'tag' ? (tags.data?.tags ?? []).map(t => [t.id, t.name]) : field === 'directory' ? (dirs.data?.directories ?? []).map(d => [d.id, d.name]) : segments.filter(s => s.id !== seg?.id).map(s => [s.id, s.name]);
   const set = (i: number, l: Partial<Leaf>) => { setLeaves(ls => ls.map((x, j) => (j === i ? { ...x, ...l } : x))); setPreview(null); };
   const run = async (save: boolean) => {
@@ -68,10 +73,12 @@ function SegmentEditor({ brand, seg, segments, onClose, onSaved }: { brand: stri
           const ops = opsFor(l.kind);
           return (
             <div key={i} className="toolbar" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <select aria-label="Field" value={l.field} onChange={e => { const k = kindOf(e.target.value); set(i, { field: e.target.value, kind: k, op: opsFor(k)[0][0], value: k === 'member' ? [] : k === 'date' ? 30 : '' }); }}>
+              <select aria-label="Field" value={l.kind === 'custom' ? CUSTOM + l.field : l.field} onChange={e => { const k = kindOf(e.target.value); set(i, { field: k === 'custom' ? e.target.value.slice(CUSTOM.length) : e.target.value, kind: k, op: opsFor(k)[0][0], value: k === 'member' ? [] : k === 'date' || k === 'engagement' ? 30 : '' }); }}>
                 <optgroup label="Contact">{TEXT_FIELDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup>
                 <optgroup label="Dates">{DATE_FIELDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup>
                 <optgroup label="Lists">{MEMBER_FIELDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup>
+                <optgroup label="Engagement">{ENGAGE_FIELDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</optgroup>
+                {(cfs.data?.fields.length ?? 0) > 0 && <optgroup label="Custom fields">{cfs.data!.fields.map(f => <option key={f.key} value={CUSTOM + f.key}>{f.label}</option>)}</optgroup>}
               </select>
               <select aria-label="Condition" value={l.op} onChange={e => set(i, { op: e.target.value })}>{ops.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
               {l.kind === 'member' ? (
@@ -81,7 +88,7 @@ function SegmentEditor({ brand, seg, segments, onClose, onSaved }: { brand: stri
               ) : l.field === 'consent_basis' && ['is', 'is_not'].includes(l.op) ? (
                 <select aria-label="Value" value={String(l.value)} onChange={e => set(i, { value: e.target.value })}><option value="">—</option>{CONSENT_BASES.map(b => <option key={b.id} value={b.id}>{b.short}</option>)}</select>
               ) : !['is_empty', 'not_empty'].includes(l.op) && (
-                <input aria-label="Value" type={l.kind === 'date' ? (l.op === 'within_days' ? 'number' : 'date') : 'text'} value={Array.isArray(l.value) ? l.value.join(', ') : String(l.value)}
+                <input aria-label="Value" type={l.kind === 'engagement' ? 'number' : l.kind === 'date' ? (l.op === 'within_days' ? 'number' : 'date') : l.kind === 'custom' && cfs.data?.fields.find(f => f.key === l.field)?.type === 'date' ? 'date' : 'text'} value={Array.isArray(l.value) ? l.value.join(', ') : String(l.value)}
                   placeholder={['in', 'not_in'].includes(l.op) ? 'ON, AB, BC' : ''}
                   onChange={e => set(i, { value: ['in', 'not_in'].includes(l.op) ? e.target.value.split(',').map(x => x.trim()).filter(Boolean) : e.target.value })} />
               )}
@@ -159,7 +166,7 @@ function TemplateEditor({ id, brandName, onClose, onChanged }: { id: string; bra
           <div className="cols2">
             <div>
               <div className="field"><label htmlFor="tp-name">Name</label><input id="tp-name" value={cur!.name} onChange={e => setDraft({ ...cur!, name: e.target.value })} /></div>
-              <BlockEditor blocks={cur!.blocks} onChange={blocks => setDraft({ ...cur!, blocks })} />
+              <BlockEditor blocks={cur!.blocks} brand={x.template.brand} onChange={blocks => setDraft({ ...cur!, blocks })} />
             </div>
             <div>{preview && <iframe title="Template preview" sandbox="" srcDoc={preview.html} style={{ width: '100%', height: 520, border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} />}</div>
           </div>
@@ -169,7 +176,8 @@ function TemplateEditor({ id, brandName, onClose, onChanged }: { id: string; bra
             {x.template.status !== 'Approved' && !draft && <button className="btn" onClick={() => act(() => api.post(`/api/email/templates/${id}/approve`, { rev: x.template.rev }), 'Approved.')}>Approve</button>}
             <button className="btn primary" disabled={!draft} onClick={() => act(() => api.put(`/api/email/templates/${id}`, { name: cur!.name, blocks: cur!.blocks, rev: x.template.rev }), 'Saved as a new version.')}>Save</button>
           </div>
-          <p className="muted" style={{ fontSize: 12 }}>Saving makes a new version and needs approving again. Someone other than the author approves. {x.versions.length > 1 && `Earlier versions: ${x.versions.slice(1).map(v => `v${v.version} (${v.savedByName ?? ''}, ${fmtDateTime(v.savedAt)})`).join('; ')}.`}</p>
+          <p className="muted" style={{ fontSize: 12 }}>Saving makes a new version and needs approving again. Someone other than the author approves.</p>
+          {x.versions.length > 1 && <><h4>Earlier versions</h4><ul className="alist">{x.versions.slice(1).map(v => <li key={v.version}><div className="grow">Version {v.version} · {v.savedByName ?? ''} · {fmtDateTime(v.savedAt)}</div><button className="btn sm ghost" disabled={!!draft} onClick={() => act(() => api.post(`/api/email/templates/${id}/restore`, { version: v.version, rev: x.template.rev }), `Version ${v.version} restored as a new draft.`)}>Restore</button></li>)}</ul></>}
         </>
       )}</Loaded>
     </Modal>
