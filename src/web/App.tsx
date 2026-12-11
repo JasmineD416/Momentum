@@ -35,6 +35,7 @@ import { EmailAutomation, EmailAutomations, EmailReplies } from './pages/EmailAu
 import { MailingDetail, Mailings } from './pages/Mailings';
 import { Opportunities } from './pages/Opportunities';
 import { Programs } from './pages/Programs';
+import { Payables } from './pages/Payables';
 import { Properties, PropertyDetail } from './pages/Properties';
 import { TeamWorkspace } from './pages/Team';
 import { TaskTrackers } from './pages/Trackers';
@@ -82,7 +83,7 @@ const NAV: NavGroup[] = [
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
   { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
-  { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'contacts/properties', label: 'Contacts' }] },
+  { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'payables', label: 'Accounts payable' }, { path: 'contacts/properties', label: 'Contacts' }] },
   // JD Personal sits last, just above Administration.
   { title: 'JD Personal', division: 'personal', items: [{ path: 'contacts/personal', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
@@ -103,7 +104,7 @@ function allowed(me: Me, p: string, id: string) {
   if (p === 'fax-reports' || p === 'fax-settings' || p === 'phone-settings') return hasDiv(me, 'jdco') && isAdmin(me);
   if (p.startsWith('fax')) return hasDiv(me, 'jdco');
   if (MARKETING_PAGES.includes(p) || MC_PAGES.includes(p) || OPS_PAGES.includes(p) || REPORT_PAGES.includes(p)) return hasDiv(me, 'marketing');
-  if (p === 'properties' || p === 'property') return hasDiv(me, 'properties');
+  if (p === 'properties' || p === 'property' || p === 'payables') return hasDiv(me, 'properties');
   if (p === 'studio-calendar' || p === 'studio-library') return hasDiv(me, 'publishing') || hasDiv(me, 'marketing');
   if (p === 'studio-settings') return hasDiv(me, 'publishing') && isAdmin(me);
   if (p === 'studio' || p.startsWith('studio-')) return hasDiv(me, 'publishing');
@@ -195,6 +196,7 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'mailing': return { active: 'mailings', page: <MailingDetail key={id} id={id} /> };
     case 'properties': return id === 'former' ? { active: 'properties/former', page: <Properties key="former" former /> } : { active: 'properties', page: <Properties key="current" /> };
     case 'property': return { active: 'properties', page: <PropertyDetail key={id} id={id} /> };
+    case 'payables': return { active: 'payables', page: <Payables /> };
     case 'fax': return id ? { active: 'fax', page: <FaxDetail key={id} id={id} /> } : { active: 'fax', page: <FaxOverview /> };
     case 'fax-send': return { active: 'fax-send', page: <FaxSend key={id || 'new'} id={id || undefined} /> };
     case 'fax-send-matter': return { active: 'fax-send', page: <FaxSend key={`m-${id}`} matterId={id} /> };

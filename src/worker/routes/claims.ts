@@ -121,7 +121,7 @@ claims.post('/:id/review', async c => {
 });
 
 /* ---------------- Invoices ---------------- */
-const KINDS: { type: string; ext: string; test: (b: Uint8Array) => boolean }[] = [
+export const KINDS: { type: string; ext: string; test: (b: Uint8Array) => boolean }[] = [
   { type: 'application/pdf', ext: 'pdf', test: b => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 },
   { type: 'image/png', ext: 'png', test: b => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
   { type: 'image/jpeg', ext: 'jpg', test: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },

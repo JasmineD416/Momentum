@@ -81,7 +81,7 @@ const TABLE_NAMES: Record<string, string> = {
   mc_brands: 'brands', mc_campaign_brands: 'campaign brand links', mc_content: 'content items', mc_deliverables: 'deliverables', mc_launches: 'launch checklists',
   mc_not_applicable: 'not-applicable marks', mc_specialist: 'specialist records', mc_task_deps: 'task dependencies', mc_tasks: 'tasks', mc_versions: 'deliverable versions',
   mk_activities: 'activities', mk_contacts: 'contacts', mk_opportunities: 'opportunities', pnc_follow_ups: 'follow-ups', pnc_status_history: 'status history entries',
-  pncs: 'PNCs', property_providers: 'providers', property_tenants: 'tenants', pub_approvals: 'approvals', pub_books: 'books',
+  pncs: 'PNCs', property_providers: 'providers', property_payables: 'Accounts Payable bills', property_payable_files: 'invoice files', property_vendor_payment: 'vendor payment details', property_tenants: 'tenants', pub_approvals: 'approvals', pub_books: 'books',
   pub_activity: 'Publishing Studio activity', pub_checklist: 'checklist items', pub_editions: 'editions', pub_feedback: 'feedback messages', pub_feedback_history: 'earlier wordings', pub_files: 'files and versions',
   pub_formats: 'formats', pub_notices: 'notices', pub_versions: 'book versions', staff_report_comments: 'comments', staff_report_reads: 'read receipts',
   subscribers: 'subscribers', subscriptions: 'subscriptions', email_directory_members: 'directory memberships', email_subscriber_tags: 'tags on contacts',

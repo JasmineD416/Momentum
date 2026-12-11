@@ -51,6 +51,7 @@ export const requireMember: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** The routes that take a raw file upload, and their size limits. */
 const UPLOADS = [
   { path: /^\/api\/claims\/[^/]+\/invoices$/, max: MAX_INVOICE_BYTES },
+  { path: /^\/api\/payables\/[^/]+\/files$/, max: MAX_INVOICE_BYTES },
   { path: /^\/api\/chat\/[^/]+\/files$/, max: MAX_TEAM_FILE_BYTES },
   { path: /^\/api\/library\/[^/]+\/file$/, max: MAX_TEAM_FILE_BYTES },
   { path: /^\/api\/faxes\/[^/]+\/documents$/, max: MAX_TEAM_FILE_BYTES },
