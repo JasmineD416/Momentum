@@ -255,7 +255,8 @@ Momentum enforces the parts it can; the DNS records and warm-up below are yours.
    - Endpoint: `https://momentum.jdlawyers.ca/hooks/ses?token=<SES_WEBHOOK_TOKEN>`.
    - It confirms itself once step 13.4 is done.
 4. **SES › Configuration sets › Create set** named `momentum`. Add an **event destination**:
-   - Event types: **Hard bounces** and **Complaints**.
+   - Event types: **Hard bounces**, **Complaints**, **Deliveries** and **Clicks** (add **Opens** only for a brand that turns on open tracking).
+   - Momentum checks Amazon's signature on every notification and ignores anything older than a day or sent twice.
    - Destination: **Amazon SNS**, using the topic above.
 
 The unsubscribe page (`/u/…`) and this notification address (`/hooks/ses`) are open to the public by design; everything else needs a Momentum sign-in.
@@ -288,16 +289,18 @@ The server sends queued mail once a minute, `SEND_BATCH_SIZE` messages at a time
 
 ### 13.5 Set up each business and move lists over
 
-1. **Email lists › Sender settings** for each business:
+1. **Email lists › Sender** for each business:
    - from name, and a from address on its verified domain
-   - reply-to
-   - postal address and logo
+   - reply-to: someone must read it, because people can also unsubscribe by emailing it, and that must be acted on within 2 days
+   - postal address, **contact line** (phone, email or web address; required by law) and logo
    - a **daily limit of 200** to start
+   Then **Check domain**. A brand only sends once its domain shows **Verified** (DKIM and the MAIL FROM domain) and its **Brand settings** status is **Active**. For JD Law, every mailing also needs a lawyer's approval; add lawyers under Brand settings.
 2. Export **subscribed contacts only** from Sender (Subscribers › Export) and HubSpot (Contacts › Export). Leave out unsubscribed, bounced and spam-complaint contacts. If you have those lists, import them into **Blocked addresses** so they're never emailed.
 3. **Import contacts** per business. Choose the consent that applies, and where it came from:
    - express: they signed up
    - implied: a purchase within 2 years, or an inquiry within 6 months
-4. Send each new mailing to yourself first (**Send me a test**) and check it in Gmail and Outlook.
+   - published or disclosed business addresses: these wait in the **Review queue** until a reviewer checks the source page and the relevance note
+4. Every mailing is approved by someone other than its author before it can be sent; editing it afterwards needs a fresh approval. Send each new mailing to yourself first (**Send me a test**) and check it in Gmail and Outlook.
 5. **Warm up** each new domain:
    - About 200 a day the first week, then roughly double each week (400, 800, 1,600 …) while bounces stay under 2% and spam reports under 0.1%. Raise the daily limit as you go.
    - Momentum queues anything over the limit for the next day.

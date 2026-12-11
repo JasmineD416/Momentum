@@ -17,6 +17,10 @@ const addr = (name: string, email: string) => (name ? `"${word(name.replace(/["\
 export type Outgoing = {
   fromName: string; fromEmail: string; replyTo: string; to: string; subject: string; html: string; text: string;
   unsubscribeUrl: string; feedbackId: string;
+  /** Second unsubscribe route in List-Unsubscribe (mailto:), for mail apps that don't do one-click. */
+  unsubscribeMailto?: string;
+  /** Amazon SES configuration set (per brand) and message tags for delivery events. */
+  configurationSet?: string; tags?: Record<string, string>;
 };
 
 /**
@@ -32,7 +36,7 @@ export function buildMime(m: Outgoing) {
     `Subject: ${word(m.subject)}`,
     `Date: ${new Date().toUTCString()}`,
     'MIME-Version: 1.0',
-    `List-Unsubscribe: <${m.unsubscribeUrl}>`,
+    `List-Unsubscribe: <${m.unsubscribeUrl}>${m.unsubscribeMailto ? `, <${m.unsubscribeMailto}>` : ''}`,
     'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
     `Feedback-ID: ${m.feedbackId}`,
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
@@ -49,7 +53,7 @@ export function buildMime(m: Outgoing) {
 export type SendResult = { ok: true; id: string } | { ok: false; error: string; retry: boolean };
 
 /** Sent messages when EMAIL_PROVIDER is "log" (development and tests). */
-export const outbox: { to: string; subject: string; raw: string }[] = [];
+export const outbox: { to: string; subject: string; raw: string; configurationSet?: string; tags?: Record<string, string> }[] = [];
 
 function ses(env: Env) {
   if (!env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY || !env.AWS_REGION) fail(500, 'Email sending isn’t configured yet (see GO-LIVE.md, “Email sending”).');
@@ -62,8 +66,12 @@ export function providerReady(env: Env) {
 }
 
 export async function sendRaw(env: Env, m: Outgoing): Promise<SendResult> {
-  return deliver(env, m.fromEmail, m.to, m.subject, buildMime(m));
+  return deliver(env, m.fromEmail, m.to, m.subject, buildMime(m), m.configurationSet, m.tags);
 }
+
+/** mailto: unsubscribe to the brand's reply-to (or from) mailbox; someone must act on these within 2 days. */
+export const unsubscribeMailto = (s: { replyTo: string; fromEmail: string; fromName: string }) =>
+  `mailto:${s.replyTo || s.fromEmail}?subject=${encodeURIComponent(`Unsubscribe from ${s.fromName}`)}`;
 
 /**
  * A one-to-one staff notice (fax alerts and reports): no list headers, since it isn't bulk mail and can't be
@@ -81,17 +89,18 @@ export async function sendNotice(env: Env, n: { fromName: string; fromEmail: str
   return deliver(env, n.fromEmail, n.to, n.subject, raw);
 }
 
-async function deliver(env: Env, fromEmail: string, to: string, subject: string, raw: string): Promise<SendResult> {
+async function deliver(env: Env, fromEmail: string, to: string, subject: string, raw: string, configurationSet?: string, tags?: Record<string, string>): Promise<SendResult> {
   if (env.EMAIL_PROVIDER === 'log') {
     if (env.ENVIRONMENT !== 'development') return { ok: false, error: 'The log provider only works in development.', retry: false };
-    outbox.push({ to, subject, raw });
+    outbox.push({ to, subject, raw, configurationSet: configurationSet || env.SES_CONFIGURATION_SET || '', tags: tags ?? {} });
     return { ok: true, id: `log-${newId()}` };
   }
   if (env.EMAIL_PROVIDER !== 'ses') return { ok: false, error: 'EMAIL_PROVIDER must be "ses".', retry: false };
   const { client, base } = ses(env);
   const res = await client.fetch(`${base}/outbound-emails`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ FromEmailAddress: fromEmail, Destination: { ToAddresses: [to] }, Content: { Raw: { Data: b64(raw) } }, ...(env.SES_CONFIGURATION_SET ? { ConfigurationSetName: env.SES_CONFIGURATION_SET } : {}) }),
+    body: JSON.stringify({ FromEmailAddress: fromEmail, Destination: { ToAddresses: [to] }, Content: { Raw: { Data: b64(raw) } }, ...(configurationSet || env.SES_CONFIGURATION_SET ? { ConfigurationSetName: configurationSet || env.SES_CONFIGURATION_SET } : {}),
+      ...(tags ? { EmailTags: Object.entries(tags).map(([Name, Value]) => ({ Name, Value: Value.replace(/[^A-Za-z0-9_.@-]/g, '_').slice(0, 256) })) } : {}) }),
   });
   const data = (await res.json().catch(() => ({}))) as { MessageId?: string; message?: string; Message?: string };
   if (res.ok && data.MessageId) return { ok: true, id: data.MessageId };
@@ -102,13 +111,14 @@ async function deliver(env: Env, fromEmail: string, to: string, subject: string,
 
 /** Whether Amazon SES has verified the sending domain and its DKIM signing. */
 export async function checkIdentity(env: Env, domain: string) {
-  if (env.EMAIL_PROVIDER === 'log') return { verified: true, dkim: 'SUCCESS (development)', records: [] as { name: string; value: string }[] };
+  if (env.EMAIL_PROVIDER === 'log') return { verified: true, dkim: 'SUCCESS (development)', mailFrom: '', mailFromStatus: 'SUCCESS (development)', records: [] as { name: string; value: string }[] };
   const { client, base } = ses(env);
   const res = await client.fetch(`${base}/identities/${encodeURIComponent(domain)}`);
-  if (res.status === 404) return { verified: false, dkim: 'NOT_STARTED', records: [] };
-  const d = (await res.json()) as { VerifiedForSendingStatus?: boolean; DkimAttributes?: { Status?: string; Tokens?: string[] } };
+  if (res.status === 404) return { verified: false, dkim: 'NOT_STARTED', mailFrom: '', mailFromStatus: 'NOT_SET', records: [] };
+  const d = (await res.json()) as { VerifiedForSendingStatus?: boolean; DkimAttributes?: { Status?: string; Tokens?: string[] }; MailFromAttributes?: { MailFromDomain?: string; MailFromDomainStatus?: string } };
   return {
     verified: !!d.VerifiedForSendingStatus, dkim: d.DkimAttributes?.Status ?? 'UNKNOWN',
+    mailFrom: d.MailFromAttributes?.MailFromDomain ?? '', mailFromStatus: d.MailFromAttributes?.MailFromDomainStatus ?? 'NOT_SET',
     records: (d.DkimAttributes?.Tokens ?? []).map(t => ({ name: `${t}._domainkey.${domain}`, value: `${t}.dkim.amazonses.com` })),
   };
 }
@@ -121,24 +131,53 @@ async function hmac(secret: string, data: string) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64url(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
-function secret(env: Env) {
+/**
+ * Signing keys by id. Links are "<key id>.<data>.<signature>", so the secret can be rotated: put the old one in
+ * EMAIL_SIGNING_OLD_KEYS ("k1:<secret>,k2:<secret>") and links already sent keep working.
+ * Links from before key ids ("<data>.<signature>") are checked against every key.
+ */
+function keys(env: Env) {
   if (!env.EMAIL_SIGNING_SECRET || env.EMAIL_SIGNING_SECRET.length < 16) fail(500, 'EMAIL_SIGNING_SECRET isn’t set (see GO-LIVE.md).');
-  return env.EMAIL_SIGNING_SECRET!;
+  const current = (env.EMAIL_SIGNING_KEY_ID || 'k1').replace(/[^a-z0-9]/gi, '') || 'k1';
+  const map = new Map<string, string>([[current, env.EMAIL_SIGNING_SECRET!]]);
+  for (const part of (env.EMAIL_SIGNING_OLD_KEYS || '').split(',')) {
+    const i = part.indexOf(':');
+    if (i > 0 && part.length - i > 16 && !map.has(part.slice(0, i).trim())) map.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
+  }
+  return { current, map };
 }
+const sameText = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+};
 export type UnsubPayload = { subscriberId: string; brand: string; mailingId: string };
 export async function unsubscribeToken(env: Env, p: UnsubPayload) {
+  const { current, map } = keys(env);
   const data = b64url(enc.encode(`${p.subscriberId}|${p.brand}|${p.mailingId}`));
-  return `${data}.${await hmac(secret(env), data)}`;
+  return `${current}.${data}.${await hmac(map.get(current)!, `${current}.${data}`)}`;
 }
 export async function readUnsubscribeToken(env: Env, token: string): Promise<UnsubPayload | null> {
-  const [data, sig] = token.split('.');
-  if (!data || !sig) return null;
-  const expected = await hmac(secret(env), data);
-  if (expected.length !== sig.length) return null;
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
-  if (diff) return null;
+  const parts = token.split('.');
+  const { map } = keys(env);
+  let data = '';
+  if (parts.length === 3) {
+    const [kid, d, sig] = parts, secret = map.get(kid);
+    if (!secret || !d || !sig || !sameText(await hmac(secret, `${kid}.${d}`), sig)) return null;
+    data = d;
+  } else if (parts.length === 2) {
+    const [d, sig] = parts;
+    if (!d || !sig) return null;
+    let ok = false;
+    for (const secret of map.values()) if (sameText(await hmac(secret, d), sig)) ok = true;
+    if (!ok) return null;
+    data = d;
+  } else return null;
   const [subscriberId, brand, mailingId] = fromB64url(data).split('|');
   return subscriberId && brand ? { subscriberId, brand, mailingId: mailingId ?? '' } : null;
 }
-export const unsubscribeUrl = async (env: Env, p: UnsubPayload) => `${(env.PUBLIC_BASE_URL || '').replace(/\/$/, '')}/u/${await unsubscribeToken(env, p)}`;
+const base = (env: Env) => (env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
+export const unsubscribeUrl = async (env: Env, p: UnsubPayload) => `${base(env)}/u/${await unsubscribeToken(env, p)}`;
+/** The same signed token opens the brand's preference centre. */
+export const preferencesUrl = async (env: Env, p: UnsubPayload) => `${base(env)}/p/${await unsubscribeToken(env, p)}`;

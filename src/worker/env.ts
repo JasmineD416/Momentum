@@ -34,6 +34,9 @@ export interface Env {
   EMAIL_SIGNING_SECRET?: string;
   /** Secret: must appear in the SNS subscription URL (/hooks/ses?token=…). */
   SES_WEBHOOK_TOKEN?: string;
+  /** Id of the current EMAIL_SIGNING_SECRET (default k1), and retired keys still accepted: "k1:<secret>,k2:<secret>". */
+  EMAIL_SIGNING_KEY_ID?: string;
+  EMAIL_SIGNING_OLD_KEYS?: string;
   /** Optional: only accept notifications from this SNS topic. */
   SES_TOPIC_ARN?: string;
   /** Public address of this site, used in unsubscribe links, e.g. https://momentum.jdlawyers.ca */

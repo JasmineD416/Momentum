@@ -1,8 +1,10 @@
 import { env } from './env';
+import { generateKeyPairSync, createSign } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../src/worker/index';
 import { outbox } from '../src/worker/email/mail';
 import { runScheduler } from '../src/worker/email/scheduler';
+import { snsDeps, stringToSign } from '../src/worker/email/sns';
 import { checkMailing, markdownToHtml, renderEmail } from '../src/shared/email';
 
 // Email lists and mass mailings. Synthetic addresses only (example.test never receives mail).
@@ -30,13 +32,42 @@ async function addMember(prefix: string, role: 'Member' | 'Administrator', divis
   return { id: r.data.id as string, email };
 }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
-const sender = (extra: Json = {}) => ({ fromName: 'Sample Brand', fromEmail: 'news@sample-brand.example', replyTo: '', postalAddress: '100 Sample Street, Toronto ON M5V 0A1', dailyLimit: 1000, ...extra });
+const sender = (extra: Json = {}) => ({ fromName: 'Sample Brand', fromEmail: 'news@sample-brand.example', replyTo: '', postalAddress: '100 Sample Street, Toronto ON M5V 0A1', contactLine: 'hello@sample-brand.example', dailyLimit: 1000, ...extra });
 async function setSender(brand: string, extra: Json = {}) {
   const cur = (await get(OWNER, '/api/email/overview')).data.brands.find((b: Json) => b.id === brand).sender;
   const r = await put(OWNER, `/api/email/senders/${brand}`, { ...sender(extra), rev: cur?.rev });
   expect(r.status, JSON.stringify(r.data)).toBe(200);
+  // Development verifies every domain; this also makes the brand active.
+  expect((await post(OWNER, `/api/email/senders/${brand}/check`)).data.identityStatus).toBe('Verified');
 }
-async function importRows(user: string, brand: string, rows: Json[], basis = 'express', consentDate = today()) {
+/** Review and approve a mailing (a reviewer, plus the lawyer for JD Law). Returns its current rev. */
+const reviewers: Record<string, string> = {};
+async function approve(id: string) {
+  let d = (await get(OWNER, `/api/email/mailings/${id}`)).data;
+  const brand = d.mailing.brand;
+  if (!reviewers[brand]) reviewers[brand] = (await addMember(`rv-${brand}`, 'Administrator', ['marketing', brand])).email;
+  const s = await post(OWNER, `/api/email/mailings/${id}/submit`, { rev: d.mailing.rev });
+  expect(s.status, JSON.stringify(s.data)).toBe(200);
+  d = (await get(OWNER, `/api/email/mailings/${id}`)).data;
+  const a = await post(reviewers[brand], `/api/email/mailings/${id}/approve`, { rev: d.mailing.rev });
+  expect(a.status, JSON.stringify(a.data)).toBe(200);
+  if (!a.data.approved) {
+    d = (await get(OWNER, `/api/email/mailings/${id}`)).data;
+    expect((await post(OWNER, `/api/email/mailings/${id}/approve`, { rev: d.mailing.rev })).data.approved).toBe(true);
+  }
+  return (await get(OWNER, `/api/email/mailings/${id}`)).data.mailing.rev as number;
+}
+// Amazon SNS signatures: tests sign with their own key, served as the "certificate".
+const snsKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
+snsDeps.fetchCert = async () => snsKey.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+let snsSeq = 0;
+function snsMessage(message: Json, extra: Json = {}) {
+  const m: Json = { Type: 'Notification', MessageId: `sns-${++snsSeq}-${Date.now()}`, TopicArn: 'arn:aws:sns:ca-central-1:000000000000:momentum', Message: JSON.stringify(message),
+    Timestamp: new Date().toISOString(), SignatureVersion: '2', SigningCertURL: 'https://sns.ca-central-1.amazonaws.com/SimpleNotificationService-test.pem', ...extra };
+  m.Signature = createSign('RSA-SHA256').update(stringToSign(m)).sign(snsKey.privateKey, 'base64');
+  return m;
+}
+async function importRows(user: string, brand: string, rows: Json[], basis = 'express_written', consentDate = today()) {
   const imp = await post(user, '/api/email/imports', { brand, filename: 'synthetic.csv', totalRows: rows.length, basis, consentDate, consentSource: 'Synthetic test sign-up form', attest: true });
   if (imp.status !== 201) return { status: imp.status, imp };
   const ch = await post(user, `/api/email/imports/${imp.data.id}/chunks`, { index: 0, rows });
@@ -57,7 +88,7 @@ describe('email list access', () => {
     for (const p of ['/api/email/lists/cbpla/subscribers', '/api/email/lists/jdco/subscribers'])
       expect((await get(lawgirl.email, p)).status, p).toBe(403);
     expect((await post(lawgirl.email, '/api/email/mailings', goodMailing('cbpla'))).status).toBe(403);
-    expect((await post(lawgirl.email, '/api/email/lists/cbpla/subscribers', { email: 'x@example.test', basis: 'express', consentDate: today(), consentSource: 'Form' })).status).toBe(403);
+    expect((await post(lawgirl.email, '/api/email/lists/cbpla/subscribers', { email: 'x@example.test', basis: 'express_written', consentDate: today(), consentSource: 'Form' })).status).toBe(403);
     const ov = await get(lawgirl.email, '/api/email/overview');
     expect(ov.data.brands.map((b: Json) => b.id)).toEqual(['lawgirl']);
     for (const p of ['/api/email/overview', '/api/email/mailings', '/api/email/lists/lawgirl/subscribers'])
@@ -79,7 +110,7 @@ describe('email list access', () => {
 
 describe('bulk import', () => {
   it('requires a consent declaration and skips invalid, repeated, blocked and unsubscribed addresses', async () => {
-    expect((await post(OWNER, '/api/email/imports', { brand: 'plstack', totalRows: 1, basis: 'express', consentDate: today(), consentSource: 'Webinar form' })).status).toBe(400);
+    expect((await post(OWNER, '/api/email/imports', { brand: 'plstack', totalRows: 1, basis: 'express_written', consentDate: today(), consentSource: 'Webinar form' })).status).toBe(400);
     await post(OWNER, '/api/email/suppressions', { email: 'blocked.imp@example.test', detail: 'test' });
     const first = await importRows(OWNER, 'plstack', [{ email: 'gone.imp@example.test', firstName: 'Gone' }]);
     const gone = (await get(OWNER, '/api/email/lists/plstack/subscribers?q=gone.imp')).data.subscribers[0];
@@ -103,7 +134,7 @@ describe('bulk import', () => {
     expect(list.some(s => s.email === 'carl.imp@example.test')).toBe(false);
   });
   it('sets implied consent to expire and refuses already-expired implied consent', async () => {
-    const r = await importRows(OWNER, 'publishing', [{ email: 'inq.ok@example.test', consentDate: '2026-09-01' }, { email: 'inq.old@example.test', consentDate: '2025-01-01' }], 'inquiry', '2026-09-01');
+    const r = await importRows(OWNER, 'publishing', [{ email: 'inq.ok@example.test', consentDate: '2026-09-01' }, { email: 'inq.old@example.test', consentDate: '2025-01-01' }], 'implied_ebr_inquiry', '2026-09-01');
     expect(r.chunk!).toMatchObject({ added: 1, skipped: 1 });
     const s = (await get(OWNER, '/api/email/lists/publishing/subscribers?q=inq.ok')).data.subscribers[0];
     expect(s).toMatchObject({ consentType: 'Implied', impliedUntil: '2027-03-01' });
@@ -121,14 +152,14 @@ describe('bulk import', () => {
 describe('adding one person', () => {
   it('needs consent evidence, and re-adding someone who unsubscribed needs new express consent', async () => {
     const staff = await addMember('one', 'Member', ['marketing', 'cbpla']);
-    const base = { email: 'dee.one@example.test', firstName: 'Dee', basis: 'express', consentDate: today(), consentSource: 'Signed up at the booth' };
+    const base = { email: 'dee.one@example.test', firstName: 'Dee', basis: 'express_written', consentDate: today(), consentSource: 'Signed up at the booth' };
     expect((await post(staff.email, '/api/email/lists/cbpla/subscribers', { ...base, consentSource: '' })).status).toBe(400);
     const a = await post(staff.email, '/api/email/lists/cbpla/subscribers', base);
     expect(a.status).toBe(201);
     expect((await post(staff.email, '/api/email/lists/cbpla/subscribers', base)).status).toBe(409);
     await post(staff.email, `/api/email/lists/cbpla/subscribers/${a.data.id}/unsubscribe`);
     expect((await post(staff.email, '/api/email/lists/cbpla/subscribers', base)).status).toBe(409);
-    expect((await post(staff.email, '/api/email/lists/cbpla/subscribers', { ...base, basis: 'inquiry', resubscribe: true })).status).toBe(409);
+    expect((await post(staff.email, '/api/email/lists/cbpla/subscribers', { ...base, basis: 'implied_ebr_inquiry', resubscribe: true })).status).toBe(409);
     expect((await post(staff.email, '/api/email/lists/cbpla/subscribers', { ...base, resubscribe: true })).status).toBe(201);
   });
 });
@@ -145,10 +176,14 @@ describe('mailings', () => {
     const sent = outbox[before];
     expect(sent.to).toBe(staff.email);
     expect(sent.subject.startsWith('[Test]')).toBe(true);
-    expect(sent.raw).toMatch(/^List-Unsubscribe: <http:\/\/localhost\/u\/[^>]+>$/m);
+    expect(sent.raw).toMatch(/^List-Unsubscribe: <http:\/\/localhost\/u\/k1\.[^>]+>, <mailto:news@sample-brand\.example\?subject=[^>]+>$/m);
     expect(sent.raw).toMatch(/^List-Unsubscribe-Post: List-Unsubscribe=One-Click$/m);
     expect(sent.raw).toContain('Content-Type: text/plain; charset=UTF-8');
     expect((await post(staff.email, `/api/email/mailings/${m.data.id}/send`, { rev: 1 })).status).toBe(403);
+    // Unapproved mailings can't be sent, even by the Owner.
+    const r = await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: 1 });
+    expect(r.status).toBe(400);
+    expect(r.data.error).toMatch(/approved/);
   });
   it('blocks sending without a postal address, subject or with link shorteners', async () => {
     const m = await post(OWNER, '/api/email/mailings', goodMailing('jdco', { subject: '' }));
@@ -166,7 +201,7 @@ describe('mailings', () => {
     await importRows(OWNER, 'kitchen', ['k1', 'k2', 'k3', 'k4', 'k5'].map(k => ({ email: `${k}.send@example.test`, firstName: k.toUpperCase() })));
     const m = await post(OWNER, '/api/email/mailings', goodMailing('kitchen'));
     const id = m.data.id;
-    expect((await post(OWNER, `/api/email/mailings/${id}/send`, { rev: 1 })).status).toBe(200);
+    expect((await post(OWNER, `/api/email/mailings/${id}/send`, { rev: await approve(id) })).status).toBe(200);
     // Changes after the send is queued are still respected.
     const k4 = (await get(OWNER, '/api/email/lists/kitchen/subscribers?q=k4.send')).data.subscribers[0];
     await post(OWNER, '/api/email/suppressions', { email: 'k5.send@example.test', detail: 'Asked by phone' });
@@ -175,8 +210,10 @@ describe('mailings', () => {
     await post(OWNER, `/api/email/lists/kitchen/subscribers/${k4.id}/unsubscribe`);
     let d = (await get(OWNER, `/api/email/mailings/${id}`)).data;
     expect(d.mailing.status).toBe('Sending');
-    const recips = (await env.DB.prepare('SELECT email FROM mailing_recipients WHERE mailing_id = ?').bind(id).all<{ email: string }>()).results.map(r => r.email);
+    const recips = (await env.DB.prepare("SELECT email FROM mailing_recipients WHERE mailing_id = ? AND status <> 'Skipped'").bind(id).all<{ email: string }>()).results.map(r => r.email);
     expect(recips).not.toContain('k5.send@example.test'); // blocked before the audience was fixed
+    const k5 = await env.DB.prepare('SELECT status, skip_reason FROM mailing_recipients WHERE mailing_id = ? AND email = ?').bind(id, 'k5.send@example.test').first();
+    expect(k5).toMatchObject({ status: 'Skipped', skip_reason: 'Blocked: bounce, spam complaint or manual block' });
     expect(recips).toEqual(expect.arrayContaining(['k1.send@example.test', 'k4.send@example.test']));
     expect(d.mailing.sentCount).toBe(2); // daily limit
     // Next New York day: the rest go out, except the person who unsubscribed in between.
@@ -190,7 +227,8 @@ describe('mailings', () => {
     expect(tos).not.toContain('k4.send@example.test');
     expect(tos).not.toContain('k5.send@example.test');
     expect(new Set(tos).size).toBe(tos.length); // nobody twice
-    expect(d.problems.some((p: Json) => p.email === 'k4.send@example.test' && p.status === 'Skipped')).toBe(true);
+    const rep = (await get(OWNER, `/api/email/mailings/${id}/report`)).data;
+    expect(rep.skipped.find((x: Json) => x.reason === 'Unsubscribed').sample).toContain('k4.send@example.test');
     expect(tos).toEqual(expect.arrayContaining(['k1.send@example.test', 'k2.send@example.test', 'k3.send@example.test']));
     expect(tos).toHaveLength(recips.length - 1);
   });
@@ -199,12 +237,13 @@ describe('mailings', () => {
     await importRows(OWNER, 'lawgirl', [{ email: 'sched@example.test' }]);
     const m = await post(OWNER, '/api/email/mailings', goodMailing('lawgirl'));
     const at = new Date(Date.now() + 3 * 86_400_000).toISOString();
-    expect((await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: 1, scheduledAt: at })).status).toBe(200);
-    expect((await call(OWNER, 'PATCH', `/api/email/mailings/${m.data.id}`, { ...goodMailing('lawgirl'), rev: 2 })).status).toBe(409);
+    const rv = await approve(m.data.id);
+    expect((await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: rv, scheduledAt: at })).status).toBe(200);
+    expect((await call(OWNER, 'PATCH', `/api/email/mailings/${m.data.id}`, { ...goodMailing('lawgirl'), rev: rv + 1 })).status).toBe(409);
     await runScheduler(env);
     expect((await get(OWNER, `/api/email/mailings/${m.data.id}`)).data.mailing.status).toBe('Scheduled');
-    expect((await post(OWNER, `/api/email/mailings/${m.data.id}/cancel`, { rev: 1 })).status).toBe(409);
-    expect((await post(OWNER, `/api/email/mailings/${m.data.id}/cancel`, { rev: 2 })).data.status).toBe('Draft');
+    expect((await post(OWNER, `/api/email/mailings/${m.data.id}/cancel`, { rev: rv })).status).toBe(409);
+    expect((await post(OWNER, `/api/email/mailings/${m.data.id}/cancel`, { rev: rv + 1 })).data.status).toBe('Draft');
   });
 });
 
@@ -213,11 +252,11 @@ describe('unsubscribe links and provider notifications', () => {
     await setSender('publishing');
     await importRows(OWNER, 'publishing', [{ email: 'unsub.me@example.test', firstName: 'Una' }]);
     const m = await post(OWNER, '/api/email/mailings', goodMailing('publishing'));
-    await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: 1 });
+    await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: await approve(m.data.id) });
     const before = outbox.length;
     await runScheduler(env);
     const msg = outbox.slice(before).find(o => o.to === 'unsub.me@example.test')!;
-    const url = /^List-Unsubscribe: <([^>]+)>$/m.exec(msg.raw)![1];
+    const url = /^List-Unsubscribe: <([^>]+)>/m.exec(msg.raw)![1];
     const page = await app.request(url, {}, env);
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('Unsubscribe from JD Publishing');
@@ -234,11 +273,11 @@ describe('unsubscribe links and provider notifications', () => {
     await setSender('plstack');
     await importRows(OWNER, 'plstack', [{ email: 'bounce.me@example.test' }, { email: 'complain.me@example.test' }]);
     const m = await post(OWNER, '/api/email/mailings', goodMailing('plstack'));
-    await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: 1 });
+    await post(OWNER, `/api/email/mailings/${m.data.id}/send`, { rev: await approve(m.data.id) });
     await runScheduler(env);
     const ids = await env.DB.prepare('SELECT email, provider_id FROM mailing_recipients WHERE mailing_id = ?').bind(m.data.id).all<{ email: string; provider_id: string }>();
     const pid = (e: string) => ids.results.find(r => r.email === e)!.provider_id;
-    const hook = (token: string, message: Json) => app.request(`http://localhost/hooks/ses?token=${token}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ Type: 'Notification', Message: JSON.stringify(message) }) }, env);
+    const hook = (token: string, message: Json) => app.request(`http://localhost/hooks/ses?token=${token}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(snsMessage(message)) }, env);
     const bounce = { eventType: 'Bounce', mail: { messageId: pid('bounce.me@example.test') }, bounce: { bounceType: 'Permanent', bouncedRecipients: [{ emailAddress: 'bounce.me@example.test' }] } };
     expect((await hook('wrong', bounce)).status).toBe(403);
     expect((await hook('test-hook-token', bounce)).status).toBe(200);
@@ -248,7 +287,7 @@ describe('unsubscribe links and provider notifications', () => {
     const sup = (await get(OWNER, '/api/email/suppressions?q=.me@')).data.suppressions as Json[];
     expect(sup.map(s => s.reason).sort()).toEqual(['Complaint', 'Hard bounce']);
     // Blocked on every list, and a complaint can never be unblocked.
-    expect((await post(OWNER, '/api/email/lists/cbpla/subscribers', { email: 'bounce.me@example.test', basis: 'express', consentDate: today(), consentSource: 'Form' })).status).toBe(409);
+    expect((await post(OWNER, '/api/email/lists/cbpla/subscribers', { email: 'bounce.me@example.test', basis: 'express_written', consentDate: today(), consentSource: 'Form' })).status).toBe(409);
     expect((await post(OWNER, '/api/email/suppressions/remove', { email: 'complain.me@example.test' })).status).toBe(403);
     expect((await post(OWNER, '/api/email/suppressions/remove', { email: 'bounce.me@example.test' })).status).toBe(200);
   });
