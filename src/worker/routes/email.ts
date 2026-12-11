@@ -197,10 +197,11 @@ const PERSON_COLS = 'first_name, last_name, company, phone, job_title, organizat
 
 async function setTags(db: D1Database, brand: string, subscriberId: string, names: string[]) {
   const t = nowIso(), clean = [...new Set(names.map(n => n.trim()).filter(Boolean).map(n => n.slice(0, 60)))].slice(0, 30);
-  const stmts = [db.prepare('DELETE FROM email_subscriber_tags WHERE subscriber_id = ? AND tag_id IN (SELECT id FROM email_tags WHERE brand = ?)').bind(subscriberId, brand)];
+  // Only tags taken off are removed, so the tags kept keep the date they were added (it starts “tag added” automations).
+  const stmts = [db.prepare('DELETE FROM email_subscriber_tags WHERE subscriber_id = ? AND tag_id IN (SELECT id FROM email_tags WHERE brand = ? AND NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE j.value = email_tags.name COLLATE NOCASE))').bind(subscriberId, brand, JSON.stringify(clean))];
   for (const n of clean) stmts.push(
     db.prepare('INSERT OR IGNORE INTO email_tags (id, brand, name, created_at) VALUES (?, ?, ?, ?)').bind(newId(), brand, n, t),
-    db.prepare('INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id) SELECT id, ? FROM email_tags WHERE brand = ? AND name = ?').bind(subscriberId, brand, n),
+    db.prepare(`INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id, added_at) SELECT id, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM email_tags WHERE brand = ? AND name = ?`).bind(subscriberId, brand, n),
   );
   await db.batch(stmts);
 }
@@ -577,7 +578,7 @@ email.post('/imports/:id/chunks', async c => {
     const custom = Object.fromEntries(Object.entries(x?.custom ?? {}).filter(([k, val]) => fieldKeys.has(k) && val.trim()).map(([k, val]) => [k, val.trim()]));
     if (Object.keys(custom).length) stmts.push(db.prepare('UPDATE subscribers SET custom = json_patch(custom, ?), updated_at = ? WHERE id = ?').bind(JSON.stringify(custom), t, sid));
     if (opts.directoryId) stmts.push(db.prepare('INSERT OR IGNORE INTO email_directory_members (directory_id, subscriber_id, added_at, import_id) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM email_directories WHERE id = ? AND brand = ?)').bind(opts.directoryId, sid, t, id, opts.directoryId, imp!.brand));
-    if (opts.tag) stmts.push(db.prepare('INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id) SELECT id, ? FROM email_tags WHERE brand = ? AND name = ?').bind(sid, imp!.brand, opts.tag));
+    if (opts.tag) stmts.push(db.prepare(`INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id, added_at) SELECT id, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM email_tags WHERE brand = ? AND name = ?`).bind(sid, imp!.brand, opts.tag));
     const chk = r.checks.get(em);
     if (chk && chk.status !== 'Unchecked') stmts.push(db.prepare('UPDATE subscribers SET email_status = ?, email_check_note = ?, email_checked_at = ? WHERE id = ?').bind(chk.status, chk.note, t, sid));
   };

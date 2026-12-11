@@ -12,7 +12,7 @@ import { BlockEditor, STARTER_BLOCKS, n, nameOf, useBrands } from './emailShared
 type Audience = { all: boolean; segments: string[]; tags: string[]; directories: string[]; exclude: { segments: string[]; tags: string[] } };
 type Mailing = {
   id: string; brand: string; name: string; subject: string; preheader: string; format: 'markdown' | 'html'; body: string; blocks: Block[] | null; campaignId: string | null; campaignName: string | null; status: string;
-  approvalStatus: string; audience: Audience; relevance: string[]; purpose: 'marketing' | 'service'; createdBy: string; createdByName: string; editedByName: string | null;
+  approvalStatus: string; automationId: string | null; audience: Audience; relevance: string[]; purpose: 'marketing' | 'service'; createdBy: string; createdByName: string; editedByName: string | null;
   scheduledAt: string | null; startedAt: string | null; finishedAt: string | null; pauseReason: string; recipientCount: number; blockedCount: number | null; sentCount: number; failedCount: number; deliveredCount: number; clickCount: number;
   bounceCount: number; complaintCount: number; unsubscribeCount: number; sentByName: string | null; updatedAt: string; rev: number;
 };
@@ -190,9 +190,9 @@ export function MailingDetail({ id }: { id: string }) {
       const sendable = draft && approved && !dirty && blocks.length === 0 && x.can.send && !x.readiness;
       return (
         <>
-          <PageHead title={ml.name} crumb={<a href={href('mailings')}>Mailings</a>} sub={<>{brandName} · <MStatus s={ml.status} />{draft && <> <Pill cls={APPROVAL_PILL[ml.approvalStatus] ?? ''}>{ml.approvalStatus}</Pill></>}{ml.status === 'Scheduled' && ` for ${fmtDateTime(ml.scheduledAt)}`}</>}
+          <PageHead title={ml.name} crumb={ml.automationId ? <a href={href(`email-automation/${ml.automationId}`)}>Automation</a> : <a href={href('mailings')}>Mailings</a>} sub={<>{brandName} · <MStatus s={ml.status} />{draft && <> <Pill cls={APPROVAL_PILL[ml.approvalStatus] ?? ''}>{ml.approvalStatus}</Pill></>}{ml.status === 'Scheduled' && ` for ${fmtDateTime(ml.scheduledAt)}`}</>}
             actions={<>
-              <button className="btn ghost" onClick={async () => { const r = await api.post<{ id: string }>(`/api/email/mailings/${id}/duplicate`); go(`mailing/${r.id}`); }}>Duplicate</button>
+              {!ml.automationId && <button className="btn ghost" onClick={async () => { const r = await api.post<{ id: string }>(`/api/email/mailings/${id}/duplicate`); go(`mailing/${r.id}`); }}>Duplicate</button>}
               {draft && <><button className="btn" disabled={busy} onClick={test}>Send me a test</button><button className="btn" disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}
               {draft && x.can.send && <><button className="btn" disabled={!sendable} onClick={() => setConfirm('schedule')}>Schedule</button><button className="btn primary" disabled={!sendable} onClick={() => setConfirm('send')}>Send now</button></>}
               {x.can.send && ml.status === 'Sending' && <button className="btn" onClick={() => setConfirm('pause')}>Pause</button>}

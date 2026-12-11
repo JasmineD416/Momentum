@@ -4,6 +4,8 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { requireAdmin, requireFirm } from '../policy';
 import { audit, body, businessDate, fail, newId, nowIso, reqText, rowsToApi } from '../util';
+import { consentStatements, loadBrands } from '../email/consent';
+import { nyDate } from '../../shared/time';
 
 /**
  * Website enquiries into the PNC tracker.
@@ -85,6 +87,12 @@ const mapOne = (map: [RegExp, string][], s: string, dflt: string) => (s ? map.fi
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Turns a website submission into the PNC fields. Exported for tests. */
+/** Whether the person ticked an "email me" box on the form. Unticked boxes are usually not sent at all. */
+export function emailOptIn(f: Form) {
+  const v = pick(f, ['emailConsentJD', 'email_consent', 'subscribe', 'newsletter'], /newsletter|subscribe|email updates|send me|marketing|consent to (receive|email)/, 200);
+  return !!v && !/^(no|false|0|off|unchecked)$/i.test(v);
+}
+
 export function toPnc(f: Form) {
   const name = pick(f, ['nameJD', 'name', 'full_name'], /^(full )?name$|your name/, 160);
   const emailRaw = pick(f, ['emailJD', 'email'], /e-?mail/, 200);
@@ -122,14 +130,15 @@ webIntakeHooks.post('/hooks/web-intake/:token', async c => {
   const token = c.req.param('token');
   if (!/^[A-Za-z0-9_-]{30,100}$/.test(token)) return c.json({ error: 'Not found.' }, 404);
   const db = c.env.DB;
-  const link = await db.prepare('SELECT id, name FROM intake_links WHERE token_hash = ? AND active = 1').bind(hash(token)).first<{ id: string; name: string }>();
+  const link = await db.prepare('SELECT id, name, email_brand, email_mode, email_wording FROM intake_links WHERE token_hash = ? AND active = 1').bind(hash(token)).first<LinkRow>();
   if (!link) return c.json({ error: 'Not found.' }, 404);
   const len = Number(c.req.header('content-length') || 0);
   if (len > MAX_BODY) return c.json({ error: 'Too large.' }, 413);
   const raw = await c.req.text();
   if (raw.length > MAX_BODY) return c.json({ error: 'Too large.' }, 413);
 
-  const p = toPnc(readSubmission(raw, c.req.header('content-type') || ''));
+  const form = readSubmission(raw, c.req.header('content-type') || '');
+  const p = toPnc(form);
   // Elementor sends a test post when the webhook is first saved; answer it without adding anything.
   if (!p.name && !p.email && !p.phone) return c.json({ ok: true, ignored: true });
   if (!p.name) return c.json({ error: 'A name is required.' }, 400);
@@ -152,8 +161,37 @@ webIntakeHooks.post('/hooks/web-intake/:token', async c => {
     db.prepare('UPDATE intake_links SET uses = uses + 1, last_used_at = ? WHERE id = ?').bind(t, link.id),
     db.prepare("INSERT INTO audit (id, at, actor_id, action, entity, scope) VALUES (?, ?, NULL, 'Website enquiry added as PNC', ?, 'firm')").bind(newId(), t, `${p.name} (via ${link.name})`.slice(0, 300)),
   ]);
+  await addToEmailList(db, link, p, emailOptIn(form), c.req.header('x-forwarded-for')?.split(',').pop()?.trim() ?? '', c.req.header('user-agent') ?? '').catch(e => console.error('Website enquiry: adding to the email list failed', e));
   return c.json({ ok: true });
 });
+
+type LinkRow = { id: string; name: string; email_brand: string; email_mode: 'off' | 'checkbox' | 'inquiry'; email_wording: string };
+
+/**
+ * Adds a website enquirer to the link's email list, if the link is set to:
+ * - checkbox: only people who ticked the box, with express consent and the box's wording as evidence;
+ * - inquiry: everyone who enquired, with implied consent for 6 months (CASL inquiry), unless they ticked the box.
+ * Never resubscribes someone who unsubscribed unless they ticked the box, and never replaces express consent with implied.
+ */
+export async function addToEmailList(db: D1Database, link: LinkRow, p: { name: string; email: string; data: { firstContact: string } }, ticked: boolean, ip: string, ua: string) {
+  if (link.email_mode === 'off' || !link.email_brand || !p.email) return '';
+  if (link.email_mode === 'checkbox' && !ticked) return '';
+  const brand = (await loadBrands(db)).find(b => b.id === link.email_brand);
+  if (!brand || brand.status === 'Retired') return '';
+  const email = p.email.toLowerCase(), t = nowIso();
+  if (await db.prepare("SELECT 1 FROM suppressions WHERE email = ? AND brand IN ('', ?)").bind(email, brand.id).first()) return '';
+  const [first, ...rest] = p.name.split(/\s+/);
+  await db.prepare(`INSERT INTO subscribers (id, email, first_name, last_name, country, created_at, updated_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?, 'CA', ?, ?) ON CONFLICT (email) DO NOTHING`)
+    .bind(email, first ?? '', rest.join(' '), t, t).run();
+  const sid = (await db.prepare('SELECT id FROM subscribers WHERE email = ?').bind(email).first<{ id: string }>())!.id;
+  const cur = await db.prepare('SELECT status, consent_type FROM subscriptions WHERE subscriber_id = ? AND brand = ?').bind(sid, brand.id).first<{ status: string; consent_type: string }>();
+  if (!ticked && (cur?.status === 'Unsubscribed' || cur?.consent_type === 'Express')) return '';
+  const change = cur?.status === 'Unsubscribed' ? 'resubscribed' : cur ? 'basis_changed' : 'subscribed';
+  await db.batch(consentStatements(db, { subscriberId: sid, brand: brand.id, actorId: null, source: 'website_enquiry', change, fromValue: cur?.status ?? '' }, ticked
+    ? { basis: 'express_written', consentDate: nyDate(), method: 'website_enquiry_form', requestWording: link.email_wording, ip, userAgent: ua, notes: `Ticked the email box on the website enquiry form (${link.name})` }
+    : { basis: 'implied_ebr_inquiry', consentDate: p.data.firstContact, method: 'website_enquiry_form', ip, userAgent: ua, notes: `Enquired through the website form (${link.name})` }));
+  return sid;
+}
 
 /* ---------------- Managing the links (administrators with JD&Co access) ---------------- */
 webIntake.use('*', async (c, next) => { requireFirm(c); await next(); });
@@ -163,9 +201,10 @@ const hookUrl = (c: Context<AppEnv>, token: string) => `${new URL(c.req.url).ori
 
 webIntake.get('/links', async c => {
   requireAdmin(c);
-  const { results } = await c.env.DB.prepare(`SELECT l.id, l.name, l.active, l.uses, l.last_used_at, l.created_at, l.revoked_at, cm.name AS created_by_name, rm.name AS revoked_by_name
+  const { results } = await c.env.DB.prepare(`SELECT l.id, l.name, l.active, l.uses, l.email_brand, l.email_mode, l.email_wording, l.last_used_at, l.created_at, l.revoked_at, cm.name AS created_by_name, rm.name AS revoked_by_name
     FROM intake_links l LEFT JOIN members cm ON cm.id = l.created_by LEFT JOIN members rm ON rm.id = l.revoked_by ORDER BY l.active DESC, l.created_at DESC`).all();
-  return c.json({ links: rowsToApi(results).map(l => ({ ...l, active: !!(l as { active: number }).active })) });
+  const emailBrands = (await loadBrands(c.env.DB)).filter(b => b.status !== 'Retired').map(b => ({ id: b.id, name: b.name }));
+  return c.json({ links: rowsToApi(results).map(l => ({ ...l, active: !!(l as { active: number }).active })), emailBrands });
 });
 
 webIntake.post('/links', async c => {
@@ -176,6 +215,21 @@ webIntake.post('/links', async c => {
   await c.env.DB.prepare('INSERT INTO intake_links (id, name, token_hash, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, v.name, hash(token), m.id, nowIso()).run();
   await audit(c, 'Created website form link', v.name, 'firm');
   return c.json({ id, url: hookUrl(c, token) }, 201);
+});
+
+webIntake.put('/links/:id/email', async c => {
+  requireAdmin(c);
+  const v = await body(c, z.object({ emailBrand: z.string().max(64), emailMode: z.enum(['off', 'checkbox', 'inquiry']), emailWording: z.string().trim().max(1000).default('') }));
+  const db = c.env.DB, id = c.req.param('id');
+  const l = await db.prepare('SELECT name FROM intake_links WHERE id = ?').bind(id).first<{ name: string }>();
+  if (!l) fail(404, 'Link not found.');
+  if (v.emailMode !== 'off') {
+    if (!(await loadBrands(db)).some(b => b.id === v.emailBrand)) fail(400, 'Choose the email list.');
+    if (v.emailMode === 'checkbox' && v.emailWording.length < 20) fail(400, 'Paste the exact wording next to the box on the website (it is kept as evidence).');
+  }
+  await db.prepare('UPDATE intake_links SET email_brand = ?, email_mode = ?, email_wording = ? WHERE id = ?').bind(v.emailMode === 'off' ? '' : v.emailBrand, v.emailMode, v.emailWording, id).run();
+  await audit(c, 'Changed website form email list setting', `${l!.name}: ${v.emailMode}`, 'firm');
+  return c.json({ ok: true });
 });
 
 webIntake.post('/links/:id/revoke', async c => {

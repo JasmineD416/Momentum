@@ -162,7 +162,7 @@ signupPublic.post('/f/confirm/:token', async c => {
   ];
   for (const tag of JSON.parse(f.tags) as string[]) stmts.push(
     db.prepare('INSERT OR IGNORE INTO email_tags (id, brand, name, created_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?)').bind(f.brand, tag, t),
-    db.prepare('INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id) SELECT id, ? FROM email_tags WHERE brand = ? AND name = ?').bind(sid, f.brand, tag),
+    db.prepare(`INSERT OR IGNORE INTO email_subscriber_tags (tag_id, subscriber_id, added_at) SELECT id, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM email_tags WHERE brand = ? AND name = ?`).bind(sid, f.brand, tag),
   );
   if (f.directory_id) stmts.push(db.prepare('INSERT OR IGNORE INTO email_directory_members (directory_id, subscriber_id, added_at) VALUES (?, ?, ?)').bind(f.directory_id, sid, t));
   await db.batch(stmts);

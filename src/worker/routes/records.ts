@@ -85,7 +85,8 @@ const TABLE_NAMES: Record<string, string> = {
   pub_activity: 'Publishing Studio activity', pub_checklist: 'checklist items', pub_editions: 'editions', pub_feedback: 'feedback messages', pub_feedback_history: 'earlier wordings', pub_files: 'files and versions',
   pub_formats: 'formats', pub_notices: 'notices', pub_versions: 'book versions', staff_report_comments: 'comments', staff_report_reads: 'read receipts',
   subscribers: 'subscribers', subscriptions: 'subscriptions', email_directory_members: 'directory memberships', email_subscriber_tags: 'tags on contacts',
-  email_assets: 'email images', email_forms: 'sign-up forms', email_pending_optins: 'sign-ups awaiting confirmation', email_segments: 'segments', email_templates: 'email templates', task_assignees: 'assignees', task_feedback: 'feedback messages', tasks: 'tasks',
+  email_assets: 'email images', email_forms: 'sign-up forms', email_pending_optins: 'sign-ups awaiting confirmation', email_segments: 'segments', email_templates: 'email templates',
+  email_automations: 'email automations', email_automation_runs: 'people in automations', email_automation_mailings: 'automation emails', email_automation_versions: 'automation versions', email_replies: 'email replies', task_assignees: 'assignees', task_feedback: 'feedback messages', tasks: 'tasks',
   tax_filings: 'tax filings', team_expense_files: 'receipts', team_docs: 'documents',
 };
 

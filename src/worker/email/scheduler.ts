@@ -4,6 +4,7 @@ import type { Env } from '../env';
 import { newId, toApi } from '../util';
 import { loadBrands, type BrandRow } from './consent';
 import { AUDIENCE_FROM, Params, audienceCondition, frequencyCutoff, gateReason, parseAudience, segmentLoader } from './gate';
+import { runAutomations } from './automation';
 import { brandBreaker, breakerText, effectiveLimit, feedMetrics } from './platform';
 import { preferencesUrl, providerReady, sendRaw, unsubscribeMailto, unsubscribeUrl } from './mail';
 
@@ -144,6 +145,8 @@ export async function runScheduler(env: Env, now = new Date()) {
     .bind(new Date(now.getTime() - STUCK_MINUTES * 60000).toISOString()).run();
   const brands = await loadBrands(db);
   await startDue(env, now, brands);
+  // Automations queue their messages on their step mailings before this run's sending.
+  await runAutomations(env, now).catch(e => console.error('Automations failed', e));
   await safetyPause(env);
 
   const total = Math.max(1, Math.min(1000, Number(env.SEND_BATCH_SIZE) || 100));

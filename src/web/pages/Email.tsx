@@ -23,7 +23,7 @@ export const SetupBanner = () => <p className="warnbox">Email sending isn’t sw
 /** Links between the email screens. */
 export function EmailNav({ active }: { active: string }) {
   const tabs: [string, string][] = [['email', 'Lists'], ['email-review', 'Review queue'], ['email-segments', 'Segments'], ['email-templates', 'Templates'], ['email-images', 'Images'], ['email-forms', 'Sign-up forms'],
-    ['mailings', 'Mailings'], ['email-calendar', 'Calendar'], ['email-analytics', 'Analytics']];
+    ['mailings', 'Mailings'], ['email-automations', 'Automations'], ['email-replies', 'Replies'], ['email-calendar', 'Calendar'], ['email-analytics', 'Analytics']];
   return <div className="toolbar" style={{ gap: 6, flexWrap: 'wrap' }}>{tabs.map(([p, l]) => <a key={p} className={`btn sm${p === active ? ' primary' : ' ghost'}`} href={href(p)}>{l}</a>)}</div>;
 }
 /* ---------------- Sender and brand settings ---------------- */

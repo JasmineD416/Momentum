@@ -186,6 +186,8 @@ async function loadMailing(c: Context<AppEnv>, id: string) {
     .bind(id).first<Record<string, unknown>>();
   const brand = r ? (await loadBrands(c.env.DB)).find(b => b.id === r.brand) : undefined;
   if (!r || !brand || !canUseBrand(c.get('member'), brand)) fail(404, 'Mailing not found.');
+  // An automation's emails are changed, paused and approved on the automation.
+  if (r!.automation_id && c.req.method !== 'GET') fail(409, 'This email is part of an automation. Change it on the automation.');
   return { m: r!, brand: brand! };
 }
 const loadSenderRow = (db: D1Database, brand: string) => db.prepare('SELECT * FROM email_senders WHERE brand = ?').bind(brand).first<Record<string, unknown>>();
@@ -212,7 +214,7 @@ emailCampaigns.get('/mailings', async c => {
   const m = c.get('member'), brands = await loadBrands(c.env.DB);
   const { results } = await c.env.DB.prepare(`SELECT ml.id, ml.brand, ml.name, ml.subject, ml.status, ml.approval_status, ml.scheduled_at, ml.started_at, ml.finished_at, ml.recipient_count, ml.blocked_count, ml.sent_count, ml.failed_count,
       ml.delivered_count, ml.click_count, ml.bounce_count, ml.complaint_count, ml.unsubscribe_count, ml.pause_reason, ml.updated_at, m.name AS created_by_name
-    FROM mailings ml LEFT JOIN members m ON m.id = ml.created_by ORDER BY ml.updated_at DESC LIMIT 500`).all<Record<string, unknown>>();
+    FROM mailings ml LEFT JOIN members m ON m.id = ml.created_by WHERE ml.automation_id IS NULL ORDER BY ml.updated_at DESC LIMIT 500`).all<Record<string, unknown>>();
   return c.json({ mailings: rowsToApi(results.filter(r => brands.some(b => b.id === r.brand && canUseBrand(m, b)))) });
 });
 
@@ -233,7 +235,8 @@ emailCampaigns.get('/mailings/:id', async c => {
     remaining: Number(queued.results[0]?.n ?? 0), problems: rowsToApi(problems.results), approvals: rowsToApi(approvals.results), providerReady: providerReady(c.env),
     readiness: mailingProblem(r, brand, sRow), needsLicensee: needsLicensee(sRow, brand),
     breaker: draft ? { ...(await brandBreaker(db, brand.id)), overriddenAt: r.breaker_override_at ?? null, canOverride: isOwner(me) } : null,
-    can: { review: !isAuthor && (await canReview(c, brand)), license: needsLicensee(sRow, brand) && isLicensee(me, brand), send: await canSend(c) },
+    // An automation's emails are read-only here: they're changed and paused on the automation.
+    can: r.automation_id ? { review: false, license: false, send: false } : { review: !isAuthor && (await canReview(c, brand)), license: needsLicensee(sRow, brand) && isLicensee(me, brand), send: await canSend(c) },
   });
 });
 

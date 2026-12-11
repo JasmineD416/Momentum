@@ -320,6 +320,19 @@ The server sends queued mail once a minute, `SEND_BATCH_SIZE` messages at a time
 - **Command Centre:** each brand's monthly email totals appear in the Command Centre's results every hour, with the source "Momentum email". The Email Analytics page has a button to update them right away.
 - **Spam complaints over 0.1%** across a brand's last 7 days block that brand's new mailings until Jasmine allows each one on the mailing page.
 
+### 13.7 Automations, replies and website enquiries
+
+- **Automations** (**Email lists › Automations**): build the steps, send for review (someone other than the author; a lawyer too for JD Law), then an administrator or marketing manager clicks **Switch on**.
+  - Every email template it uses must be approved first. Approval fixes those template versions; any change to the automation needs approving again, and it must be paused to change it.
+  - Only people who meet the trigger after it's switched on are started. Each email still goes through the consent checks, the daily limit and the frequency cap. An email the cap holds back waits up to 14 days.
+  - People leave as soon as they unsubscribe or their consent ends. A brand whose spam complaints pass 0.1% pauses its automations, and you get an alert.
+- **Replies** (**Email lists › Replies**):
+  - Set each brand's **Reply-to** under Sender to a mailbox someone reads.
+  - An administrator creates a link under **Replies › Reply forwarding**, and the mailbox forwards a copy of each message to it (Power Automate, Zapier or a Mailgun route). Momentum files each reply under the brand, contact and mailing.
+  - Replies that land elsewhere can be added with **Log a reply**. Use **Unsubscribe them** for anyone asking to stop (CASL: within 10 business days).
+- **Website enquiries:** in **PNCs › Website contact form**, **Email list** can also add enquirers to a brand's list. Choose either only people who tick an unticked box (express consent, with the box's exact wording pasted in) or everyone who enquires (implied consent for 6 months).
+- **Reminders:** reviewers and managers get an alert when a brand's implied consent ends for contacts within 30 days, and when published or disclosed addresses were approved over a year ago.
+
 ## 14. Fax Centre (Telnyx)
 
 Momentum's Fax Centre (sidebar › Fax Centre) sends and receives faxes through Telnyx Programmable Fax. Until the steps below are done it works in **draft-only** mode: staff can prepare faxes, but nothing is sent. Don't publish the number until the acceptance tests in the developer brief (section 25) have passed.

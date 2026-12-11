@@ -213,7 +213,7 @@ emailPlatform.get('/calendar', async c => {
   // Day in Toronto time: scheduled time for upcoming mailings, start time for the rest.
   const { results } = await c.env.DB.prepare(`SELECT id, brand, name, subject, status, approval_status, scheduled_at, started_at, finished_at, eligible_count, recipient_count, sent_count, click_count,
       COALESCE(scheduled_at, started_at) AS at FROM mailings
-    WHERE brand IN (${brands.map(() => '?').join(',')}) AND COALESCE(scheduled_at, started_at) IS NOT NULL
+    WHERE brand IN (${brands.map(() => '?').join(',')}) AND COALESCE(scheduled_at, started_at) IS NOT NULL AND automation_id IS NULL
       AND date(COALESCE(scheduled_at, started_at), '-5 hours') BETWEEN date(?, '-1 day') AND date(?, '+1 day') ORDER BY at`).bind(...brands.map(b => b.id), from, to).all<Record<string, unknown>>();
   return c.json({ mailings: results.map(r => ({ ...toApi<Record<string, unknown>>(r), day: nyDate(new Date(String(r.at))) })).filter(m => m.day >= from && m.day <= to) });
 });

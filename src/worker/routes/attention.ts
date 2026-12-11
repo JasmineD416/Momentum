@@ -17,6 +17,7 @@ import { unreadThreads } from './reports';
 import { urgentLegalReminders } from './team';
 import { mccAlerts4 } from './mccintegrations';
 import { messageAlerts } from './messagelog';
+import { emailAlerts } from './emailreplies';
 
 /**
  * The attention centre: alerts derived from work the person is allowed to see, plus personal reminders.
@@ -62,7 +63,7 @@ attention.get('/attention', async c => {
       alerts.push({ key: `renewal:${x.id}:${x.renewal_date}`, kind: 'Program renewal', title: x.provider, detail: x.renewal_date < today ? 'Renewal date has passed' : 'Renews soon', date: x.renewal_date, link: 'programs' });
   }
   // Marketing Command Centre: tasks, blockers, approvals and notices.
-  if (hasDivision(m, 'marketing')) alerts.push(...await mccAlerts(c), ...await mccAlerts3(c), ...await mccAlerts4(c));
+  if (hasDivision(m, 'marketing')) alerts.push(...await mccAlerts(c), ...await mccAlerts3(c), ...await mccAlerts4(c), ...await emailAlerts(c));
   if (hasFirm(m)) {
     const { results } = await db.prepare("SELECT id, name, follow_up, next_action, data FROM pncs WHERE assigned_staff_id = ? AND status NOT IN ('Retained', 'Referred', 'Not retained', 'Closed')").bind(m.id).all<Record<string, string>>();
     for (const p of results) {

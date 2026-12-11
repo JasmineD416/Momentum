@@ -106,12 +106,13 @@ export function Pncs() {
   );
 }
 
-type WebLink = { id: string; name: string; active: boolean; uses: number; lastUsedAt: string | null; createdAt: string; createdByName: string | null; revokedAt: string | null; revokedByName: string | null };
+type WebLink = { id: string; name: string; active: boolean; emailBrand: string; emailMode: 'off' | 'checkbox' | 'inquiry'; emailWording: string; uses: number; lastUsedAt: string | null; createdAt: string; createdByName: string | null; revokedAt: string | null; revokedByName: string | null };
 
 /** Administrators: the secret links the firm website's contact form posts to. Each submission becomes a New PNC. */
 function WebsiteLinks({ onClose }: { onClose: () => void }) {
   const toast = useToast();
-  const d = useLoad(() => api.get<{ links: WebLink[] }>('/api/web-intake/links'), []);
+  const d = useLoad(() => api.get<{ links: WebLink[]; emailBrands: { id: string; name: string }[] }>('/api/web-intake/links'), []);
+  const [emailing, setEmailing] = useState<WebLink | null>(null);
   const [creating, setCreating] = useState(false), [made, setMade] = useState<{ name: string; url: string } | null>(null), [off, setOff] = useState<WebLink | null>(null);
   const reload = () => d.reload?.();
   return (
@@ -128,14 +129,25 @@ function WebsiteLinks({ onClose }: { onClose: () => void }) {
           columns={[
             { label: 'Name', render: l => <>{l.name}<div className="muted">Created {fmtDate(l.createdAt.slice(0, 10))}{l.createdByName ? ` by ${l.createdByName}` : ''}</div></> },
             { label: 'Status', render: l => l.active ? <Pill cls="ok">On</Pill> : <><Pill>Off</Pill><div className="muted">{fmtDate(l.revokedAt?.slice(0, 10))}{l.revokedByName ? ` by ${l.revokedByName}` : ''}</div></> },
+            { label: 'Email list', render: l => l.emailMode === 'off' ? <span className="muted">Not added</span> : <>{x.emailBrands.find(b => b.id === l.emailBrand)?.name ?? l.emailBrand}<div className="muted">{l.emailMode === 'checkbox' ? 'If they tick the box' : 'Everyone (implied, 6 months)'}</div></> },
             { label: 'Enquiries', num: true, render: l => <>{l.uses}<div className="muted">{l.lastUsedAt ? `last ${fmtDateTime(l.lastUsedAt)}` : 'none yet'}</div></> },
-            { label: '', render: l => <div className="acts-cell">{l.active && <button className="btn sm ghost" onClick={() => setOff(l)}>Switch off</button>}<DeleteRecord type="intake-link" id={l.id} onDone={reload} /></div> },
+            { label: '', render: l => <div className="acts-cell">{l.active && <button className="btn sm ghost" onClick={() => setEmailing(l)}>Email list</button>}{l.active && <button className="btn sm ghost" onClick={() => setOff(l)}>Switch off</button>}<DeleteRecord type="intake-link" id={l.id} onDone={reload} /></div> },
           ]} />
       )}</Loaded>
       <div className="form-actions"><button className="btn primary" onClick={() => setCreating(true)}>New link</button></div>
       {creating && <FormModal title="New website form link" size="narrow" submitLabel="Create link" fields={[{ k: 'name', l: 'Name', req: true, help: 'Which form uses it, e.g. jasminedayalaw.com contact form.' }]}
         initial={{ name: 'jasminedayalaw.com contact form' }} onClose={() => setCreating(false)}
         onSubmit={async v => { const r = await api.post<{ url: string }>('/api/web-intake/links', { name: v.name }); setMade({ name: v.name, url: r.url }); reload(); }} />}
+      {emailing && <FormModal title={`Email list: ${emailing.name}`} onClose={() => setEmailing(null)}
+        initial={{ emailMode: emailing.emailMode, emailBrand: emailing.emailBrand || 'jdco', emailWording: emailing.emailWording }}
+        intro={<p style={{ marginTop: 0 }}>Optionally add people who send an enquiry to a brand’s email list too. The PNC is made either way.</p>}
+        note="Express consent needs a tick box on the website form that isn’t ticked in advance, with wording that names the firm and says they can unsubscribe at any time. Implied consent from an enquiry lasts 6 months; Momentum reminds you before it ends. Nobody who unsubscribed is added back unless they tick the box."
+        fields={[
+          { k: 'emailMode', l: 'Add enquirers', t: 'select', blank: false, o: [['off', 'No'], ['checkbox', 'Only if they tick the email box (express consent)'], ['inquiry', 'Everyone who enquires (implied consent, 6 months)']] },
+          { k: 'emailBrand', l: 'To the list of', t: 'select', blank: false, o: (d.data?.emailBrands ?? []).map(b => [b.id, b.name] as [string, string]), when: v => v.emailMode !== 'off' },
+          { k: 'emailWording', l: 'Wording next to the box on the website', t: 'textarea', rows: 3, full: true, req: true, when: v => v.emailMode === 'checkbox', help: 'Paste it exactly: it’s kept as evidence. Name the field “Subscribe to newsletter” (or similar) in the form so Momentum can find it.' },
+        ]}
+        onSubmit={async v => { await api.put(`/api/web-intake/links/${emailing.id}/email`, { emailMode: v.emailMode, emailBrand: v.emailBrand ?? '', emailWording: v.emailWording ?? '' }); toast('Saved.'); reload(); }} />}
       {off && <Confirm title="Switch off this link?" label="Switch off" onClose={() => setOff(null)}
         text={<>The website will stop adding PNCs through <b>{off.name}</b>. Create a new link and put it in the form first if you’re replacing it.</>}
         onConfirm={async () => { await api.post(`/api/web-intake/links/${off.id}/revoke`, {}); toast('Link switched off.'); reload(); }} />}

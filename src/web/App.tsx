@@ -31,6 +31,7 @@ import { BrandDetail, BrandDirectory, ChannelDetail, ChannelInventory, ChannelMa
 import { EmailHome, EmailImport, EmailList, EmailReview } from './pages/Email';
 import { EmailSegments, EmailTemplates } from './pages/EmailBuild';
 import { EmailAnalytics, EmailCalendar, EmailForms, EmailImages } from './pages/EmailMore';
+import { EmailAutomation, EmailAutomations, EmailReplies } from './pages/EmailAuto';
 import { MailingDetail, Mailings } from './pages/Mailings';
 import { Opportunities } from './pages/Opportunities';
 import { Programs } from './pages/Programs';
@@ -94,7 +95,7 @@ const Denied = ({ admin }: { admin?: boolean }) => (
   <><PageHead title="Access denied" /><section className="card"><p style={{ margin: 0 }}>{admin ? 'This area is for administrators.' : 'This area needs access to a division you don’t have. Jasmine grants division access in People and access.'}</p></section></>
 );
 
-const MARKETING_PAGES = ['mk-contacts', 'mk-contact', 'companies', 'opportunities', 'follow-ups', 'campaigns', 'campaign', 'programs', 'mk-expenses', 'email', 'email-list', 'email-import', 'email-review', 'email-segments', 'email-templates', 'email-template', 'email-images', 'email-forms', 'email-calendar', 'email-analytics', 'mailings', 'mailing'];
+const MARKETING_PAGES = ['mk-contacts', 'mk-contact', 'companies', 'opportunities', 'follow-ups', 'campaigns', 'campaign', 'programs', 'mk-expenses', 'email', 'email-list', 'email-import', 'email-review', 'email-segments', 'email-templates', 'email-template', 'email-images', 'email-forms', 'email-calendar', 'email-analytics', 'email-automations', 'email-automation', 'email-replies', 'mailings', 'mailing'];
 
 /** Screens mirror the server's rules so people never see a page they can't use (the server still checks every request). */
 function allowed(me: Me, p: string, id: string) {
@@ -187,6 +188,9 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'email-forms': return { active: 'email', page: <EmailForms /> };
     case 'email-calendar': return { active: 'mailings', page: <EmailCalendar /> };
     case 'email-analytics': return { active: 'mailings', page: <EmailAnalytics /> };
+    case 'email-automations': return { active: 'mailings', page: <EmailAutomations /> };
+    case 'email-automation': return { active: 'mailings', page: <EmailAutomation key={id} id={id} /> };
+    case 'email-replies': return { active: 'mailings', page: <EmailReplies /> };
     case 'mailings': return { active: 'mailings', page: <Mailings /> };
     case 'mailing': return { active: 'mailings', page: <MailingDetail key={id} id={id} /> };
     case 'properties': return id === 'former' ? { active: 'properties/former', page: <Properties key="former" former /> } : { active: 'properties', page: <Properties key="current" /> };
