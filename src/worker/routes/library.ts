@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { BRAND_FILE_KINDS, DIVISION_IDS, TEAM_DOC_SECTIONS } from '../../shared/constants';
 import type { AppEnv } from '../env';
 import { fileResponse, readUpload } from '../files';
-import { requireAdmin } from '../policy';
+import { isAdmin, requireAdmin } from '../policy';
 import { audit, body, fail, httpsUrl, newId, nowIso, rev, rowsToApi, text } from '../util';
 
 /**
  * Team › Team documents (employee handbook, policies, other team documents) and Team › Letterhead & logos.
- * Everyone with Momentum access can open and download them; administrators add, replace and remove them.
+ * Everyone with Momentum access can open and download them. Administrators add, change and replace team documents;
+ * anyone can add, change and replace letterhead and logos. Only administrators remove items.
  * Each item is an uploaded file, a Box link, or both.
  */
 export const library = new Hono<AppEnv>();
@@ -25,6 +26,13 @@ const input = z.object({
 type Input = z.infer<typeof input>;
 const tidy = <T extends Input>(v: T): T => (v.section === 'brand' ? v : { ...v, kind: '', division: '' });
 
+/** Letterhead & logos (section "brand") are open to everyone; every other section needs an administrator. */
+function requireEditor(c: Context<AppEnv>, ...sections: unknown[]) {
+  const m = c.get('member');
+  if (isAdmin(m) || sections.every(s => s === 'brand')) return m;
+  return requireAdmin(c);
+}
+
 async function load(c: Context<AppEnv>, id: string) {
   const row = await c.env.DB.prepare('SELECT id, section, title, file_name, rev FROM team_docs WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!row) fail(404, 'Document not found.');
@@ -40,8 +48,8 @@ library.get('/', async c => {
 });
 
 library.post('/', async c => {
-  const m = requireAdmin(c);
   const v = tidy(await body(c, input));
+  const m = requireEditor(c, v.section);
   const id = newId(), t = nowIso();
   await c.env.DB.prepare(`INSERT INTO team_docs (id, section, title, kind, division, description, link, created_by, created_at, updated_by, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, v.section, v.title, v.kind, v.division, v.description, v.link, m.id, t, m.id, t).run();
@@ -50,9 +58,9 @@ library.post('/', async c => {
 });
 
 library.patch('/:id', async c => {
-  const m = requireAdmin(c);
   const v = tidy(await body(c, input.extend({ rev })));
   const row = await load(c, c.req.param('id'));
+  const m = requireEditor(c, row.section, v.section);
   const r = await c.env.DB.prepare('UPDATE team_docs SET section = ?, title = ?, kind = ?, division = ?, description = ?, link = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?')
     .bind(v.section, v.title, v.kind, v.division, v.description, v.link, m.id, nowIso(), row.id, v.rev).run();
   if (!r.meta.changes) fail(409, 'This document was changed by someone else since you opened it. Refresh and try again.');
@@ -70,8 +78,8 @@ library.post('/:id/remove', async c => {
 
 /** Upload (or replace) the item's file, sent as the raw request body. */
 library.post('/:id/file', async c => {
-  const m = requireAdmin(c);
   const row = await load(c, c.req.param('id'));
+  const m = requireEditor(c, row.section);
   const f = await readUpload(c.req);
   await c.env.DB.prepare('UPDATE team_docs SET file_name = ?, content_type = ?, size = ?, data = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE id = ?')
     .bind(f.name, f.type, f.bytes.length, f.bytes, m.id, nowIso(), row.id).run();

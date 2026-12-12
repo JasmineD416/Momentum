@@ -150,6 +150,16 @@ describe('Team documents, letterhead and logos, staff directory', () => {
     expect(doc).toMatchObject({ kind: '', division: '' });
     expect(doc.data).toBeUndefined();
 
+    // Anyone can add, change and upload letterhead and logos, but not move them into team documents or remove them.
+    const staffLogo = await post(A, '/api/library', { section: 'brand', title: 'ZZTEST letterhead', kind: 'Letterhead', division: 'jdco' });
+    expect(staffLogo.status).toBe(201);
+    expect((await upload(A, `/api/library/${staffLogo.data.id}/file`, PDF, 'letterhead.pdf')).status).toBe(201);
+    expect((await upload(A, `/api/library/${r.data.id}/file`, PDF, 'Handbook.pdf')).status).toBe(403);
+    const mine = ((await get(A, '/api/library?section=brand')).data.docs as Json[]).find(d => d.id === staffLogo.data.id)!;
+    expect((await patch(A, `/api/library/${mine.id}`, { section: 'brand', title: 'ZZTEST letterhead (Word)', kind: 'Letterhead', division: 'jdco', rev: mine.rev })).status).toBe(200);
+    expect((await patch(A, `/api/library/${mine.id}`, { section: 'policies', title: 'Moved', rev: (mine.rev as number) + 1 })).status).toBe(403);
+    expect((await post(A, `/api/library/${staffLogo.data.id}/remove`)).status).toBe(403);
+
     expect((await post(A, `/api/library/${logo}/remove`)).status).toBe(403);
     expect((await post(ADMIN, `/api/library/${logo}/remove`)).status).toBe(200);
   });

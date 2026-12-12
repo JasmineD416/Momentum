@@ -69,7 +69,7 @@ async function enrol(env: Env, a: Auto, rev: number, trigger: Trigger, now: Date
   if (trigger.type === 'date_field') {
     // The date in the field, moved by the offset, is today (Toronto). The date is kept so it can run again next year.
     const today = nyDate(now);
-    if (today < a.activated_at.slice(0, 10)) return 0;
+    if (today < nyDate(new Date(a.activated_at))) return 0;
     sql = `SELECT s.id AS sid, json_extract(s.custom, ?3) AS cycle FROM subscriptions sub JOIN subscribers s ON s.id = sub.subscriber_id
       WHERE sub.brand = ?1 AND sub.status = 'Subscribed' AND date(json_extract(s.custom, ?3), ?4) = ?5 AND ?2 <> ''`;
     // offsetDays −30 means 30 days before the date: the date moved back 30 days is today.

@@ -18,14 +18,15 @@ const sizeOf = (n: number | null) => (!n ? '' : n > 1024 * 1024 ? `${(n / 1024 /
 const typeOf = (d: Doc) => (d.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toUpperCase();
 const PREVIEW = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 
-/** The buttons to open or download an item, and (for administrators) to change it. */
-function DocActions({ d, admin, onEdit, onFile, onRemove }: { d: Doc; admin: boolean; onEdit: () => void; onFile: () => void; onRemove: () => void }) {
+/** The buttons to open or download an item and, for people who may, to change or remove it. */
+function DocActions({ d, admin, canChange = admin, onEdit, onFile, onRemove }: { d: Doc; admin: boolean; canChange?: boolean; onEdit: () => void; onFile: () => void; onRemove: () => void }) {
   return (
     <div className="row" style={{ marginTop: 8 }}>
       {d.fileName && d.contentType !== 'image/svg+xml' && /^(application\/pdf|image\/)/.test(d.contentType ?? '') && <a className="btn sm" href={fileUrl(d)} target="_blank" rel="noopener noreferrer">Open</a>}
       {d.fileName && <a className="btn sm primary" href={fileUrl(d, true)}>Download {typeOf(d)}</a>}
       {d.link && <Ext href={d.link}>Open in Box</Ext>}
-      {admin && <><button className="btn sm" onClick={onFile}>{d.fileName ? 'Replace file' : 'Upload file'}</button><button className="btn sm" onClick={onEdit}>Edit</button><button className="btn sm danger" onClick={onRemove}>Remove</button></>}
+      {canChange && <><button className="btn sm" onClick={onFile}>{d.fileName ? 'Replace file' : 'Upload file'}</button><button className="btn sm" onClick={onEdit}>Edit</button></>}
+      {admin && <button className="btn sm danger" onClick={onRemove}>Remove</button>}
     </div>
   );
 }
@@ -127,10 +128,10 @@ export function BrandFiles() {
   return (
     <>
       <PageHead title="Letterhead & logos" sub="Every business’s letterhead, logos and brand files in one place. Download what you need."
-        actions={admin && <button className="btn primary" onClick={() => d.add('brand')}>Add letterhead or logo</button>} />
+        actions={<button className="btn primary" onClick={() => d.add('brand')}>Add letterhead or logo</button>} />
       <Loaded state={list}>{data => {
         const groups = ['', ...DIVISIONS.map(x => x.id)].filter(g => data.docs.some(x => x.division === g));
-        if (!groups.length) return <Empty>{admin ? 'Nothing here yet. Select Add letterhead or logo to upload the first file.' : 'Nothing here yet.'}</Empty>;
+        if (!groups.length) return <Empty>Nothing here yet. Select Add letterhead or logo to upload the first file.</Empty>;
         return <>
           {groups.length > 1 && <div className="tabs">{['all', ...groups].map(g => <button key={g || 'general'} className={g === biz ? 'on' : ''} onClick={() => setBiz(g)}>{g === 'all' ? 'All' : g ? divisionName(g) : 'Momentum / general'}</button>)}</div>}
           {groups.filter(g => biz === 'all' || g === biz).map(g => (
@@ -143,7 +144,7 @@ export function BrandFiles() {
                     <div className="doc-title"><strong>{x.title}</strong></div>
                     <div className="muted" style={{ fontSize: 12 }}>{x.kind}{x.size ? ` · ${typeOf(x)} · ${sizeOf(x.size)}` : ''}</div>
                     {x.description && <div className="muted" style={{ fontSize: 12 }}>{x.description}</div>}
-                    <DocActions d={x} admin={admin} onEdit={() => d.edit(x)} onFile={() => d.upload(x)} onRemove={() => d.remove(x)} />
+                    <DocActions d={x} admin={admin} canChange onEdit={() => d.edit(x)} onFile={() => d.upload(x)} onRemove={() => d.remove(x)} />
                   </div>
                 ))}
               </div>
