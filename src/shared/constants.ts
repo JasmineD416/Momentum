@@ -11,6 +11,7 @@ export const DIVISIONS = [
   { id: 'kitchen', name: 'JD in the Kitchen' },
   { id: 'accounting', name: 'Accounting' },
   { id: 'properties', name: 'Properties' },
+  { id: 'ea', name: 'JD (EA Access)' },
   { id: 'personal', name: 'JD Personal' },
 ] as const;
 export type DivisionId = (typeof DIVISIONS)[number]['id'];

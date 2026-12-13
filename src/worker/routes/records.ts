@@ -12,7 +12,7 @@ import { audit, fail } from '../util';
  * Jasmine sees the full list first (GET …/preview) and the whole delete runs in one transaction.
  */
 
-type Scope = 'general' | 'firm' | 'properties' | 'personal';
+type Scope = 'general' | 'firm' | 'properties' | 'personal' | 'ea';
 type Kind = { table: string; noun: string; label: string; scope: Scope | string };
 
 /** Record types that can be deleted, with the SQL that names one row and the activity-log scope it's recorded under. */
@@ -25,12 +25,12 @@ export const RECORD_KINDS: Record<string, Kind> = {
   'eod-report': { table: 'staff_reports', noun: 'EOD report', label: "(SELECT name FROM members WHERE id = member_id) || ', ' || period_start", scope: 'general' },
   'team-doc': { table: 'team_docs', noun: 'document', label: "coalesce(nullif(title, ''), file_name)", scope: 'general' },
   'folder-item': { table: 'folder_items', noun: 'document', label: 'title', scope: 'general' },
-  claim: { table: 'team_expenses', noun: 'expense claim', label: "coalesce(nullif(description, ''), company)", scope: "CASE division WHEN 'jdco' THEN 'firm' WHEN 'properties' THEN 'properties' WHEN 'personal' THEN 'personal' ELSE 'general' END" },
+  claim: { table: 'team_expenses', noun: 'expense claim', label: "coalesce(nullif(description, ''), company)", scope: "CASE division WHEN 'jdco' THEN 'firm' WHEN 'properties' THEN 'properties' WHEN 'personal' THEN 'personal' WHEN 'ea' THEN 'ea' ELSE 'general' END" },
   reminder: { table: 'reminders', noun: 'reminder', label: 'title', scope: "CASE scope WHEN 'firm' THEN 'firm' ELSE 'general' END" },
   // Phone (faxes and fax contacts have their own Jasmine-only delete in the Fax Centre, which respects legal hold)
   call: { table: 'calls', noun: 'call', label: "coalesce(nullif(caller_name, ''), from_number)", scope: 'firm' },
   // Contacts in every division
-  contact: { table: 'div_contacts', noun: 'contact', label: 'name', scope: "CASE division WHEN 'jdco' THEN 'firm' WHEN 'properties' THEN 'properties' WHEN 'personal' THEN 'personal' ELSE 'general' END" },
+  contact: { table: 'div_contacts', noun: 'contact', label: 'name', scope: "CASE division WHEN 'jdco' THEN 'firm' WHEN 'properties' THEN 'properties' WHEN 'personal' THEN 'personal' WHEN 'ea' THEN 'ea' ELSE 'general' END" },
   // JD&Co Law Firm
   client: { table: 'clients', noun: 'client', label: "last_name || ', ' || first_name", scope: 'firm' },
   matter: { table: 'matters', noun: 'file', label: 'file_number', scope: 'firm' },

@@ -16,7 +16,7 @@ async function checkOwner(db: D1Database, ownerId: string | null, division: stri
 
 /* ---------------- Division contacts ---------------- */
 /** Firm, Properties and JD Personal contact activity is hidden from the audit log for staff without that division. */
-const scopeOf = (division: string) => (division === 'jdco' ? 'firm' : division === 'properties' ? 'properties' : division === 'personal' ? 'personal' : 'general') as 'firm' | 'properties' | 'personal' | 'general';
+const scopeOf = (division: string) => (division === 'jdco' ? 'firm' : division === 'properties' ? 'properties' : division === 'personal' ? 'personal' : division === 'ea' ? 'ea' : 'general') as 'firm' | 'properties' | 'personal' | 'ea' | 'general';
 const contactInput = z.object({
   division: z.enum(DIVISION_IDS as [string, ...string[]]),
   name: z.string().trim().min(1, 'is required').max(160), organization: text(200), role: text(160),

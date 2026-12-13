@@ -78,13 +78,14 @@ const NAV: NavGroup[] = [
     { path: 'studio-library', label: 'Published library' }, { path: 'studio-settings', label: 'Studio settings', admin: true },
     { heading: 'Files and contacts' }, { path: 'contacts/publishing', label: 'Contacts' }, ...FOLDERS.filter(f => f.division === 'publishing').map(f => ({ path: `folder/${f.id}`, label: f.name })),
   ] },
-  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing' && d.id !== 'accounting' && d.id !== 'personal').map(d => ({
+  ...DIVISIONS.filter(d => d.id !== 'jdco' && d.id !== 'marketing' && d.id !== 'properties' && d.id !== 'publishing' && d.id !== 'accounting' && d.id !== 'ea' && d.id !== 'personal').map(d => ({
     title: d.name, division: d.id,
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
   { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
   { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'payables', label: 'Accounts payable' }, { path: 'contacts/properties', label: 'Contacts' }] },
-  // JD Personal sits last, just above Administration.
+  // JD (EA Access) and then JD Personal sit last, just above Administration.
+  { title: 'JD (EA Access)', division: 'ea', items: [{ path: 'contacts/ea', label: 'Contacts' }] },
   { title: 'JD Personal', division: 'personal', items: [{ path: 'contacts/personal', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
 ];

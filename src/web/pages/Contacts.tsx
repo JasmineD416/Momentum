@@ -4,7 +4,7 @@ import { api, ApiError } from '../api';
 import { DataTable, FormModal, Loaded, PageHead, Status, useLoad, useToast } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
 
-type Contact = { id: string; division: string; name: string; organization: string; role: string; email: string; phone: string; city: string; ownerId: string | null; ownerName: string | null; nextAction: string; followUp: string; status: string; notes: string; rev: number; propertyIds?: string[] };
+type Contact = { id: string; number: number | null; division: string; name: string; organization: string; role: string; email: string; phone: string; city: string; ownerId: string | null; ownerName: string | null; nextAction: string; followUp: string; status: string; notes: string; rev: number; propertyIds?: string[] };
 type PropertyLite = { id: string; name: string; status: string };
 
 export function DivisionContacts({ division }: { division: string }) {
@@ -17,6 +17,8 @@ export function DivisionContacts({ division }: { division: string }) {
   const name = divisionName(division);
   /** Properties contacts (service providers, trades, utilities and so on) are found by city, so it gets its own bold column. */
   const withCity = division === 'properties';
+  /** JD (EA Access) keeps a numbered contacts chart: No. comes first and the list runs in number order. */
+  const numbered = division === 'ea';
   // Properties contacts are tagged with the properties they work on (current ones first, sold ones marked).
   const props = useLoad(() => (withCity ? api.get<{ properties: PropertyLite[] }>('/api/properties') : Promise.resolve({ properties: [] as PropertyLite[] })), [withCity]);
   const allProps = [...(props.data?.properties ?? [])].sort((a, b) => Number(a.status !== 'Active') - Number(b.status !== 'Active') || a.name.localeCompare(b.name));
@@ -28,7 +30,7 @@ export function DivisionContacts({ division }: { division: string }) {
     <>
       <PageHead title={`${name} contacts`} sub={sub} actions={<button className="btn primary" onClick={() => { confirmed.current = false; setEditing('new'); }}>Add contact</button>} />
       <Loaded state={list}>{d => {
-        const rows = d.contacts.filter(c => (showArchived || c.status !== 'Archived') && (!forProperty || (c.propertyIds ?? []).includes(forProperty)));
+        const rows = (numbered ? [...d.contacts].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9)) : d.contacts).filter(c => (showArchived || c.status !== 'Archived') && (!forProperty || (c.propertyIds ?? []).includes(forProperty)));
         return (
           <>
             <div className="toolbar">
@@ -37,8 +39,9 @@ export function DivisionContacts({ division }: { division: string }) {
                 <option value="">All properties</option>{propOptions.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
             </div>
             <DataTable rows={rows} rowKey={c => c.id} empty={`No ${name} contacts yet. Select Add contact to create the first one.`}
-              search={{ placeholder: withCity ? 'Search name, city, company, service' : 'Search name, email, organization', text: c => [c.name, c.email, c.organization, c.role, c.phone, c.city, c.notes, ...propNames(c)].join(' ') }}
+              search={{ placeholder: withCity ? 'Search name, city, company, service' : 'Search name, email, organization', text: c => [numbered && c.number ? `No. ${c.number}` : '', c.name, c.email, c.organization, c.role, c.phone, c.city, c.notes, ...propNames(c)].join(' ') }}
               columns={[
+                ...(numbered ? [{ label: 'No.', render: (c: Contact) => <strong>{c.number ?? '—'}</strong> }] : []),
                 { label: 'Name', render: c => <><strong>{c.name}</strong><div className="muted">{c.email}</div></> },
                 ...(withCity ? [{ label: 'City', render: (c: Contact) => c.city ? <strong className="city">{c.city}</strong> : '—' }] : []),
                 { label: withCity ? 'Company' : 'Organization', render: c => <>{c.organization || '—'}{c.role && <div className="muted">{c.role}</div>}</> },
