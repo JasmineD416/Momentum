@@ -31,7 +31,7 @@ type Detail = {
   log: { seq: number; at: string; action: string; detail: string; actorName: string | null }[];
   can: { editDraft: boolean; assign: boolean; file: boolean; retry: boolean; process: boolean; legalHold: boolean; delete: boolean };
 };
-type Contact = { id: string; organization: string; contact: string; department: string; fax: string; altFax: string; phone: string; email: string; category: string; jurisdiction: string; lastVerified: string; notes: string; createdByName: string | null; faxCount: number; rev: number };
+type Contact = { id: string; number: number | null; organization: string; contact: string; department: string; fax: string; altFax: string; phone: string; email: string; category: string; jurisdiction: string; lastVerified: string; notes: string; createdByName: string | null; faxCount: number; rev: number };
 type MatterLite = { id: string; fileNumber: string; status: string; lastName: string; firstName: string };
 
 /* ---------------- Small helpers ---------------- */
@@ -513,7 +513,7 @@ export function FaxContacts() {
       <Loaded state={list}>{d => (
         <>
           <div className="tabs"><button className={!cat ? 'on' : ''} onClick={() => setCat('')}>All</button>{d.categories.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>
-          <DataTable rows={d.contacts.filter(c => !cat || c.category === cat)} rowKey={c => c.id} empty="No contacts yet."
+          <DataTable rows={d.contacts.filter(c => !cat || c.category === cat)} rowKey={c => c.id} no={c => c.number} empty="No contacts yet."
             search={{ placeholder: 'Search organization, person, number or notes', text: c => [c.organization, c.contact, c.department, c.fax, faxNumber(c.fax), c.altFax, c.phone, c.email, c.category, c.jurisdiction, c.notes].join(' ') }}
             columns={[
               { label: 'Organization', render: c => <><strong>{c.organization}</strong>{c.department && <div className="muted">{c.department}</div>}</> },

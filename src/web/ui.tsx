@@ -80,11 +80,19 @@ export function DefList({ items }: { items: [string, ReactNode][] }) {
 
 /* ---------------- Tables with search ---------------- */
 export type Column<T> = { label: string; num?: boolean; render: (row: T, index: number) => ReactNode };
-export function DataTable<T>({ columns, rows, empty, search, rowClass, rowKey, foot }: {
+/**
+ * House rule: every list starts with a No. column. Pass `no` with the row's stored number (numbered 1, 2, 3 … in the order rows
+ * are added, kept in the database so it never changes when the list is sorted or searched). Searching "No. 12" or "12" finds it.
+ */
+export function DataTable<T>({ columns: cols, rows, empty, search, rowClass, rowKey, foot, no }: {
   columns: Column<T>[]; rows: T[]; empty: ReactNode; search?: { placeholder: string; text: (row: T) => string }; rowClass?: (row: T) => string; rowKey: (row: T) => string; foot?: ReactNode;
+  no?: (row: T) => number | null | undefined;
 }) {
   const [q, setQ] = useState('');
-  const shown = search && q.trim() ? rows.filter(r => search.text(r).toLowerCase().includes(q.trim().toLowerCase())) : rows;
+  const columns: Column<T>[] = no ? [{ label: 'No.', render: r => <strong className="rowno">{no(r) ?? '—'}</strong> }, ...cols] : cols;
+  const needle = q.trim().toLowerCase().replace(/^no\.?\s*/, '');
+  const hit = (r: T) => (search ? search.text(r).toLowerCase().includes(q.trim().toLowerCase()) : false) || (!!no && !!needle && String(no(r) ?? '') === needle);
+  const shown = search && q.trim() ? rows.filter(hit) : rows;
   return (
     <>
       {search && <div className="toolbar"><input type="search" placeholder={search.placeholder} aria-label={search.placeholder} value={q} onChange={e => setQ(e.target.value)} /></div>}

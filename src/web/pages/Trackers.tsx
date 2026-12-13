@@ -7,7 +7,7 @@ import { Confirm, DataTable, FormModal, Loaded, PageHead, Status, useLoad, useTo
 import { DeleteRecord } from '../DeleteRecord';
 
 type Person = { id: string; name: string; codeName: string; title: string; role: string; active: number; inProgress: number; notStarted: number; overdue: number; doneWeek: number; lastUpdate: string | null };
-type Task = { id: string; memberId: string; taskDate: string; brand: string; title: string; status: string; dueDate: string; notes: string; addedBy: string | null; addedByName: string | null;
+type Task = { id: string; number: number | null; memberId: string; taskDate: string; brand: string; title: string; status: string; dueDate: string; notes: string; addedBy: string | null; addedByName: string | null;
   completedAt: string | null; updatedAt: string; rev: number; canChange: boolean };
 
 const VIEWS = ['Open', 'Completed', 'All'] as const;
@@ -62,7 +62,7 @@ export function TaskTrackers() {
       <Loaded state={tasks}>{d => {
         const rows = d.tasks.filter(t => view === 'All' || (view === 'Completed' ? t.status === 'Completed' : t.status !== 'Completed'));
         return (
-          <DataTable rows={rows} rowKey={t => t.id} empty={view === 'Completed' ? 'Nothing completed yet.' : 'No open tasks.'}
+          <DataTable rows={rows} rowKey={t => t.id} no={t => t.number} empty={view === 'Completed' ? 'Nothing completed yet.' : 'No open tasks.'}
             search={{ placeholder: 'Search tasks', text: t => [t.title, t.brand, t.notes, t.status, t.addedByName ?? ''].join(' ') }}
             columns={[
               { label: 'Date', render: t => fmtDate(t.taskDate) },

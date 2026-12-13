@@ -10,7 +10,7 @@ import { CallButton } from '../CallButton';
 import { CallList } from './Phone';
 import { ClientFaxHistory } from './Fax';
 
-type ClientRow = { id: string; lastName: string; firstName: string; dob: string; email: string; phone: string; address: string; instructions: string; rev: number; files: { id: string; fileNumber: string; status: string }[] };
+type ClientRow = { id: string; number: number | null; lastName: string; firstName: string; dob: string; email: string; phone: string; address: string; instructions: string; rev: number; files: { id: string; fileNumber: string; status: string }[] };
 type Matter = { id: string; clientId: string; fileNumber: string; caseType: string; lossDate: string; lawyerId: string | null; staffId: string | null; status: string; opened: string; closed: string; closingReason: string; boxLink: string; notes: string; rev: number; lawyerName?: string; staffName?: string; checklistTotal: number; checklistDone: number };
 
 const CLIENT_FIELDS: Field[] = [
@@ -53,7 +53,7 @@ export function Clients() {
       <PageHead title="Client directory" sub="Search by name, contact details, birth date or file number. A client can have open and closed files at the same time."
         actions={<button className="btn primary" onClick={() => setAdding(true)}>Add client</button>} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.clients} rowKey={c => c.id} empty="No clients yet. Add one, or import them in Import records."
+        <DataTable rows={d.clients} rowKey={c => c.id} no={c => c.number} empty="No clients yet. Add one, or import them in Import records."
           search={{ placeholder: 'Search clients and file numbers', text: c => [c.lastName, c.firstName, c.email, c.phone, c.dob, c.address, ...c.files.map(f => f.fileNumber)].join(' ') }}
           columns={[
             { label: 'Client', render: c => <><a className="name" href={href(`client/${c.id}`)}>{clientName(c)}</a><div className="muted">{c.email}</div></> },

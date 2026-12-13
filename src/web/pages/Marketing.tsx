@@ -8,6 +8,7 @@ import { memberOptions, useSession } from '../session';
 import { DataTable, DefList, Empty, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast, type Field } from '../ui';
 
 export type MkContact = {
+  number: number | null;
   id: string; name: string; email: string; phone: string; companyId: string | null; companyName: string | null; role: string; source: string; brands: string[];
   ownerId: string | null; ownerName: string | null; emailPermission: string; permissionDate: string; permissionEvidence: string; nextAction: string; followUp: string;
   campaignId: string | null; campaignName: string | null; status: string; notes: string; lastActivity: string | null; rev: number;
@@ -116,7 +117,7 @@ export function MarketingContacts() {
         <label className="chk"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Show archived</label>
       </div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.contacts.filter(c => (showArchived || c.status !== 'Archived') && (!brand || c.brands.includes(brand)))} rowKey={c => c.id}
+        <DataTable rows={d.contacts.filter(c => (showArchived || c.status !== 'Archived') && (!brand || c.brands.includes(brand)))} rowKey={c => c.id} no={c => c.number}
           empty="No marketing contacts yet. Select Add contact to create the first one."
           search={{ placeholder: 'Search name, email, company', text: c => [c.name, c.email, c.companyName, c.role, c.phone, c.notes, c.source].join(' ') }}
           columns={[

@@ -3,7 +3,7 @@ import { api } from '../api';
 import { DataTable, FormModal, Loaded, PageHead, useLoad, useToast } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
 
-type Lawyer = { id: string; name: string; firm: string; email: string; phone: string; practice: string; jurisdictions: string; notes: string; openFiles: number; rev: number };
+type Lawyer = { id: string; number: number | null; name: string; firm: string; email: string; phone: string; practice: string; jurisdictions: string; notes: string; openFiles: number; rev: number };
 
 export function Counsel() {
   const list = useLoad(() => api.get<{ counsel: Lawyer[] }>('/api/counsel'), []);
@@ -13,7 +13,7 @@ export function Counsel() {
     <>
       <PageHead title="Lawyer directory" sub="Responsible and receiving lawyers." actions={<button className="btn primary" onClick={() => setEditing('new')}>Add lawyer</button>} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.counsel} rowKey={l => l.id} empty="No lawyers yet." search={{ placeholder: 'Search lawyers', text: l => [l.name, l.firm, l.practice, l.jurisdictions].join(' ') }}
+        <DataTable rows={d.counsel} rowKey={l => l.id} no={l => l.number} empty="No lawyers yet." search={{ placeholder: 'Search lawyers', text: l => [l.name, l.firm, l.practice, l.jurisdictions].join(' ') }}
           columns={[
             { label: 'Lawyer', render: l => <><strong>{l.name}</strong><div className="muted">{l.firm}</div></> },
             { label: 'Contact', render: l => <div className="stack"><span>{l.email}</span><span>{l.phone}</span></div> },

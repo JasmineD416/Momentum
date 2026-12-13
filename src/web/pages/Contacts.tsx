@@ -17,7 +17,7 @@ export function DivisionContacts({ division }: { division: string }) {
   const name = divisionName(division);
   /** Properties contacts (service providers, trades, utilities and so on) are found by city, so it gets its own bold column. */
   const withCity = division === 'properties';
-  /** JD (EA Access) keeps a numbered contacts chart: No. comes first and the list runs in number order. */
+  /** JD (EA Access) lists its contacts in No. order; the other divisions list them by name. */
   const numbered = division === 'ea';
   // Properties contacts are tagged with the properties they work on (current ones first, sold ones marked).
   const props = useLoad(() => (withCity ? api.get<{ properties: PropertyLite[] }>('/api/properties') : Promise.resolve({ properties: [] as PropertyLite[] })), [withCity]);
@@ -38,10 +38,9 @@ export function DivisionContacts({ division }: { division: string }) {
               {withCity && !!allProps.length && <select value={forProperty} onChange={e => setForProperty(e.target.value)} aria-label="Show contacts for a property">
                 <option value="">All properties</option>{propOptions.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
             </div>
-            <DataTable rows={rows} rowKey={c => c.id} empty={`No ${name} contacts yet. Select Add contact to create the first one.`}
-              search={{ placeholder: withCity ? 'Search name, city, company, service' : 'Search name, email, organization', text: c => [numbered && c.number ? `No. ${c.number}` : '', c.name, c.email, c.organization, c.role, c.phone, c.city, c.notes, ...propNames(c)].join(' ') }}
+            <DataTable rows={rows} rowKey={c => c.id} no={c => c.number} empty={`No ${name} contacts yet. Select Add contact to create the first one.`}
+              search={{ placeholder: withCity ? 'Search name, city, company, service' : 'Search name, email, organization', text: c => [c.name, c.email, c.organization, c.role, c.phone, c.city, c.notes, ...propNames(c)].join(' ') }}
               columns={[
-                ...(numbered ? [{ label: 'No.', render: (c: Contact) => <strong>{c.number ?? '—'}</strong> }] : []),
                 { label: 'Name', render: c => <><strong>{c.name}</strong><div className="muted">{c.email}</div></> },
                 ...(withCity ? [{ label: 'City', render: (c: Contact) => c.city ? <strong className="city">{c.city}</strong> : '—' }] : []),
                 { label: withCity ? 'Company' : 'Organization', render: c => <>{c.organization || '—'}{c.role && <div className="muted">{c.role}</div>}</> },
