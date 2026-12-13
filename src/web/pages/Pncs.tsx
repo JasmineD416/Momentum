@@ -9,7 +9,7 @@ import { Confirm, copyText, DataTable, DefList, FormModal, Loaded, Modal, PageHe
 import { DeleteRecord } from '../DeleteRecord';
 import { CallButton } from '../CallButton';
 
-type Pnc = { id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; webLinkId?: string | null; webLinkName?: string | null; createdBy?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
+type Pnc = { number?: number | null; id: string; name: string; email: string; phone: string; status: string; urgency: string; caseType: string; assignedStaffId: string | null; assignedName?: string; intakeName?: string | null; webLinkId?: string | null; webLinkName?: string | null; createdBy?: string | null; nextAction: string; followUp: string; data: Record<string, any>; convertedClientId: string | null; convertedMatterId: string | null; rev: number; attemptCount?: number };
 type Attempt = { id: string; at: string; method: string; outcome: string; notes: string; actorName: string | null; historicalStaff: string; direction: 'in' | 'out'; callId: string | null };
 
 /** "Phone", or for Other the description given, e.g. "Other (walk-in)". */
@@ -88,10 +88,9 @@ export function Pncs() {
       <div className="tabs">{FILTERS.map(s => <button key={s} type="button" className={s === filter ? 'on' : ''} aria-pressed={s === filter} onClick={() => setFilter(s)}>{s}</button>)}</div>
       <UnmatchedCalls onCreated={() => list.reload()} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.pncs} rowKey={p => p.id} empty="No PNCs match." search={{ placeholder: 'Search PNCs', text: p => [p.name, p.email, p.phone, p.caseType, p.nextAction, methodText(p.data)].join(' ') }}
+        <DataTable rows={d.pncs} rowKey={p => p.id} no={p => p.number} empty="No PNCs match." search={{ placeholder: 'Search PNCs', text: p => [p.name, p.email, p.phone, p.caseType, p.nextAction, methodText(p.data)].join(' ') }}
           rowClass={p => (p.followUp && p.followUp < today && !['Retained', 'Referred', 'Not retained', 'Closed'].includes(p.status) ? 'overdue' : '')}
           columns={[
-            { label: 'No.', num: true, render: (_p, i) => i + 1 },
             { label: 'Contacted us', render: p => p.data.firstContact || p.data.contactMethod ? <>{fmtDate(p.data.firstContact)}<div className="muted">{methodText(p.data) || '—'}</div></> : '—' },
             { label: 'Name', render: p => <><a className="name" href={href(`pnc/${p.id}`)}>{p.name}</a><div className="muted">{p.phone || p.email}</div></> },
             { label: 'Case type', render: p => p.caseType || '—' }, { label: 'Date of loss', render: p => fmtDate(p.data.lossDate) }, { label: 'Urgency', render: p => <Status s={p.urgency} /> },

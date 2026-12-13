@@ -8,7 +8,7 @@ import { memberOptions, useSession } from '../session';
 import { DataTable, FormModal, Loaded, Modal, PageHead, Status, useLoad, useToast } from '../ui';
 import { ActivityForm, Timeline, useMarketingChoices } from './Marketing';
 
-type Opp = {
+type Opp = { number?: number | null;
   id: string; title: string; pipeline: Pipeline; stage: string; contactId: string | null; contactName: string | null; companyId: string | null; companyName: string | null;
   ownerId: string | null; ownerName: string | null; brand: string; currency: string; valueCents: number; probability: number; expectedClose: string; nextAction: string; followUp: string;
   lostReason: string; campaignId: string | null; campaignName: string | null; notes: string; rev: number;
@@ -86,7 +86,7 @@ export function Opportunities() {
                 <div className="muted" style={{ fontSize: 12 }}>Weighted {money(d.totals[cur]?.weightedCents, cur)} · {d.totals[cur]?.count ?? 0} open</div></div>
             ))}
           </div>
-          <DataTable rows={d.opportunities} rowKey={o => o.id} empty="No opportunities here yet."
+          <DataTable rows={d.opportunities} rowKey={o => o.id} no={o => o.number} empty="No opportunities here yet."
             search={{ placeholder: 'Search opportunities', text: o => [o.title, o.contactName, o.companyName, o.ownerName, o.notes, o.brand].join(' ') }}
             columns={[
               { label: 'Opportunity', render: o => <><strong>{o.title}</strong><div className="muted">{o.contactId ? <a href={href(`mk-contact/${o.contactId}`)}>{o.contactName}</a> : null}{o.contactName && o.companyName ? ' · ' : ''}{o.companyName}</div></> },

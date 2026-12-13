@@ -10,7 +10,7 @@ import { EmailNav, SetupBanner } from './Email';
 import { BlockEditor, STARTER_BLOCKS, n, nameOf, useBrands } from './emailShared';
 
 type Audience = { all: boolean; segments: string[]; tags: string[]; directories: string[]; exclude: { segments: string[]; tags: string[] } };
-type Mailing = {
+type Mailing = { number?: number | null;
   id: string; brand: string; name: string; subject: string; preheader: string; format: 'markdown' | 'html'; body: string; blocks: Block[] | null; campaignId: string | null; campaignName: string | null; status: string;
   approvalStatus: string; automationId: string | null; audience: Audience; relevance: string[]; purpose: 'marketing' | 'service'; createdBy: string; createdByName: string; editedByName: string | null;
   scheduledAt: string | null; startedAt: string | null; finishedAt: string | null; pauseReason: string; recipientCount: number; blockedCount: number | null; sentCount: number; failedCount: number; deliveredCount: number; clickCount: number;
@@ -48,7 +48,7 @@ export function Mailings() {
         actions={bs.length ? <button className="btn primary" onClick={() => setCreating(true)}>New mailing</button> : undefined} />
       <EmailNav active="mailings" />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.mailings} rowKey={m => m.id} empty="No mailings yet."
+        <DataTable rows={d.mailings} rowKey={m => m.id} no={m => m.number} empty="No mailings yet."
           search={{ placeholder: 'Search mailings', text: m => [m.name, m.subject, nameOf(bs, m.brand)].join(' ') }}
           columns={[
             { label: 'Mailing', render: m => <><a href={href(`mailing/${m.id}`)}><strong>{m.name}</strong></a><div className="muted">{m.subject || 'No subject yet'}</div></> },

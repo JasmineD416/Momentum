@@ -6,7 +6,7 @@ import { businessToday, fmtDate, money } from '../format';
 import { hasDiv, isAdmin, memberOptions, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast } from '../ui';
 
-type Program = {
+type Program = { number?: number | null;
   id: string; provider: string; purpose: string; website: string; signInUrl: string; brand: string; accountOwnerId: string | null; accountOwnerName: string | null; accountLogin: string;
   usersRoles: string; vaultLink: string; accessNotes: string; support: string; billingCycle: string; currency: string; amountCents: number; renewalDate: string; status: string;
   visibility: string; notes: string; createdBy: string; rev: number;
@@ -25,7 +25,7 @@ export function Programs() {
         actions={<button className="btn primary" onClick={() => setEditing('new')}>Add program</button>} />
       <p className="warnbox">Never store passwords, MFA or recovery codes, or API keys here. Keep them in the password manager and add its link.</p>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.programs} rowKey={p => p.id} empty="No programs yet."
+        <DataTable rows={d.programs} rowKey={p => p.id} no={p => p.number} empty="No programs yet."
           search={{ placeholder: 'Search programs', text: p => [p.provider, p.purpose, p.brand, p.accountOwnerName, p.usersRoles, p.notes].join(' ') }}
           columns={[
             { label: 'Program', render: p => <><strong>{p.provider}</strong><div className="muted">{p.purpose}</div></> },

@@ -104,7 +104,7 @@ export async function addTranscriptToPnc(env: Env, callSid: string) {
  */
 export async function callsNeedingCallBack(env: Env, limit = 100) {
   const since = new Date(Date.now() - 14 * 86400_000).toISOString();
-  const { results } = await env.DB.prepare(`SELECT c.id, c.call_sid, c.line, c.from_number, c.started_at, c.outcome, c.pnc_id, c.client_id, c.ai_message,
+  const { results } = await env.DB.prepare(`SELECT c.id, c.number, c.call_sid, c.line, c.from_number, c.started_at, c.outcome, c.pnc_id, c.client_id, c.ai_message,
       p.name AS pnc_name, TRIM(cl.first_name || ' ' || cl.last_name) AS client_name
     FROM calls c LEFT JOIN pncs p ON p.id = c.pnc_id LEFT JOIN clients cl ON cl.id = c.client_id
     WHERE c.started_at > ? AND c.ended_at IS NOT NULL AND c.handled_at IS NULL

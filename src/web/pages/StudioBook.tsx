@@ -273,8 +273,8 @@ function VersionsTab({ w, reload }: { w: Workspace; reload: () => void }) {
       {others.length > 0 && <section className="card">
         <h2>Other files</h2>
         <div className="tblwrap"><table>
-          <thead><tr><th>Category</th><th>File</th><th>Uploaded</th><th>Note</th><th></th></tr></thead>
-          <tbody>{others.map(f => <tr key={f.id}><td>{catName(f.category)}</td><td>{fileCell(f)}</td><td>{fmtDateTime(f.uploadedAt)}<div className="muted">{f.uploadedByName}</div></td><td>{f.note || <span className="muted">—</span>}</td><td><DeleteRecord type="pub-file" id={f.id} onDone={reload} /></td></tr>)}</tbody>
+          <thead><tr><th className="num">No.</th><th>Category</th><th>File</th><th>Uploaded</th><th>Note</th><th></th></tr></thead>
+          <tbody>{others.map((f, i) => <tr key={f.id}><td className="num"><strong className="rowno">{i + 1}</strong></td><td>{catName(f.category)}</td><td>{fileCell(f)}</td><td>{fmtDateTime(f.uploadedAt)}<div className="muted">{f.uploadedByName}</div></td><td>{f.note || <span className="muted">—</span>}</td><td><DeleteRecord type="pub-file" id={f.id} onDone={reload} /></td></tr>)}</tbody>
         </table></div>
       </section>}
 
@@ -398,9 +398,9 @@ function KdpTab({ w, reload }: { w: Workspace; reload: () => void }) {
       <p className="note" style={{ marginTop: 0 }}>Recorded by hand; Momentum doesn’t connect to KDP. To mark the edition Published, each intended format needs status Live, the Amazon link and an ISBN or ASIN. Use “Not planned” for formats you won’t publish.</p>
       {!w.formats.length ? <Empty>No formats recorded yet.</Empty> : (
         <div className="tblwrap"><table>
-          <thead><tr><th>Format</th><th>Status</th><th>Identifiers</th><th>Price</th><th>Submitted</th><th>Published</th><th>Listing</th><th /></tr></thead>
-          <tbody>{w.formats.map(f => (
-            <tr key={f.id}><td><b>{f.format}</b><div className="muted">{f.marketplace}</div></td><td><Pill cls={f.status === 'Live' ? 'ok' : f.status === 'Submitted' ? 'info' : ''}>{f.status}</Pill></td>
+          <thead><tr><th className="num">No.</th><th>Format</th><th>Status</th><th>Identifiers</th><th>Price</th><th>Submitted</th><th>Published</th><th>Listing</th><th /></tr></thead>
+          <tbody>{w.formats.map((f, i) => (
+            <tr key={f.id}><td className="num"><strong className="rowno">{i + 1}</strong></td><td><b>{f.format}</b><div className="muted">{f.marketplace}</div></td><td><Pill cls={f.status === 'Live' ? 'ok' : f.status === 'Submitted' ? 'info' : ''}>{f.status}</Pill></td>
               <td>{f.isbn && <div>ISBN {f.isbn}</div>}{f.asin && <div>ASIN {f.asin}</div>}{!f.isbn && !f.asin && <span className="muted">—</span>}</td>
               <td>{f.priceCents != null ? money(f.priceCents, f.currency) : '—'}</td><td>{f.submittedOn ? fmtDate(f.submittedOn) : '—'}</td><td>{f.publishedOn ? fmtDate(f.publishedOn) : '—'}</td>
               <td>{f.url ? <a href={f.url} target="_blank" rel="noreferrer noopener">Amazon ↗</a> : '—'}</td>

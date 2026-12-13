@@ -782,7 +782,7 @@ const reportOut = (r: Report) => ({ ...toApi<Row>(r), snapshot: json<Row>(r.snap
 
 mccReports.get('/reports', async c => {
   await access(c);
-  const { results } = await c.env.DB.prepare('SELECT id, period, status, generated_at, submitted_at, decided_at FROM mc_reports ORDER BY period DESC').all<Row>();
+  const { results } = await c.env.DB.prepare('SELECT id, number, period, status, generated_at, submitted_at, decided_at FROM mc_reports ORDER BY period DESC').all<Row>();
   return c.json({ reports: results.map(r => toApi(r)) });
 });
 

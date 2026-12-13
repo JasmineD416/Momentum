@@ -542,7 +542,7 @@ mccInt.get('/imports/:kind', async c => {
   needEditor(a);
   const kind = c.req.param('kind');
   if (!(kind in IMPORT_FIELDS)) fail(404, 'Unknown import.');
-  const { results } = await c.env.DB.prepare(`SELECT i.id, i.kind, i.file_name, i.rows_read, i.created_count, i.linked_count, i.skipped_count, i.conflict_count, i.created_at, i.undone_at,
+  const { results } = await c.env.DB.prepare(`SELECT i.id, i.number, i.kind, i.file_name, i.rows_read, i.created_count, i.linked_count, i.skipped_count, i.conflict_count, i.created_at, i.undone_at,
     m.name AS created_by_name, u.name AS undone_by_name FROM mc_imports i LEFT JOIN members m ON m.id = i.created_by LEFT JOIN members u ON u.id = i.undone_by
     WHERE i.kind = ? ORDER BY i.created_at DESC LIMIT 50`).bind(kind).all<Row>();
   return c.json({ imports: results.map(r => toApi(r)) });

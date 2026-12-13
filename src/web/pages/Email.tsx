@@ -88,7 +88,7 @@ function DomainCheckModal({ brand, onClose }: { brand: BrandRow; onClose: () => 
           <p>Domain <strong>{x.domain}</strong>: {x.identityStatus === 'Verified' ? <Status s="Active" /> : <Pill cls="bad">{x.identityStatus}</Pill>}</p>
           <DefList items={[['Verified for sending', x.verified ? 'Yes' : 'No'], ['DKIM', x.dkim], ['MAIL FROM domain', `${x.mailFrom || 'not set'} (${x.mailFromStatus})`]]} />
           {x.identityStatus !== 'Verified' && <p className="warnbox">Until Amazon SES verifies this domain with DKIM and a custom MAIL FROM domain, this brand can draft but not send. Add the domain in SES (Easy DKIM), set a MAIL FROM subdomain, then add these DNS records.</p>}
-          {x.records.length > 0 && <div className="tblwrap"><table><thead><tr><th>CNAME name</th><th>Value</th></tr></thead><tbody>{x.records.map(r => <tr key={r.name}><td><code>{r.name}</code></td><td><code>{r.value}</code></td></tr>)}</tbody></table></div>}
+          {x.records.length > 0 && <div className="tblwrap"><table><thead><tr><th className="num">No.</th><th>CNAME name</th><th>Value</th></tr></thead><tbody>{x.records.map((r, i) => <tr key={r.name}><td className="num"><strong className="rowno">{i + 1}</strong></td><td><code>{r.name}</code></td><td><code>{r.value}</code></td></tr>)}</tbody></table></div>}
           <p className="muted" style={{ fontSize: 12 }}>Also publish DMARC, for example <code>_dmarc.{x.domain}</code> TXT <code>v=DMARC1; p=none; rua=mailto:dmarc@{x.domain}</code>. Gmail and Yahoo require DKIM, SPF and DMARC for bulk mail.</p>
         </>
       )}</Loaded>
@@ -156,7 +156,7 @@ function Suppressions({ count, brands }: { count: number | null; brands: BrandRo
       <p className="muted" style={{ marginTop: 0 }}>Hard bounces and spam complaints block an address for every brand. Staff can also block an address for one brand or all of them. You see blocks that concern your brands.</p>
       <div className="toolbar"><input type="search" placeholder="Search blocked addresses" aria-label="Search blocked addresses" value={q} onChange={e => setQ(e.target.value)} /></div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.suppressions} rowKey={s => `${s.email}|${s.brand}`} empty="No blocked addresses."
+        <DataTable rows={d.suppressions} rowKey={s => `${s.email} no={s => s.number}|${s.brand}`} empty="No blocked addresses."
           columns={[
             { label: 'Email', render: s => s.email }, { label: 'Applies to', render: s => (s.brand ? s.brandName ?? s.brand : 'Every brand') },
             { label: 'Reason', render: s => <Pill cls={s.reason === 'Complaint' ? 'bad' : 'warn'}>{s.reason}</Pill> },
@@ -174,12 +174,12 @@ function Suppressions({ count, brands }: { count: number | null; brands: BrandRo
 }
 
 /* ---------------- One brand's list ---------------- */
-type Sub = {
+type Sub = { number?: number | null;
   id: string; email: string; firstName: string; lastName: string; company: string; phone: string; jobTitle: string; organizationType: string; industry: string; city: string; province: string; country: string; website: string;
   emailStatus: string; emailCheckNote: string; status: string; consentType: string; consentBasis: string; consentReview: string; consentDate: string; consentSource: string; impliedUntil: string;
   unsubscribedAt: string | null; unsubscribeSource: string; suppressed: string | null; tags: string[]; rev: number;
 };
-type Directory = { id: string; name: string; description: string; sourceSummary: string; members: number; needsReview: number; archivedAt: string | null; createdByName: string; rev: number };
+type Directory = { number?: number | null; id: string; name: string; description: string; sourceSummary: string; members: number; needsReview: number; archivedAt: string | null; createdByName: string; rev: number };
 const personFields = [
   { k: 'firstName', l: 'First name' }, { k: 'lastName', l: 'Last name' }, { k: 'company', l: 'Organization' }, { k: 'jobTitle', l: 'Job title' },
   { k: 'organizationType', l: 'Organization type', help: 'For example: insurer, broker, adjuster, municipality.' }, { k: 'industry', l: 'Industry' },
@@ -220,7 +220,7 @@ export function EmailList({ brand }: { brand: string }) {
       <Loaded state={list}>{d => (
         <>
           <p className="muted" style={{ margin: '0 0 8px' }}>{n(d.total)} {d.total === 1 ? 'person' : 'people'}{d.total > d.pageSize && ` · showing ${n(d.page * d.pageSize + 1)}–${n(Math.min(d.total, (d.page + 1) * d.pageSize))}`}</p>
-          <DataTable rows={d.subscribers} rowKey={s => s.id} empty={Object.values(f).some(Boolean) ? 'Nobody matches.' : 'Nobody on this list yet. Import contacts or add people one at a time.'}
+          <DataTable rows={d.subscribers} rowKey={s => s.id} no={s => s.number} empty={Object.values(f).some(Boolean) ? 'Nobody matches.' : 'Nobody on this list yet. Import contacts or add people one at a time.'}
             columns={[
               { label: 'Email', render: s => <><button className="linkbtn" onClick={() => setOpen(s)}><strong>{s.email}</strong></button><div className="muted">{[s.firstName, s.lastName].filter(Boolean).join(' ')}{s.jobTitle && ` · ${s.jobTitle}`}{s.company && ` · ${s.company}`}</div>{s.tags.length > 0 && <div>{s.tags.map(t => <Pill key={t}>{t}</Pill>)}</div>}</> },
               { label: 'Status', render: s => s.suppressed ? <Pill cls="bad">Blocked: {s.suppressed}</Pill> : s.status === 'Unsubscribed' ? <><Status s="Unsubscribed" /><div className="muted">{fmtDate(s.unsubscribedAt)} · {s.unsubscribeSource}</div></>
@@ -238,7 +238,7 @@ export function EmailList({ brand }: { brand: string }) {
       <Loaded state={dirs}>{x => (
         <section className="card"><h3>Directories <button className="btn sm" onClick={() => setNewDir(true)}>New directory</button></h3>
           <p className="muted" style={{ marginTop: 0 }}>Where contacts came from, for example “Ontario adjusters 2026”. A directory is never consent: each contact still needs a consent basis with evidence.</p>
-          <DataTable rows={x.directories} rowKey={r => r.id} empty="No directories yet."
+          <DataTable rows={x.directories} rowKey={r => r.id} no={r => r.number} empty="No directories yet."
             columns={[
               { label: 'Directory', render: r => <><button className="linkbtn" onClick={() => setFilter('directory', r.id)}><strong>{r.name}</strong></button>{r.archivedAt && <> <Pill>Archived</Pill></>}<div className="muted">{r.sourceSummary || r.description}</div></> },
               { label: 'Contacts', num: true, render: r => n(r.members) },
@@ -508,8 +508,8 @@ export function EmailImport({ brand: initialBrand }: { brand?: string }) {
                 <option value="">Not in this file</option>{header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
               </select></div>
           ))}</div>
-          <div className="tblwrap" style={{ marginTop: 10 }}><table><thead><tr>{IMPORT_COLUMNS.filter(k => map[k] !== undefined).map(k => <th key={k}>{COLUMN_LABELS[k].replace(/ \(.*\)/, '')}</th>)}</tr></thead>
-            <tbody>{body.slice(0, 5).map((r, i) => { const p = pick(r); return <tr key={i}>{IMPORT_COLUMNS.filter(k => map[k] !== undefined).map(k => <td key={k}>{p[k]}</td>)}</tr>; })}</tbody></table></div>
+          <div className="tblwrap" style={{ marginTop: 10 }}><table><thead><tr><th className="num">No.</th>{IMPORT_COLUMNS.filter(k => map[k] !== undefined).map(k => <th key={k}>{COLUMN_LABELS[k].replace(/ \(.*\)/, '')}</th>)}</tr></thead>
+            <tbody>{body.slice(0, 5).map((r, i) => { const p = pick(r); return <tr key={i}><td className="num"><strong className="rowno">{i + 1}</strong></td>{IMPORT_COLUMNS.filter(k => map[k] !== undefined).map(k => <td key={k}>{p[k]}</td>)}</tr>; })}</tbody></table></div>
           <p className="muted" style={{ fontSize: 12 }}>First 5 rows shown.</p>
         </section>
       )}

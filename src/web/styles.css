@@ -398,7 +398,9 @@ code.hash{font-size:11.5px;overflow-wrap:anywhere;color:var(--muted)}
 .ps-fb{max-width:240px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:5.4em;overflow:hidden}
 .ps-scroll{max-height:calc(100vh - 230px);overflow:auto}
 .ps-table th{position:sticky;top:0;background:#fff;z-index:1}
-.ps-table td.pin1,.ps-table th.pin1{position:sticky;left:0;background:#fff;z-index:2;min-width:200px;box-shadow:inset -1px 0 0 var(--line)}
+.ps-table td.pin0,.ps-table th.pin0{position:sticky;left:0;background:#fff;z-index:2;width:44px;min-width:44px}
+.ps-table th.pin0{z-index:3}
+.ps-table td.pin1,.ps-table th.pin1{position:sticky;left:44px;background:#fff;z-index:2;min-width:200px;box-shadow:inset -1px 0 0 var(--line)}
 .ps-table th.pin1{z-index:3}
 .ps-table td.pin2{white-space:nowrap}
 .ps-table tr.overdue td.pin1{box-shadow:inset 3px 0 0 var(--bad),inset -1px 0 0 var(--line)}
@@ -450,7 +452,7 @@ tr.ps-old td{color:var(--muted)}
   .ps-table thead{display:none}
   .ps-table,.ps-table tbody,.ps-table tr,.ps-table td{display:block;width:auto}
   .ps-table tr{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px}
-  .ps-table td,.ps-table td.pin1{position:static;box-shadow:none;border:0;padding:3px 0;min-width:0;text-align:left}
+  .ps-table td,.ps-table td.pin0,.ps-table td.pin1{position:static;width:auto;box-shadow:none;border:0;padding:3px 0;min-width:0;text-align:left}
   .ps-table td.num{text-align:left}
   .ps-table td:not(.pin1)::before{content:attr(data-label) ": ";color:var(--muted);font-size:12px}
   .ps-table tr.overdue{border-left:3px solid var(--bad)}

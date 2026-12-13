@@ -11,7 +11,7 @@ import { BlockEditor, BrandSelect, STARTER_BLOCKS, n, nameOf, useBrands } from '
 /* ---------------- Segments ---------------- */
 type Leaf = { kind: 'text' | 'date' | 'member' | 'custom' | 'engagement'; field: string; op: string; value: string | string[] | number };
 type Rules = Leaf | { all: Rules[] } | { any: Rules[] };
-type Segment = { id: string; brand: string; name: string; rules: Rules; createdByName: string | null; updatedAt: string; rev: number };
+type Segment = { number?: number | null; id: string; brand: string; name: string; rules: Rules; createdByName: string | null; updatedAt: string; rev: number };
 
 const TEXT_FIELDS: [string, string][] = [['province', 'Province or state'], ['country', 'Country'], ['city', 'City'], ['job_title', 'Job title'], ['company', 'Organization'],
   ['organization_type', 'Organization type'], ['industry', 'Industry'], ['email', 'Email'], ['consent_basis', 'Consent basis'], ['email_status', 'Address check']];
@@ -129,7 +129,7 @@ export function EmailSegments({ brand: initial }: { brand?: string }) {
       <EmailNav active="email-segments" />
       <Loaded state={brands}>{bs => bs.brands.length ? <div className="toolbar"><BrandSelect brands={bs.brands} value={b} onChange={setBrand} /></div> : <Empty>You don’t have access to any brand’s list.</Empty>}</Loaded>
       <Loaded state={list}>{x => (
-        <DataTable rows={x.segments} rowKey={s => s.id} empty="No segments yet."
+        <DataTable rows={x.segments} rowKey={s => s.id} no={s => s.number} empty="No segments yet."
           columns={[
             { label: 'Segment', render: s => <><button className="linkbtn" onClick={() => setEditing(s)}><strong>{s.name}</strong></button><div className="muted">{describe(s.rules, names)}</div></> },
             { label: 'Updated', render: s => <>{fmtDateTime(s.updatedAt)}<div className="muted">{s.createdByName}</div></> },
@@ -144,7 +144,7 @@ export function EmailSegments({ brand: initial }: { brand?: string }) {
 }
 
 /* ---------------- Templates ---------------- */
-type TemplateRow = { id: string; brand: string | null; name: string; status: string; version: number; updatedAt: string; approvedAt: string | null; approvedByName: string | null; rev: number };
+type TemplateRow = { number?: number | null; id: string; brand: string | null; name: string; status: string; version: number; updatedAt: string; approvedAt: string | null; approvedByName: string | null; rev: number };
 type TemplateDetail = { template: TemplateRow & { blocks: Block[]; createdBy: string }; versions: { version: number; savedAt: string; savedByName: string | null }[] };
 const SAMPLE = { email: 'pat.sample@example.com', firstName: 'Pat', lastName: 'Sample', company: 'Sample Co', jobTitle: 'Adjuster', province: 'ON' };
 
@@ -197,7 +197,7 @@ export function EmailTemplates({ open }: { open?: string }) {
         actions={<button className="btn primary" onClick={() => setCreating(true)}>New template</button>} />
       <EmailNav active="email-templates" />
       <Loaded state={list}>{x => (
-        <DataTable rows={x.templates} rowKey={t => t.id} empty="No templates yet."
+        <DataTable rows={x.templates} rowKey={t => t.id} no={t => t.number} empty="No templates yet."
           columns={[
             { label: 'Template', render: t => <button className="linkbtn" onClick={() => go(`email-template/${t.id}`)}><strong>{t.name}</strong></button> },
             { label: 'Brand', render: t => (t.brand ? nameOf(bs, t.brand) : <Pill>Shared</Pill>) },

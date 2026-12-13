@@ -6,7 +6,7 @@ import { memberOptions, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Pill, Status, useLoad, useToast } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
 
-type Item = { id: string; title: string; kind: string; status: string; link: string; ownerId: string | null; ownerName: string | null; notes: string; updatedAt: string; rev: number };
+type Item = { number?: number | null; id: string; title: string; kind: string; status: string; link: string; ownerId: string | null; ownerName: string | null; notes: string; updatedAt: string; rev: number };
 
 export function Folder({ folderId }: { folderId: string }) {
   const f = FOLDERS.find(x => x.id === folderId);
@@ -20,7 +20,7 @@ export function Folder({ folderId }: { folderId: string }) {
       <PageHead title={f.name} sub={`${f.area} · ${f.about}`} actions={<button className="btn primary" onClick={() => setEditing('new')}>Add item</button>} />
       <div className="infobox">Files stay in Box. Add each item with its Box link so the team can open it from here.</div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.items} rowKey={i => i.id} empty={`Nothing in ${f.name} yet. Select Add item to add the first one.`} search={{ placeholder: `Search ${f.name}`, text: i => [i.title, i.kind, i.notes].join(' ') }}
+        <DataTable rows={d.items} rowKey={i => i.id} no={i => i.number} empty={`Nothing in ${f.name} yet. Select Add item to add the first one.`} search={{ placeholder: `Search ${f.name}`, text: i => [i.title, i.kind, i.notes].join(' ') }}
           columns={[
             { label: 'Item', render: i => <><strong>{i.title}</strong>{i.notes && <div className="muted">{i.notes}</div>}</> },
             { label: 'Type', render: i => <Pill>{i.kind}</Pill> }, { label: 'Status', render: i => <Status s={i.status} /> },

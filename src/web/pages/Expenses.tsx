@@ -7,7 +7,7 @@ import { isAdmin, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
 
-type Expense = { id: string; matterId: string; clientId: string; fileNumber: string; lastName: string; firstName: string; date: string; provider: string; description: string; category: string; reference: string; currency: string; amountCents: number; hstCents: number; payStatus: string; paidDate: string; payMethod: string; bookStatus: string; batchRef: string; receipt: string; notes: string; state: string; voidReason: string; createdBy: string; rev: number };
+type Expense = { number?: number | null; id: string; matterId: string; clientId: string; fileNumber: string; lastName: string; firstName: string; date: string; provider: string; description: string; category: string; reference: string; currency: string; amountCents: number; hstCents: number; payStatus: string; paidDate: string; payMethod: string; bookStatus: string; batchRef: string; receipt: string; notes: string; state: string; voidReason: string; createdBy: string; rev: number };
 type Totals = Record<string, { amountCents: number; hstCents: number; totalCents: number }>;
 type MatterLite = { id: string; fileNumber: string; lastName: string; firstName: string; status: string };
 
@@ -56,8 +56,8 @@ export function ClientExpenses() {
               <div className="tile"><div className="k">Unpaid</div><div className="v">{d.expenses.filter(e => e.state === 'Recorded' && e.payStatus === 'Unpaid').length}</div></div>
               <div className="tile"><div className="k">Payment status unknown</div><div className="v">{d.expenses.filter(e => e.state === 'Recorded' && e.payStatus === 'Unknown').length}</div></div>
             </div>
-            <DataTable rows={d.expenses} rowKey={e => e.id} empty="No expenses for these filters." rowClass={e => (e.state === 'Voided' ? 'voided' : '')}
-              foot={d.expenses.length ? <tfoot>{curs.map(c => <tr key={c}><td colSpan={4}>Recorded total, {c}</td><td className="num">{money(d.totals[c]?.amountCents, c)}</td><td className="num">{money(d.totals[c]?.hstCents, c)}</td><td className="num">{money(d.totals[c]?.totalCents, c)}</td><td colSpan={3} /></tr>)}</tfoot> : undefined}
+            <DataTable rows={d.expenses} rowKey={e => e.id} no={e => e.number} empty="No expenses for these filters." rowClass={e => (e.state === 'Voided' ? 'voided' : '')}
+              foot={d.expenses.length ? <tfoot>{curs.map(c => <tr key={c}><td colSpan={5}>Recorded total, {c}</td><td className="num">{money(d.totals[c]?.amountCents, c)}</td><td className="num">{money(d.totals[c]?.hstCents, c)}</td><td className="num">{money(d.totals[c]?.totalCents, c)}</td><td colSpan={3} /></tr>)}</tfoot> : undefined}
               columns={[
                 { label: 'Date', render: e => fmtDate(e.date) },
                 { label: 'Provider', render: e => <><strong>{e.provider}</strong><div className="muted">{[e.description, e.reference].filter(Boolean).join(' · ')}</div></> },

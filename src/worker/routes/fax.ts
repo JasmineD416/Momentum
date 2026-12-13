@@ -44,7 +44,7 @@ function permissions(m: Member, role: FaxRole, f: Row) {
   };
 }
 
-const LIST_SELECT = `SELECT f.id, f.ref_no, f.direction, f.status, f.from_number, f.to_number, f.organization, f.attention, f.subject, f.pages, f.pages_sent, f.urgent, f.matter_id,
+const LIST_SELECT = `SELECT f.id, f.number, f.ref_no, f.direction, f.status, f.from_number, f.to_number, f.organization, f.attention, f.subject, f.pages, f.pages_sent, f.urgent, f.matter_id,
   f.sender_id, f.assigned_id, f.read_at, f.assigned_at, f.processed_at, f.box_status, f.failure_category, f.failure_reason, f.attempts, f.next_retry_at, f.deadline,
   f.escalated_at, f.resolved_at, f.legal_hold, f.scheduled_at, f.created_by, f.submitted_at, f.completed_at, f.received_at, f.created_at, f.updated_at,
   COALESCE(f.received_at, f.submitted_at, f.created_at) AS at, mt.file_number, c.last_name AS client_last, c.first_name AS client_first, s.name AS sender_name, a.name AS assigned_name

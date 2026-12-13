@@ -11,7 +11,7 @@ const SECTIONS = [['active', 'Active'], ['closed', 'Settled – Closed'], ['tran
 type SectionId = (typeof SECTIONS)[number][0];
 const sectionName = (s: string) => SECTIONS.find(([id]) => id === s)?.[1] ?? s;
 
-type Row = {
+type Row = { number?: number | null;
   id: string; section: SectionId; clientMatter: string; referral: string; fileType: string; jurisdiction: string; fileNumber: string; lossDate: string;
   das: string; claimIssued: string; defence: string; discovery: string; mediation: string; pretrial: string; status: string; nextAction: string;
   ownerId: string | null; ownerName: string | null; nextDeadline: string; payer: string; currency: 'CAD' | 'USD';
@@ -140,11 +140,10 @@ export function FileChart() {
             <div className="tile"><div className="k">Fees + tax outstanding</div><div className="v small">{money(d.owing.CAD)}{d.owing.USD ? <div>{money(d.owing.USD, 'USD')}</div> : null}</div></div>
           </div>
           <div className="tabs">{[...SECTIONS, ['all', 'All'] as const].map(([id, n]) => <button key={id} type="button" className={id === section ? 'on' : ''} aria-pressed={id === section} onClick={() => setSection(id)}>{n}</button>)}</div>
-          <DataTable rows={d.rows} rowKey={r => r.id} empty={d.counts.active + d.counts.closed + d.counts.transferred + d.counts.intake ? 'No files in this section.' : admin ? 'The chart is empty. Use Import from Excel to bring in the existing chart, or Add file.' : 'The chart is empty.'}
+          <DataTable rows={d.rows} rowKey={r => r.id} no={r => r.number} empty={d.counts.active + d.counts.closed + d.counts.transferred + d.counts.intake ? 'No files in this section.' : admin ? 'The chart is empty. Use Import from Excel to bring in the existing chart, or Add file.' : 'The chart is empty.'}
             search={{ placeholder: 'Search the chart', text: r => [r.clientMatter, r.fileNumber, r.fileType, r.referral, r.status, r.nextAction, r.payer, r.ownerName].join(' ') }}
             rowClass={r => (r.nextDeadline && r.nextDeadline < today && r.section !== 'closed' ? 'overdue' : '')}
             columns={[
-              { label: 'No.', num: true, render: (_r, i) => i + 1 },
               { label: 'File no.', render: r => r.fileNumber || '—' },
               { label: 'Client / matter', render: r => <>
                 <button type="button" className="linkish name fc-name" onClick={() => setEditing(r)}>{r.clientMatter}</button>

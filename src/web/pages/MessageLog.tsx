@@ -6,7 +6,7 @@ import { go } from '../router';
 import { isAdmin, memberOptions, useSession, isOwner } from '../session';
 import { Confirm, DataTable, DefList, FormModal, Loaded, Modal, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
 
-type Msg = {
+type Msg = { number?: number | null;
   id: string; receivedAt: string; channel: string; fromName: string; fromType: string; organization: string; phone: string; email: string;
   regarding: string; message: string; forMemberId: string; forName: string | null; urgency: string; respondBy: string; status: string;
   responseMethod: string; responseNotes: string; respondedAt: string | null; respondedByName: string | null;
@@ -41,7 +41,7 @@ export function MessageLog({ openId }: { openId?: string }) {
         </button>
       ))}</div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.messages} rowKey={x => x.id}
+        <DataTable rows={d.messages} rowKey={x => x.id} no={x => x.number}
           empty={view === 'done' ? 'No answered messages yet.' : view === 'mine' ? 'Nothing waiting for you.' : 'No open messages.'}
           search={{ placeholder: 'Search messages', text: x => [x.fromName, x.organization, x.fromType, x.phone, x.email, x.regarding, x.message, x.forName, x.channel, x.responseNotes].join(' ') }}
           rowClass={x => (OPEN.includes(x.status) && x.respondBy && x.respondBy < today ? 'overdue' : '')}

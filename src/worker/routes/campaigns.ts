@@ -91,9 +91,9 @@ campaigns.get('/campaigns/:id', async c => {
   const res = await results(db, [id]);
   const [contacts, opportunities, tasks, expenses] = await db.batch([
     db.prepare("SELECT id, name, email, status FROM mk_contacts WHERE campaign_id = ? ORDER BY name COLLATE NOCASE").bind(id),
-    db.prepare('SELECT id, title, pipeline, stage, currency, value_cents, probability FROM mk_opportunities WHERE campaign_id = ? ORDER BY title COLLATE NOCASE').bind(id),
-    db.prepare('SELECT id, title, status, due_date FROM tasks WHERE campaign_id = ? ORDER BY due_date').bind(id),
-    db.prepare("SELECT id, date, provider, currency, amount_cents, hst_cents, state FROM expenses WHERE scope = 'marketing' AND campaign_id = ? ORDER BY date DESC").bind(id),
+    db.prepare('SELECT id, number, title, pipeline, stage, currency, value_cents, probability FROM mk_opportunities WHERE campaign_id = ? ORDER BY title COLLATE NOCASE').bind(id),
+    db.prepare('SELECT id, number, title, status, due_date FROM tasks WHERE campaign_id = ? ORDER BY due_date').bind(id),
+    db.prepare("SELECT id, number, date, provider, currency, amount_cents, hst_cents, state FROM expenses WHERE scope = 'marketing' AND campaign_id = ? ORDER BY date DESC").bind(id),
   ]);
   return c.json({
     campaign: finish(row!, res.get(id)!),

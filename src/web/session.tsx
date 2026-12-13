@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { RESTRICTED } from '../shared/constants';
 
 export type Me = { id: string; email: string; name: string; title: string; role: 'Owner' | 'Administrator' | 'Member'; divisions: string[]; active: boolean; codeName?: string; starSign?: string };
-export type MemberLite = { id: string; name: string; title: string; role: string; divisions: string[]; active: boolean; email?: string; rev?: number; firstSignIn?: string | null; codeName?: string; removedAt?: string | null };
+export type MemberLite = { id: string; number?: number | null; name: string; title: string; role: string; divisions: string[]; active: boolean; email?: string; rev?: number; firstSignIn?: string | null; codeName?: string; removedAt?: string | null };
 
 /** For pickers: the code name with the real name beside it, so people can tell who is who. */
 export const pickName = (m: { name: string; codeName?: string }) => (m.codeName ? `${m.codeName} (${m.name})` : m.name);

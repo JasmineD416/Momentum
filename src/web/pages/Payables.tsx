@@ -61,7 +61,7 @@ export function Payables() {
               <select aria-label="Property" value={prop} onChange={e => setProp(e.target.value)}><option value="">All properties</option>{properties.map(p => <option key={p.id} value={p.id}>{p.name}{p.status !== 'Active' ? ' (sold)' : ''}</option>)}</select>
               <button className="btn sm ghost" onClick={download} disabled={!rows.length}>Download CSV</button>
             </div>
-            <DataTable rows={rows} rowKey={b => b.id} empty={status === 'Unpaid' ? 'Nothing unpaid.' : 'No bills yet. Select Add bill to enter the first one.'}
+            <DataTable rows={rows} rowKey={b => b.id} no={false} empty={status === 'Unpaid' ? 'Nothing unpaid.' : 'No bills yet. Select Add bill to enter the first one.'}
               rowClass={b => (b.status === 'Void' ? 'muted' : '')}
               search={{ placeholder: 'Search provider, property, description, comments', text: b => [b.no, b.providerName, b.providerCompany, b.description, b.propertyName, b.comments, b.payMethod, b.enteredByName].join(' ') }}
               columns={[

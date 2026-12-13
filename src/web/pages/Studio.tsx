@@ -10,6 +10,7 @@ import { Empty, FormModal, Loaded, PageHead, Pill, useLoad, useToast, type Field
 /** JD Publishing › Publishing Studio: dashboard, bookshelf, production tracker, action items, editorial desk, release calendar and published library. */
 
 export type Ed = {
+  listNo?: number | null;
   id: string; code: string; number: number; status: string; priority: string; ownerId: string | null; ownerName: string | null; assignedAt: string; dueDate: string;
   targetRelease: string; releaseDate: string; confirmNote: string; manuscriptRev: number; approvedFileId: string | null; latestFileId: string | null; latestFileName: string | null;
   latestFileLink: string | null; coverFileId: string | null; openTasks: number; authorFeedback: string | null; productionFeedback: string | null; lastActivityAt: string;
@@ -86,9 +87,9 @@ export function StudioDashboard() {
               <section className="card">
                 <h2>By series</h2>
                 <div className="tblwrap"><table>
-                  <thead><tr><th>Series</th><th className="num">Titles</th><th className="num">Versions</th><th className="num">Editions</th><th className="num">Published</th><th className="num">In development</th><th className="num">To confirm</th></tr></thead>
-                  <tbody>{[...bySeries].map(([name, eds]) => (
-                    <tr key={name}><td><Dot c={eds[0].accent} /> {name}</td><td className="num">{new Set(eds.map(e => e.bookId)).size}</td><td className="num">{new Set(eds.map(e => e.versionId)).size}</td>
+                  <thead><tr><th className="num">No.</th><th>Series</th><th className="num">Titles</th><th className="num">Versions</th><th className="num">Editions</th><th className="num">Published</th><th className="num">In development</th><th className="num">To confirm</th></tr></thead>
+                  <tbody>{[...bySeries].map(([name, eds], i) => (
+                    <tr key={name}><td className="num"><strong className="rowno">{i + 1}</strong></td><td><Dot c={eds[0].accent} /> {name}</td><td className="num">{new Set(eds.map(e => e.bookId)).size}</td><td className="num">{new Set(eds.map(e => e.versionId)).size}</td>
                       <td className="num">{eds.length}</td><td className="num">{eds.filter(e => e.status === 'Published').length}</td><td className="num">{eds.filter(e => isDev(e.status)).length}</td><td className="num">{eds.filter(e => e.status === 'To confirm').length}</td></tr>
                   ))}</tbody>
                 </table></div>
@@ -176,11 +177,12 @@ export function StudioTracker({ preset = '' }: { preset?: string }) {
       <Loaded state={list}>{({ today }) => !rows.length ? <Empty>No editions match.</Empty> : (
         <div className="tblwrap ps-scroll"><table className="ps-table">
           <thead><tr>
-            {th('series', 'Series / book', 'pin1')}{th('id', 'Edition ID', 'pin2')}{th('jur', 'Jurisdiction')}{th('edition', 'Ed.')}<th>MS</th>{th('status', 'Status')}{th('priority', 'Priority')}
+            <th className="num pin0">No.</th>{th('series', 'Series / book', 'pin1')}{th('id', 'Edition ID', 'pin2')}{th('jur', 'Jurisdiction')}{th('edition', 'Ed.')}<th>MS</th>{th('status', 'Status')}{th('priority', 'Priority')}
             {th('owner', 'Action by')}{th('assigned', 'Assigned')}{th('due', 'Due')}{th('target', 'Target release')}<th>{prodName}’s feedback</th><th>{authorName}’s feedback</th>{th('tasks', 'Open tasks', 'num')}<th>Latest file</th>{th('activity', 'Last activity')}
           </tr></thead>
           <tbody>{rows.map(e => (
             <tr key={e.id} className={overdue(e, today) ? 'overdue' : ''}>
+              <td className="num pin0" data-label="No."><strong className="rowno">{e.listNo ?? '—'}</strong></td>
               <td className="pin1" data-label="Book"><Dot c={e.accent} /> <a className="name" href={href(`studio-book/${e.id}`)}>{e.title}</a><div className="muted">{e.seriesName ?? 'Standalone'} · {e.bookCode}</div></td>
               <td className="pin2" data-label="Edition ID"><a href={href(`studio-book/${e.id}`)}>{e.code}</a></td>
               <td data-label="Jurisdiction">{jurisdiction(e)}</td>

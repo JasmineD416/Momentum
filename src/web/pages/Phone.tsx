@@ -20,13 +20,13 @@ const toronto = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en
 const dur = (s?: number | null) => (s ? (s < 60 ? `${s} sec` : `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} sec` : ''}`.trim()) : '');
 export const phoneNumber = (n?: string | null) => { const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(n ?? ''); return m ? `(${m[1]}) ${m[2]}-${m[3]}` : n || 'Unknown number'; };
 
-type Call = {
+type Call = { number?: number | null;
   id: string; lineName: string; fromNumber: string; startedAt: string; outcome: string | null; routeMode: string; shift: string; answeredName: string | null; answeredRole: string | null;
   waitSeconds: number | null; talkSeconds: number | null; busySkipped: string; voicemailSeconds: number | null; recordingStatus: string; hasRecording: boolean; transcript: string;
   aiMessage: Record<string, string> | null; pncId: string | null; pncName: string | null; clientId: string | null; clientName: string | null;
   callerName: string; pncCreated: boolean; handledAt: string | null; handledName: string | null;
 };
-type Outgoing = { id: string; startedAt: string; fromNumber: string; toNumber: string; status: string; error: string; talkSeconds: number | null; memberName: string; pncId: string | null; pncName: string | null; clientId: string | null; clientName: string | null };
+type Outgoing = { number?: number | null; id: string; startedAt: string; fromNumber: string; toNumber: string; status: string; error: string; talkSeconds: number | null; memberName: string; pncId: string | null; pncName: string | null; clientId: string | null; clientName: string | null };
 const OUT_STATUS: Record<string, [string, string]> = {
   'calling-you': ['Ringing you', 'info'], 'calling-them': ['Calling', 'info'], connected: ['On the call', 'ok'], ended: ['Ended', 'ok'],
   'no-answer': ['No answer', 'warn'], busy: ['Busy', 'warn'], 'you-missed': ['Not placed', ''], failed: ['Failed', 'bad'],
@@ -55,7 +55,7 @@ export function CallList({ pncId, clientId }: { pncId?: string; clientId?: strin
   return (
     <section className="card"><h3>Calls</h3>
       <Loaded state={d}>{x => (
-        <DataTable rows={x.calls} rowKey={c => c.id} empty="No calls."
+        <DataTable rows={x.calls} rowKey={c => c.id} no={c => c.number} empty="No calls."
           columns={[
             { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}</div></> },
             { label: 'From', render: c => <>{phoneNumber(c.fromNumber)}{pncId && c.clientName ? <div className="muted"><a href={href(`client/${c.clientId}`)}>{c.clientName}</a></div> : clientId && c.pncName ? <div className="muted"><a href={href(`pnc/${c.pncId}`)}>{c.pncName}</a></div> : null}</> },
@@ -84,7 +84,7 @@ export function UnmatchedCalls({ onCreated }: { onCreated: () => void }) {
   return (
     <section className="card"><h3>Unmatched calls ({calls.length}) <button className="btn sm ghost" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button></h3>
       <p className="muted">Calls from numbers that aren’t on any PNC or client. They don’t become PNCs on their own, since they may be vendors, other lawyers or existing contacts.</p>
-      {open && <DataTable rows={calls} rowKey={c => c.id} empty=""
+      {open && <DataTable rows={calls} rowKey={c => c.id} no={c => c.number} empty=""
         columns={[
           { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}</div></> },
           { label: 'From', render: c => <>{phoneNumber(c.fromNumber)}{c.callerName && <div className="muted">Caller ID: {c.callerName}</div>}</> },
@@ -189,7 +189,7 @@ export function PhonePage() {
       )}</Loaded>
 
       {!!out.data?.calls.length && <section className="card"><h3>Outgoing calls</h3>
-        <DataTable rows={out.data.calls} rowKey={c => c.id} empty=""
+        <DataTable rows={out.data.calls} rowKey={c => c.id} no={c => c.number} empty=""
           columns={[
             { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">From {phoneNumber(c.fromNumber)}</div></> },
             { label: 'To', render: c => <>{c.pncId ? <a href={href(`pnc/${c.pncId}`)}>{c.pncName}</a> : c.clientId ? <a href={href(`client/${c.clientId}`)}>{c.clientName}</a> : null}<div className={c.pncId || c.clientId ? 'muted' : ''}>{phoneNumber(c.toNumber)}</div></> },
@@ -212,7 +212,7 @@ export function PhonePage() {
         </form>
         <Loaded state={log}>{({ calls, more }) => (
           <>
-            <DataTable rows={calls} rowKey={c => c.id} empty="No calls match."
+            <DataTable rows={calls} rowKey={c => c.id} no={c => c.number} empty="No calls match."
               columns={[
                 { label: 'When (Toronto)', render: c => <>{toronto(c.startedAt)}<div className="muted">{c.lineName}{c.routeMode === 'after_hours' ? ' · after hours' : ''}</div></> },
                 { label: 'Caller', render: whoCell }, { label: 'Result', render: resultCell },

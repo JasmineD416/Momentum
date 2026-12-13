@@ -53,7 +53,7 @@ phone.put('/settings', async c => {
   return c.json({ ok: true });
 });
 
-const CALL_COLS = `c.id, c.line, c.from_number, c.to_number, c.started_at, c.ended_at, c.route_mode, c.shift, c.outcome, c.answered_by, c.answered_role,
+const CALL_COLS = `c.id, c.number, c.line, c.from_number, c.to_number, c.started_at, c.ended_at, c.route_mode, c.shift, c.outcome, c.answered_by, c.answered_role,
   c.wait_seconds, c.talk_seconds, c.busy_skipped, c.voicemail_box, c.voicemail_seconds, c.recording_status, c.transcript, c.ai_message, c.pnc_id, c.client_id, c.caller_name, c.pnc_created, c.handled_at, hm.name AS handled_name,
   am.name AS answered_name, p.name AS pnc_name, TRIM(cl.first_name || ' ' || cl.last_name) AS client_name, (r.call_id IS NOT NULL) AS has_recording`;
 const CALL_JOINS = `FROM calls c LEFT JOIN members am ON am.id = c.answered_member_id LEFT JOIN pncs p ON p.id = c.pnc_id
@@ -261,7 +261,7 @@ phone.post('/outbound', async c => {
   return c.json({ id }, 201);
 });
 
-const OUT_FIELDS = `o.id, o.line, o.from_number, o.to_number, o.status, o.error, o.started_at, o.connected_at, o.ended_at, o.talk_seconds, o.pnc_id, o.client_id,
+const OUT_FIELDS = `o.id, o.number, o.line, o.from_number, o.to_number, o.status, o.error, o.started_at, o.connected_at, o.ended_at, o.talk_seconds, o.pnc_id, o.client_id,
   m.name AS member_name, p.name AS pnc_name, TRIM(COALESCE(cl.first_name, '') || ' ' || COALESCE(cl.last_name, '')) AS client_name`;
 const OUT_JOIN = 'FROM outbound_calls o JOIN members m ON m.id = o.member_id LEFT JOIN pncs p ON p.id = o.pnc_id LEFT JOIN clients cl ON cl.id = o.client_id';
 

@@ -123,7 +123,7 @@ function TaskTable({ me, tasks, onChange, showCampaign = true, campaignId, brand
   const [hist, setHist] = useState<J | null>(null);
   return (
     <>
-      <DataTable rows={tasks} rowKey={t => t.id} rowClass={t => (t.overdue ? 'overdue' : '')} empty="No tasks."
+      <DataTable rows={tasks} rowKey={t => t.id} no={t => t.number} rowClass={t => (t.overdue ? 'overdue' : '')} empty="No tasks."
         columns={[
           { label: 'Task', render: t => <><button className="linkbtn" onClick={() => setHist(t)}><strong>{t.title}</strong></button>
             {t.waiting && <div className="muted" style={{ fontSize: 12 }}>Waiting on {t.dependsOn.filter((d: J) => d.state !== 'Done' && d.state !== 'Cancelled').map((d: J) => d.title).join(', ')}</div>}
@@ -184,7 +184,7 @@ export function MyWork() {
             </div>
             <section className="card"><h3>Tasks</h3>{me.data && <TaskTable me={me.data} tasks={x.tasks} onChange={d.reload} brandId="" />}</section>
             <section className="card"><h3>Deliverables you own</h3>
-              <DataTable rows={x.deliverables} rowKey={(r: J) => r.id} empty="No open deliverables." columns={[
+              <DataTable rows={x.deliverables} rowKey={(r: J) => r.id} no={(r: J) => r.number} empty="No open deliverables." columns={[
                 { label: 'Content', render: (r: J) => <a href={href(`mc-content/${r.contentId}`)}>{r.title}</a> }, { label: 'Channel', render: (r: J) => r.platform },
                 { label: 'Brand', render: (r: J) => r.brandPath }, { label: 'Due', render: (r: J) => r.dueDate ? fmtDate(r.dueDate) : '—' },
                 { label: 'Scheduled', render: (r: J) => r.scheduledAt ? r.scheduledAt.replace('T', ' ') : '—' }, { label: 'Stage', render: (r: J) => <Stage s={r.stage} /> },
@@ -277,7 +277,7 @@ export function CampaignManager() {
         if (view === 'board') return <CampaignBoard rows={rows} />;
         if (view === 'timeline') return <CampaignTimeline rows={rows} />;
         return (
-          <DataTable rows={rows} rowKey={c => c.id} empty={campaigns.length ? 'No campaigns match.' : 'No campaigns yet.'}
+          <DataTable rows={rows} rowKey={c => c.id} no={c => c.number} empty={campaigns.length ? 'No campaigns match.' : 'No campaigns yet.'}
             search={{ placeholder: 'Search campaigns', text: c => [c.name, c.objective, c.ownerName, ...c.brands.map((b: J) => b.path)].join(' ') }}
             columns={[
               { label: 'Campaign', render: c => <><a href={href(`campaign/${c.id}`)}><strong>{c.name}</strong></a><div className="muted" style={{ fontSize: 12 }}>{c.brands.map((b: J) => b.path).join('; ')}</div></> },
@@ -411,7 +411,7 @@ export function CampaignPage({ id }: { id: string }) {
           </section>}
           {tab === 'content' && <section className="card">
             {can.edit && !['Completed', 'Cancelled', 'Archived'].includes(ca.stage) && <p style={{ marginTop: 0 }}><button className="btn sm" onClick={() => setModal('content')}>Add content</button></p>}
-            <DataTable rows={x.content} rowKey={(c: J) => c.id} empty="No content yet. One content brief can have a deliverable for each channel." columns={[
+            <DataTable rows={x.content} rowKey={(c: J) => c.id} no={(c: J) => c.number} empty="No content yet. One content brief can have a deliverable for each channel." columns={[
               { label: 'Content', render: (c: J) => <a href={href(`mc-content/${c.id}`)}><strong>{c.title}</strong></a> }, { label: 'Brand', render: (c: J) => c.brandPath },
               { label: 'Proposed date', render: (c: J) => c.proposedDate ? fmtDate(c.proposedDate) : '—' },
               { label: 'Deliverables', render: (c: J) => c.deliverables.length ? c.deliverables.map((dl: J) => <div key={dl.id} style={{ fontSize: 13 }}>{dl.platform}: <Stage s={dl.stage} /></div>) : <span className="muted">None</span> },
@@ -485,7 +485,7 @@ export function ContentProduction() {
         actions={<button className="btn primary" onClick={() => setAdding(true)}>New content brief</button>} />
       <div className="toolbar"><select aria-label="Status" value={show} onChange={e => setShow(e.target.value)}><option value="Active">Active</option><option value="">All</option><option value="Complete">Complete</option><option value="Cancelled">Cancelled</option></select></div>
       <Loaded state={d}>{({ content }) => (
-        <DataTable rows={content.filter(c => !show || c.status === show)} rowKey={c => c.id} empty="No content yet."
+        <DataTable rows={content.filter(c => !show || c.status === show)} rowKey={c => c.id} no={c => c.number} empty="No content yet."
           search={{ placeholder: 'Search content', text: c => [c.title, c.brandPath, c.campaignName, c.ownerName].join(' ') }}
           columns={[
             { label: 'Content', render: c => <a href={href(`mc-content/${c.id}`)}><strong>{c.title}</strong></a> }, { label: 'Brand', render: c => c.brandPath },
@@ -749,7 +749,7 @@ export function CommandCentreSettings() {
       <Loaded state={t}>{({ templates }) => (
         <section className="card">
           <h3>Task templates {isEditor(me.data) && <button className="btn sm ghost" style={{ float: 'right' }} onClick={() => setEditT('new')}>New template</button>}</h3>
-          <DataTable rows={templates} rowKey={r => r.id} empty="No templates." columns={[
+          <DataTable rows={templates} rowKey={r => r.id} no={r => r.number} empty="No templates." columns={[
             { label: 'Template', render: r => <><b>{r.name}</b>{!r.active && <> <Pill>Not in use</Pill></>}<div className="muted" style={{ fontSize: 12 }}>{r.description}</div></> },
             { label: 'Tasks', render: r => <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{r.items.map((i: J) => <li key={i.key}>{i.title} <span className="muted">(day {i.offsetDays}{i.dependsOn.length ? `, after ${i.dependsOn.join(', ')}` : ''}{i.required === false ? ', optional' : ''})</span></li>)}</ol> },
             { label: '', render: r => isEditor(me.data) ? <button className="btn sm ghost" onClick={() => setEditT(r)}>Edit</button> : null },

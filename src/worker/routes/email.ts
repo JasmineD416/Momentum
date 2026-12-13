@@ -146,7 +146,7 @@ email.post('/senders/:brand/check', async c => {
 });
 
 /* ---------------- Subscribers ---------------- */
-const SUB_COLS = `s.id, s.email, s.first_name, s.last_name, s.company, s.phone, s.job_title, s.organization_type, s.industry, s.city, s.province, s.country, s.website, s.email_status, s.email_check_note, s.rev,
+const SUB_COLS = `s.id, s.number, s.email, s.first_name, s.last_name, s.company, s.phone, s.job_title, s.organization_type, s.industry, s.city, s.province, s.country, s.website, s.email_status, s.email_check_note, s.rev,
   sub.status, sub.consent_type, sub.consent_basis, sub.consent_review, sub.consent_date, sub.consent_source, sub.implied_until, sub.unsubscribed_at, sub.unsubscribe_source`;
 
 email.get('/lists/:brand/subscribers', async c => {

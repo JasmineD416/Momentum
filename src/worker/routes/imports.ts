@@ -137,8 +137,8 @@ imports.post('/preview', async c => {
 
 imports.get('/', async c => {
   const m = c.get('member');
-  const { results } = await c.env.DB.prepare('SELECT id, target, created_at, committed_at, rows FROM import_batches WHERE created_by = ? ORDER BY created_at DESC LIMIT 50').bind(m.id).all<Record<string, string>>();
-  return c.json({ batches: results.map(b => { const rows = JSON.parse(b.rows) as Row[]; return { id: b.id, target: b.target, createdAt: b.created_at, committedAt: b.committed_at, rows: rows.length, committed: rows.filter(r => r.status === 'Committed').length }; }) });
+  const { results } = await c.env.DB.prepare('SELECT id, number, target, created_at, committed_at, rows FROM import_batches WHERE created_by = ? ORDER BY created_at DESC LIMIT 50').bind(m.id).all<Record<string, string>>();
+  return c.json({ batches: results.map(b => { const rows = JSON.parse(b.rows) as Row[]; return { id: b.id, number: b.number, target: b.target, createdAt: b.created_at, committedAt: b.committed_at, rows: rows.length, committed: rows.filter(r => r.status === 'Committed').length }; }) });
 });
 
 imports.get('/:id', async c => {

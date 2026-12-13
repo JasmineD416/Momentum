@@ -476,7 +476,7 @@ mcc.get('/matrix', async c => {
   const { results: na } = await c.env.DB.prepare('SELECT brand_id, platform, reason FROM mc_not_applicable').all<Row>();
   return c.json({
     platforms: MC_PLATFORMS,
-    brands: a.brands.filter(b => a.visible(b.id)).map(b => ({ id: b.id, parentId: b.parent_id, name: b.name, category: b.category, status: b.status, path: pathOf(a, b.id) })),
+    brands: a.brands.filter(b => a.visible(b.id)).map(b => ({ id: b.id, number: b.number ?? null, parentId: b.parent_id, name: b.name, category: b.category, status: b.status, path: pathOf(a, b.id) })),
     channels: (await loadChannels(c, a)).map(ch => ({ id: ch.id, platform: ch.platform, accountName: ch.accountName, handle: ch.handle, url: ch.url, status: ch.status, brandIds: ch.brandIds, shared: ch.shared, unverified: ch.unverified })),
     notApplicable: na.filter(r => a.visible(String(r.brand_id))).map(r => toApi(r)),
     canMark: canEditBrands(a),

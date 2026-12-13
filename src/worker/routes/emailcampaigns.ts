@@ -101,7 +101,7 @@ async function templateBrandOk(c: Context<AppEnv>, brand: string | null) {
 }
 emailCampaigns.get('/templates', async c => {
   const m = c.get('member'), brands = await loadBrands(c.env.DB);
-  const { results } = await c.env.DB.prepare("SELECT t.id, t.brand, t.name, t.status, t.version, t.updated_at, t.rev, t.approved_at, a.name AS approved_by_name FROM email_templates t LEFT JOIN members a ON a.id = t.approved_by WHERE t.status <> 'Archived' ORDER BY t.name").all<Record<string, unknown>>();
+  const { results } = await c.env.DB.prepare("SELECT t.id, t.number, t.brand, t.name, t.status, t.version, t.updated_at, t.rev, t.approved_at, a.name AS approved_by_name FROM email_templates t LEFT JOIN members a ON a.id = t.approved_by WHERE t.status <> 'Archived' ORDER BY t.name").all<Record<string, unknown>>();
   return c.json({ templates: rowsToApi(results.filter(r => !r.brand || brands.some(b => b.id === r.brand && canUseBrand(m, b)))) });
 });
 async function loadTemplate(c: Context<AppEnv>, id: string) {
@@ -212,7 +212,7 @@ const needsLicensee = (sender: Record<string, unknown> | null, b: BrandRow) => b
 
 emailCampaigns.get('/mailings', async c => {
   const m = c.get('member'), brands = await loadBrands(c.env.DB);
-  const { results } = await c.env.DB.prepare(`SELECT ml.id, ml.brand, ml.name, ml.subject, ml.status, ml.approval_status, ml.scheduled_at, ml.started_at, ml.finished_at, ml.recipient_count, ml.blocked_count, ml.sent_count, ml.failed_count,
+  const { results } = await c.env.DB.prepare(`SELECT ml.id, ml.number, ml.brand, ml.name, ml.subject, ml.status, ml.approval_status, ml.scheduled_at, ml.started_at, ml.finished_at, ml.recipient_count, ml.blocked_count, ml.sent_count, ml.failed_count,
       ml.delivered_count, ml.click_count, ml.bounce_count, ml.complaint_count, ml.unsubscribe_count, ml.pause_reason, ml.updated_at, m.name AS created_by_name
     FROM mailings ml LEFT JOIN members m ON m.id = ml.created_by WHERE ml.automation_id IS NULL ORDER BY ml.updated_at DESC LIMIT 500`).all<Record<string, unknown>>();
   return c.json({ mailings: rowsToApi(results.filter(r => brands.some(b => b.id === r.brand && canUseBrand(m, b)))) });

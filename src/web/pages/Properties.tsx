@@ -6,18 +6,18 @@ import { go, href } from '../router';
 import { DataTable, DefList, Ext, FormModal, Loaded, PageHead, Status, useLoad, useToast, type Field, type Values } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
 
-type Property = {
+type Property = { number?: number | null;
   id: string; name: string; address: string; ownership: string; currency: string;
   purchaseDate: string; purchasePriceCents: number | null; soldDate: string; soldPriceCents: number | null;
   pmName: string; pmAddress: string; pmEmail: string; pmPhone: string; craBusinessNumber: string; taxMunicipality: string; rollNumber: string;
   mortgageCompany: string; loanNumber: string; insurer: string; policyNumber: string;
   status: string; notes: string; rev: number; currentTenants?: number;
 };
-type Tenant = {
+type Tenant = { number?: number | null;
   id: string; name: string; unit: string; email: string; phone: string; emergencyContact: string; leaseStart: string; leaseEnd: string;
   rentCents: number | null; rentFrequency: string; rentDueDay: string; depositCents: number | null; leaseLink: string; leaseNotes: string; status: string; rev: number;
 };
-type ProviderLite = { id: string; name: string; organization: string; role: string; email: string; phone: string; city: string; status: string };
+type ProviderLite = { number?: number | null; id: string; name: string; organization: string; role: string; email: string; phone: string; city: string; status: string };
 const amount = (c: number | null, cur: string) => (c === null || c === undefined ? '' : money(c, cur));
 const mail = (e: string) => (e ? <a href={`mailto:${e}`}>{e}</a> : '');
 const tel = (p: string) => (p ? <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a> : '');
@@ -87,7 +87,7 @@ export function Properties({ former = false }: { former?: boolean }) {
           : 'Each property with its ownership, purchase and sale, manager, mortgage and insurance, plus its tenants. When one is sold, edit it and tick Sold to move it to Former. Service providers and other people are in Properties › Contacts.'}
         actions={!former && <button className="btn primary" onClick={() => setAdding(true)}>Add property</button>} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.properties.filter(p => isFormer(p) === former)} rowKey={p => p.id}
+        <DataTable rows={d.properties.filter(p => isFormer(p) === former)} rowKey={p => p.id} no={p => p.number}
           empty={former ? 'No sold properties yet.' : 'No current properties. Select Add property to create one.'}
           search={{ placeholder: 'Search name, address, owner, manager', text: p => [p.name, p.address, p.ownership, p.pmName, p.mortgageCompany, p.insurer].join(' ') }}
           columns={[
@@ -162,7 +162,7 @@ export function PropertyDetail({ id }: { id: string }) {
 
         <section className="card">
           <h3>Tenants <button className="btn sm primary" onClick={() => setTenant('new')}>Add tenant</button></h3>
-          <DataTable rows={tenants.filter(t => showFormer || t.status === 'Current')} rowKey={t => t.id} empty="No tenants recorded for this property."
+          <DataTable rows={tenants.filter(t => showFormer || t.status === 'Current')} rowKey={t => t.id} no={t => t.number} empty="No tenants recorded for this property."
             columns={[
               { label: 'Tenant', render: t => <><strong>{t.name}</strong>{t.unit && <div className="muted">Unit {t.unit}</div>}</> },
               { label: 'Contact', render: t => <>{mail(t.email) || '—'}<div className="muted">{tel(t.phone)}</div></> },
@@ -177,7 +177,7 @@ export function PropertyDetail({ id }: { id: string }) {
 
         <section className="card">
           <h3>Service providers <a className="btn sm" href={href('contacts/properties')}>Properties contacts</a></h3>
-          <DataTable rows={contacts} rowKey={x => x.id} empty="No contacts are linked to this property yet. In Properties › Contacts, edit a contact and tick this property under Properties."
+          <DataTable rows={contacts} rowKey={x => x.id} no={x => x.number} empty="No contacts are linked to this property yet. In Properties › Contacts, edit a contact and tick this property under Properties."
             columns={[
               { label: 'Name', render: x => <><strong>{x.name}</strong>{x.status === 'Archived' && <span className="muted"> · archived</span>}<div className="muted">{x.organization}</div></> },
               { label: 'Service', render: x => x.role || '—' },

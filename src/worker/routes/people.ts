@@ -46,7 +46,7 @@ people.get('/members', async c => {
   const admin = isAdmin(m);
   return c.json({
     members: results.map(r => {
-      const x = memberFromRow(r);
+      const x = { ...memberFromRow(r), number: r.number == null ? null : Number(r.number) };
       return admin ? { ...x, firstSignIn: r.first_sign_in, removedAt: r.removed_at ?? null, rev: r.rev }
         : { id: x.id, name: x.name, codeName: x.codeName, title: x.title, role: x.role, divisions: x.divisions, active: x.active };
     }),

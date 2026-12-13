@@ -19,7 +19,7 @@ export function Imports() {
   const [batch, setBatch] = useState<Batch | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const history = useLoad(() => api.get<{ batches: { id: string; target: ImportTarget; createdAt: string; committedAt: string | null; rows: number; committed: number }[] }>('/api/imports'), [batch?.id, batch?.committedAt]);
+  const history = useLoad(() => api.get<{ batches: { id: string; number?: number | null; target: ImportTarget; createdAt: string; committedAt: string | null; rows: number; committed: number }[] }>('/api/imports'), [batch?.id, batch?.committedAt]);
   const cols = IMPORT_TARGETS[target].columns.join(',');
 
   const preview = async () => {
@@ -75,7 +75,7 @@ export function Imports() {
       )}
       <section className="card"><h3>Your batches</h3>
         <Loaded state={history}>{h => (
-          <DataTable rows={h.batches} rowKey={b => b.id} empty="No batches yet."
+          <DataTable rows={h.batches} rowKey={b => b.id} no={b => b.number} empty="No batches yet."
             columns={[
               { label: 'What', render: b => IMPORT_TARGETS[b.target]?.label ?? b.target }, { label: 'Created', render: b => fmtDateTime(b.createdAt) },
               { label: 'Rows', num: true, render: b => b.rows }, { label: 'Status', render: b => b.committedAt ? <Status s="Committed" /> : <Pill>Preview</Pill> },

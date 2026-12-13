@@ -818,7 +818,7 @@ async function loadDeliverables(c: Context<AppEnv>, a: Access, co: Content) {
 
 mccOps.get('/content', async c => {
   const a = await access(c);
-  const { results } = await c.env.DB.prepare(`SELECT co.id, co.title, co.brand_id, co.campaign_id, co.status, co.proposed_date, co.owner_id, o.name AS owner_name, ca.name AS campaign_name,
+  const { results } = await c.env.DB.prepare(`SELECT co.id, co.number, co.title, co.brand_id, co.campaign_id, co.status, co.proposed_date, co.owner_id, o.name AS owner_name, ca.name AS campaign_name,
       (SELECT COUNT(*) FROM mc_deliverables d WHERE d.content_id = co.id AND d.stage <> 'Cancelled') AS deliverables,
       (SELECT COUNT(*) FROM mc_deliverables d WHERE d.content_id = co.id AND d.stage IN ('Published – verified', 'Performance reviewed')) AS done
     FROM mc_content co LEFT JOIN members o ON o.id = co.owner_id LEFT JOIN campaigns ca ON ca.id = co.campaign_id ORDER BY co.status <> 'Active', co.proposed_date = '', co.proposed_date, co.title`).all<Row>();

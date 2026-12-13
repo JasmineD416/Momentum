@@ -7,7 +7,7 @@ import { hasDiv, isAdmin, memberOptions, useSession } from '../session';
 import { DataTable, Ext, FormModal, Loaded, Modal, PageHead, Pill, Status, useLoad, useToast } from '../ui';
 import { DeleteRecord } from '../DeleteRecord';
 
-type Task = {
+type Task = { number?: number | null;
   id: string; title: string; brand: string; workType: string; assignees: { id: string; name: string }[]; assigneeIds: string[]; dueDate: string; priority: string; brief: string;
   creativeLink: string; publishedLink: string; status: string; campaignId: string | null; campaignName: string | null; approvedBy: string | null; approvedByName: string | null;
   approvedAt: string | null; completedAt: string | null; rev: number; feedbackCount: number; revisionNote: string | null;
@@ -48,7 +48,7 @@ export function TeamWorkspace() {
           view === 'All' ? true : view === 'Done' ? DONE_TASK_STATUSES.includes(t.status) : view === 'Needs review' ? t.status === 'Ready for review' : view === 'Needs revisions' ? t.status === 'Needs revisions'
             : view === 'Mine' ? t.assigneeIds.includes(me.id) &&!DONE_TASK_STATUSES.includes(t.status) : !DONE_TASK_STATUSES.includes(t.status)));
         return (
-          <DataTable rows={rows} rowKey={t => t.id} empty={view === 'Needs review' ? 'Nothing is waiting for review.' : view === 'Needs revisions' ? 'Nothing has been sent back for revisions.' : 'No work here yet.'}
+          <DataTable rows={rows} rowKey={t => t.id} no={t => t.number} empty={view === 'Needs review' ? 'Nothing is waiting for review.' : view === 'Needs revisions' ? 'Nothing has been sent back for revisions.' : 'No work here yet.'}
             search={{ placeholder: 'Search work', text: t => [t.title, t.brief, t.brand, t.workType, ...t.assignees.map(a => a.name)].join(' ') }}
             columns={[
               { label: 'Work', render: t => <><strong>{t.title}</strong><div className="muted">{[t.workType, t.brand].filter(Boolean).join(' · ')}{t.campaignId && <> · <a href={href(`campaign/${t.campaignId}`)}>{t.campaignName}</a></>}</div>

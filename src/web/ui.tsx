@@ -81,15 +81,18 @@ export function DefList({ items }: { items: [string, ReactNode][] }) {
 /* ---------------- Tables with search ---------------- */
 export type Column<T> = { label: string; num?: boolean; render: (row: T, index: number) => ReactNode };
 /**
- * House rule: every list starts with a No. column. Pass `no` with the row's stored number (numbered 1, 2, 3 … in the order rows
- * are added, kept in the database so it never changes when the list is sorted or searched). Searching "No. 12" or "12" finds it.
+ * House rule (CLAUDE.md): every list starts with a No. column, and this table always draws it.
+ * - Record lists pass `no` with the row's stored number (numbered 1, 2, 3 … in the order rows are added, kept in the database
+ *   so it never changes when the list is sorted or searched). Searching "No. 12" or "12" finds it.
+ * - Reports, logs and lists inside another record leave `no` out, and rows are counted as shown.
+ * - `no={false}` only where the page draws its own No. column (Accounts payable, whose number opens the bill).
  */
 export function DataTable<T>({ columns: cols, rows, empty, search, rowClass, rowKey, foot, no }: {
   columns: Column<T>[]; rows: T[]; empty: ReactNode; search?: { placeholder: string; text: (row: T) => string }; rowClass?: (row: T) => string; rowKey: (row: T) => string; foot?: ReactNode;
-  no?: (row: T) => number | null | undefined;
+  no?: ((row: T) => number | null | undefined) | false;
 }) {
   const [q, setQ] = useState('');
-  const columns: Column<T>[] = no ? [{ label: 'No.', render: r => <strong className="rowno">{no(r) ?? '—'}</strong> }, ...cols] : cols;
+  const columns: Column<T>[] = no === false ? cols : [{ label: 'No.', num: true, render: (r, i) => <strong className="rowno">{no ? no(r) ?? '—' : i + 1}</strong> }, ...cols];
   const needle = q.trim().toLowerCase().replace(/^no\.?\s*/, '');
   const hit = (r: T) => (search ? search.text(r).toLowerCase().includes(q.trim().toLowerCase()) : false) || (!!no && !!needle && String(no(r) ?? '') === needle);
   const shown = search && q.trim() ? rows.filter(hit) : rows;

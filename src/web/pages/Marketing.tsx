@@ -13,7 +13,7 @@ export type MkContact = {
   ownerId: string | null; ownerName: string | null; emailPermission: string; permissionDate: string; permissionEvidence: string; nextAction: string; followUp: string;
   campaignId: string | null; campaignName: string | null; status: string; notes: string; lastActivity: string | null; rev: number;
 };
-type Company = { id: string; name: string; website: string; industry: string; brands: string[]; ownerId: string | null; ownerName: string | null; status: string; notes: string; contactCount: number; openOpportunities: number; rev: number };
+type Company = { number?: number | null; id: string; name: string; website: string; industry: string; brands: string[]; ownerId: string | null; ownerName: string | null; status: string; notes: string; contactCount: number; openOpportunities: number; rev: number };
 type Activity = { id: string; kind: string; at: string; method: string; direction: string; outcome: string; notes: string; fromStage: string; toStage: string; actorName: string; opportunityTitle?: string | null };
 
 /** Choices shared by the marketing screens. */
@@ -178,7 +178,7 @@ export function Companies() {
         actions={<button className="btn primary" onClick={() => setEditing('new')}>Add company</button>} />
       <label className="chk" style={{ marginBottom: 10 }}><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Show archived</label>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.companies.filter(c => showArchived || c.status !== 'Archived')} rowKey={c => c.id} empty="No companies yet."
+        <DataTable rows={d.companies.filter(c => showArchived || c.status !== 'Archived')} rowKey={c => c.id} no={c => c.number} empty="No companies yet."
           search={{ placeholder: 'Search companies', text: c => [c.name, c.industry, c.notes, c.brands.join(' ')].join(' ') }}
           columns={[
             { label: 'Company', render: c => <><strong>{c.name}</strong>{c.website && <div><Ext href={c.website}>Website</Ext></div>}</> },

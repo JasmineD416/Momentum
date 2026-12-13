@@ -7,7 +7,7 @@ import { Confirm, DataTable, FormModal, Loaded, PageHead, Status, useLoad, useTo
 import { DeleteRecord } from '../DeleteRecord';
 
 type File_ = { id: string; fileName: string; contentType: string; size: number; uploadedAt: string };
-type Claim = {
+type Claim = { number?: number | null;
   id: string; memberId: string; memberName: string; division: string; chargeDate: string; amountCents: number; currency: string; company: string;
   payMethod: string; cardType: string; cardLast4: string; description: string; notes: string; status: string; reviewNote: string;
   reviewedByName: string | null; reviewedAt: string | null; files: File_[]; canReview: boolean; rev: number;
@@ -55,7 +55,7 @@ export function ExpenseClaims() {
       <Loaded state={list}>{d => {
         const rows = d.claims.filter(c => view === 'All' ? true : view === 'To review' ? c.status === 'Submitted' && c.canReview : c.memberId === me.id);
         return (
-          <DataTable rows={rows} rowKey={c => c.id} empty={view === 'To review' ? 'Nothing is waiting for review.' : 'No expense claims yet.'}
+          <DataTable rows={rows} rowKey={c => c.id} no={c => c.number} empty={view === 'To review' ? 'Nothing is waiting for review.' : 'No expense claims yet.'}
             search={{ placeholder: 'Search company, description, person', text: c => [c.company, c.description, c.notes, c.memberName, divisionName(c.division)].join(' ') }}
             columns={[
               { label: 'Date', render: c => fmtDate(c.chargeDate) },

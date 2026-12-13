@@ -16,8 +16,8 @@ type Campaign = {
 const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n * 100)}%`);
 
 type Linked = {
-  contacts: { id: string; name: string; email: string; status: string }[]; opportunities: { id: string; title: string; pipeline: string; stage: string; currency: string; valueCents: number; probability: number }[];
-  tasks: { id: string; title: string; status: string; dueDate: string }[]; expenses: { id: string; date: string; provider: string; currency: string; amountCents: number; hstCents: number; state: string }[];
+  contacts: { id: string; name: string; email: string; status: string }[]; opportunities: { id: string; number?: number | null; title: string; pipeline: string; stage: string; currency: string; valueCents: number; probability: number }[];
+  tasks: { id: string; number?: number | null; title: string; status: string; dueDate: string }[]; expenses: { id: string; number?: number | null; date: string; provider: string; currency: string; amountCents: number; hstCents: number; state: string }[];
 };
 /**
  * Results for one campaign, derived only from records staff linked to it: budget and spend, contacts, opportunities,
@@ -44,17 +44,17 @@ export function CampaignResults({ id }: { id: string }) {
               {linked.contacts.length ? <ul className="tl">{linked.contacts.map(x => <li key={x.id}><a href={href(`mk-contact/${x.id}`)}>{x.name}</a><div className="m">{x.email}</div></li>)}</ul> : <Empty>Choose this campaign as a contact’s primary campaign to link it.</Empty>}
             </section>
             <section className="card"><h3>Linked opportunities</h3>
-              <DataTable rows={linked.opportunities} rowKey={o => o.id} empty="No opportunities linked."
+              <DataTable rows={linked.opportunities} rowKey={o => o.id} no={o => o.number} empty="No opportunities linked."
                 columns={[{ label: 'Opportunity', render: o => <><strong>{o.title}</strong><div className="muted">{o.pipeline}</div></> }, { label: 'Stage', render: o => <Status s={o.stage} /> }, { label: 'Value', num: true, render: o => money(o.valueCents, o.currency) }]} />
             </section>
           </div>
           <div className="cols2">
             <section className="card"><h3>Marketing expenses</h3>
-              <DataTable rows={linked.expenses} rowKey={e => e.id} rowClass={e => (e.state === 'Voided' ? 'voided' : '')} empty="No expenses linked."
+              <DataTable rows={linked.expenses} rowKey={e => e.id} no={e => e.number} rowClass={e => (e.state === 'Voided' ? 'voided' : '')} empty="No expenses linked."
                 columns={[{ label: 'Date', render: e => fmtDate(e.date) }, { label: 'Provider', render: e => <>{e.provider}{e.state === 'Voided' && <> <Status s="Voided" /></>}</> }, { label: 'Total incl. HST', num: true, render: e => money(e.amountCents + e.hstCents, e.currency) }]} />
             </section>
             <section className="card"><h3>Team workspace items</h3>
-              <DataTable rows={linked.tasks} rowKey={t => t.id} empty="No team workspace items linked."
+              <DataTable rows={linked.tasks} rowKey={t => t.id} no={t => t.number} empty="No team workspace items linked."
                 columns={[{ label: 'Work', render: t => <a href={href('team')}>{t.title}</a> }, { label: 'Due', render: t => fmtDate(t.dueDate) }, { label: 'Status', render: t => <Status s={t.status} /> }]} />
             </section>
           </div>
