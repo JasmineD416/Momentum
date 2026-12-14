@@ -20,7 +20,7 @@ const scopeOf = (division: string) => (division === 'jdco' ? 'firm' : division =
 const contactInput = z.object({
   division: z.enum(DIVISION_IDS as [string, ...string[]]),
   name: z.string().trim().min(1, 'is required').max(160), organization: text(200), role: text(160),
-  email: optEmail, phone: text(80), city: text(120), ownerId: z.string().nullable().default(null),
+  email: optEmail, phone: text(80), address: text(300), city: text(120), ownerId: z.string().nullable().default(null),
   nextAction: text(300), followUp: optDate, status: z.enum(['Active', 'Archived']).default('Active'), notes: text(4000),
   confirmDuplicate: z.boolean().optional(),
   /** Properties contacts only: the properties this contact works on. Left out = unchanged. */
@@ -82,9 +82,9 @@ directory.post('/contacts', async c => {
   const dup = await dupContact(c.env.DB, v);
   if (dup && !v.confirmDuplicate) fail(409, `${dup.name} already uses ${v.email} in this division. Confirm if that’s intentional.`);
   const id = newId(), t = nowIso();
-  await c.env.DB.prepare(`INSERT INTO div_contacts (id, division, list, children, name, organization, role, email, phone, city, owner_id, next_action, follow_up, status, notes, created_by, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, v.division, v.list, children, v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, c.get('member').id, t, t).run();
+  await c.env.DB.prepare(`INSERT INTO div_contacts (id, division, list, children, name, organization, role, email, phone, address, city, owner_id, next_action, follow_up, status, notes, created_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, v.division, v.list, children, v.name, v.organization, v.role, v.email, v.phone, v.address, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, c.get('member').id, t, t).run();
   await setProperties(c.env.DB, id, v);
   await audit(c, 'Added contact', `${v.division}: ${v.name}`, scopeOf(v.division));
   return c.json({ id }, 201);
@@ -101,8 +101,8 @@ directory.patch('/contacts/:id', async c => {
   const children = kids(v);
   const dup = await dupContact(c.env.DB, v, c.req.param('id'));
   if (dup && !v.confirmDuplicate) fail(409, `${dup.name} already uses ${v.email} in this division. Confirm if that’s intentional.`);
-  const r = await c.env.DB.prepare(`UPDATE div_contacts SET children = ?, name = ?, organization = ?, role = ?, email = ?, phone = ?, city = ?, owner_id = ?, next_action = ?, follow_up = ?, status = ?, notes = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
-    .bind(children, v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, nowIso(), c.req.param('id'), v.rev).run();
+  const r = await c.env.DB.prepare(`UPDATE div_contacts SET children = ?, name = ?, organization = ?, role = ?, email = ?, phone = ?, address = ?, city = ?, owner_id = ?, next_action = ?, follow_up = ?, status = ?, notes = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
+    .bind(children, v.name, v.organization, v.role, v.email, v.phone, v.address, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, nowIso(), c.req.param('id'), v.rev).run();
   assertUpdated(r, 'This contact');
   await setProperties(c.env.DB, c.req.param('id'), v);
   await audit(c, 'Updated contact', `${v.division}: ${v.name}`, scopeOf(v.division));

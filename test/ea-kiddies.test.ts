@@ -34,6 +34,17 @@ describe('JD (EA Access) › Contacts – Kiddies', () => {
     expect((await call(OWNER, 'PATCH', `/api/contacts/${k.data.id}`, { division: 'ea', name: 'ZZTEST Paediatrician', rev: doc.rev + 1 })).status).toBe(400);
   });
 
+  it('Contacts – JD Personal keeps a service, address and city', async () => {
+    const a = await call(OWNER, 'POST', '/api/contacts', { division: 'ea', name: 'ZZTEST Dry Cleaner', role: 'Dry cleaning', address: '1 Example St, Unit 2', city: 'Testville' });
+    expect(a.status, JSON.stringify(a.data)).toBe(201);
+    const c = (await listOf('division=ea')).find(x => x.id === a.data.id)!;
+    expect([c.role, c.address, c.city]).toEqual(['Dry cleaning', '1 Example St, Unit 2', 'Testville']);
+    const r = await call(OWNER, 'PATCH', `/api/contacts/${a.data.id}`, { division: 'ea', name: 'ZZTEST Dry Cleaner', role: 'Dry cleaning', address: '9 Other Rd', city: 'Elsewhere', rev: c.rev });
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+    const d = (await listOf('division=ea')).find(x => x.id === a.data.id)!;
+    expect([d.address, d.city]).toEqual(['9 Other Rd', 'Elsewhere']);
+  });
+
   it('needs JD (EA Access)', async () => {
     expect((await call(OWNER, 'POST', '/api/members', { name: 'ZZ Other', email: OTHER, role: 'Member', divisions: ['marketing'] })).status).toBe(201);
     expect((await call(OTHER, 'GET', '/api/contacts?division=ea&list=kids')).status).toBe(403);

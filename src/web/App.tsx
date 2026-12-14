@@ -87,7 +87,7 @@ const NAV: NavGroup[] = [
   { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'jd-settlements', label: 'JD Law settlements' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
   { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'payables', label: 'Accounts payable' }, { path: 'contacts/properties', label: 'Contacts' }] },
   // JD (EA Access) and then JD Personal sit last, just above Administration.
-  { title: 'JD (EA Access)', division: 'ea', items: [{ path: 'contacts/ea', label: 'Contacts' }, { path: 'contacts/ea/kids', label: 'Contacts – Kiddies' }] },
+  { title: 'JD (EA Access)', division: 'ea', items: [{ path: 'contacts/ea', label: 'Contacts – JD Personal' }, { path: 'contacts/ea/kids', label: 'Contacts – Kiddies' }] },
   { title: 'JD Personal', division: 'personal', items: [{ path: 'contacts/personal', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
 ];
