@@ -87,7 +87,7 @@ const NAV: NavGroup[] = [
   { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'jd-settlements', label: 'JD Law settlements' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
   { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'payables', label: 'Accounts payable' }, { path: 'contacts/properties', label: 'Contacts' }] },
   // JD (EA Access) and then JD Personal sit last, just above Administration.
-  { title: 'JD (EA Access)', division: 'ea', items: [{ path: 'contacts/ea', label: 'Contacts' }] },
+  { title: 'JD (EA Access)', division: 'ea', items: [{ path: 'contacts/ea', label: 'Contacts' }, { path: 'contacts/ea/kids', label: 'Contacts – Kiddies' }] },
   { title: 'JD Personal', division: 'personal', items: [{ path: 'contacts/personal', label: 'Contacts' }] },
   { title: 'Administration', admin: true, items: [{ path: 'imports', label: 'Import records' }, { path: 'people', label: 'People and access' }] },
 ];
@@ -137,7 +137,9 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'counsel': return { active: 'counsel', page: <Counsel /> };
     case 'pnc-dashboard': return { active: 'pnc-dashboard', page: <PncDashboard /> };
     case 'expenses': return { active: 'expenses', page: <ClientExpenses /> };
-    case 'contacts': return { active: `contacts/${id}`, page: <DivisionContacts key={id} division={id} /> };
+    case 'contacts': return id === 'ea' && parts[2] === 'kids'
+      ? { active: 'contacts/ea/kids', page: <DivisionContacts key="ea-kids" division="ea" list="kids" /> }
+      : { active: `contacts/${id}`, page: <DivisionContacts key={id} division={id} /> };
     case 'folder': return { active: `folder/${id}`, page: <Folder key={id} folderId={id} /> };
     case 'attention': return { active: 'attention', page: <AttentionCentre /> };
     case 'announcements': return { active: 'announcements', page: <Announcements /> };

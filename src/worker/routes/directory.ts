@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { DIVISION_IDS, FOLDER_KINDS, ITEM_STATUSES } from '../../shared/constants';
+import { DIVISION_IDS, FOLDER_KINDS, ITEM_STATUSES, EA_KIDS } from '../../shared/constants';
 import type { AppEnv } from '../env';
 import { hasDivision, requireDivision, requireFolder } from '../policy';
 import { assertUpdated, audit, body, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text } from '../util';
@@ -25,14 +25,27 @@ const contactInput = z.object({
   confirmDuplicate: z.boolean().optional(),
   /** Properties contacts only: the properties this contact works on. Left out = unchanged. */
   propertyIds: z.array(z.string().min(1)).max(500).optional(),
+  /** JD (EA Access) only: '' for the main contacts, 'kids' for Contacts – Kiddies, whose contacts name the children they're for. */
+  list: z.enum(['', 'kids']).default(''),
+  children: z.array(z.enum(EA_KIDS)).max(EA_KIDS.length).default([]),
 });
+
+/** Checks the list and children, and returns the children to store (sorted in the family's order, no repeats). */
+function kids(v: z.infer<typeof contactInput>) {
+  if (v.list === 'kids' && v.division !== 'ea') fail(400, 'Kiddies contacts are only in JD (EA Access).');
+  if (v.list !== 'kids') return '[]';
+  if (!v.children.length) fail(400, 'Choose which child or children this contact is for.');
+  return JSON.stringify(EA_KIDS.filter(k => v.children.includes(k)));
+}
 
 directory.get('/contacts', async c => {
   const division = c.req.query('division') || '';
+  const list = c.req.query('list') === 'kids' ? 'kids' : '';
   requireDivision(c, division);
   const { results } = await c.env.DB.prepare(`SELECT d.*, m.name AS owner_name FROM div_contacts d LEFT JOIN members m ON m.id = d.owner_id
-    WHERE d.division = ? ORDER BY d.name COLLATE NOCASE LIMIT 2000`).bind(division).all();
+    WHERE d.division = ? AND d.list = ? ORDER BY d.name COLLATE NOCASE LIMIT 2000`).bind(division, list).all();
   const contacts = rowsToApi<Record<string, unknown>>(results);
+  for (const ct of contacts) ct.children = JSON.parse(String(ct.children || '[]'));
   if (division === 'properties') {
     const { results: links } = await c.env.DB.prepare('SELECT cp.contact_id, cp.property_id FROM contact_properties cp JOIN div_contacts d ON d.id = cp.contact_id WHERE d.division = ?').bind(division).all<Record<string, string>>();
     const by = new Map<string, string[]>();
@@ -58,19 +71,20 @@ async function setProperties(db: D1Database, contactId: string, v: z.infer<typeo
 
 async function dupContact(db: D1Database, v: z.infer<typeof contactInput>, excludeId = '') {
   if (!v.email) return null;
-  return db.prepare('SELECT name FROM div_contacts WHERE division = ? AND email = ? COLLATE NOCASE AND id <> ?').bind(v.division, v.email, excludeId).first<Record<string, string>>();
+  return db.prepare('SELECT name FROM div_contacts WHERE division = ? AND list = ? AND email = ? COLLATE NOCASE AND id <> ?').bind(v.division, v.list, v.email, excludeId).first<Record<string, string>>();
 }
 
 directory.post('/contacts', async c => {
   const v = await body(c, contactInput);
   requireDivision(c, v.division);
   await checkOwner(c.env.DB, v.ownerId, v.division);
+  const children = kids(v);
   const dup = await dupContact(c.env.DB, v);
   if (dup && !v.confirmDuplicate) fail(409, `${dup.name} already uses ${v.email} in this division. Confirm if that’s intentional.`);
   const id = newId(), t = nowIso();
-  await c.env.DB.prepare(`INSERT INTO div_contacts (id, division, name, organization, role, email, phone, city, owner_id, next_action, follow_up, status, notes, created_by, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, v.division, v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, c.get('member').id, t, t).run();
+  await c.env.DB.prepare(`INSERT INTO div_contacts (id, division, list, children, name, organization, role, email, phone, city, owner_id, next_action, follow_up, status, notes, created_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, v.division, v.list, children, v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, c.get('member').id, t, t).run();
   await setProperties(c.env.DB, id, v);
   await audit(c, 'Added contact', `${v.division}: ${v.name}`, scopeOf(v.division));
   return c.json({ id }, 201);
@@ -78,15 +92,17 @@ directory.post('/contacts', async c => {
 
 directory.patch('/contacts/:id', async c => {
   const v = await body(c, contactInput.extend({ rev }));
-  const cur = await c.env.DB.prepare('SELECT division FROM div_contacts WHERE id = ?').bind(c.req.param('id')).first<Record<string, string>>();
+  const cur = await c.env.DB.prepare('SELECT division, list FROM div_contacts WHERE id = ?').bind(c.req.param('id')).first<Record<string, string>>();
   if (!cur) fail(404, 'Contact not found.');
   requireDivision(c, cur!.division);
   if (v.division !== cur!.division) fail(400, 'A contact can’t move between divisions.');
+  if (v.list !== cur!.list) fail(400, 'A contact can’t move between contact lists.');
   await checkOwner(c.env.DB, v.ownerId, v.division);
+  const children = kids(v);
   const dup = await dupContact(c.env.DB, v, c.req.param('id'));
   if (dup && !v.confirmDuplicate) fail(409, `${dup.name} already uses ${v.email} in this division. Confirm if that’s intentional.`);
-  const r = await c.env.DB.prepare(`UPDATE div_contacts SET name = ?, organization = ?, role = ?, email = ?, phone = ?, city = ?, owner_id = ?, next_action = ?, follow_up = ?, status = ?, notes = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
-    .bind(v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, nowIso(), c.req.param('id'), v.rev).run();
+  const r = await c.env.DB.prepare(`UPDATE div_contacts SET children = ?, name = ?, organization = ?, role = ?, email = ?, phone = ?, city = ?, owner_id = ?, next_action = ?, follow_up = ?, status = ?, notes = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
+    .bind(children, v.name, v.organization, v.role, v.email, v.phone, v.city, v.ownerId, v.nextAction, v.followUp, v.status, v.notes, nowIso(), c.req.param('id'), v.rev).run();
   assertUpdated(r, 'This contact');
   await setProperties(c.env.DB, c.req.param('id'), v);
   await audit(c, 'Updated contact', `${v.division}: ${v.name}`, scopeOf(v.division));

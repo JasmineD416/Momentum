@@ -51,6 +51,8 @@ export const CHECKLIST_STATUSES = ['Not started', 'In progress', 'Complete', 'No
 export const MATTER_STATUSES = ['Open', 'Transferred', 'Closed'] as const;
 export const CASE_TYPES = ['Motor vehicle accident', 'Personal injury', 'Slip and fall', 'Long-term disability', 'Accident benefits', 'Medical malpractice', 'Elder abuse', 'Assault', 'Vaccine injury (VISP)', 'Property insurance claim', 'Mortgage or lending dispute', 'Cross-border private lending', 'Real estate', 'Employment', 'Breach of contract', 'Other'] as const;
 
+/** JD (EA Access) › Contacts – Kiddies: the children a contact can be for. */
+export const EA_KIDS = ['Gabriel', 'Serena', 'Sariah', 'Anthony Jr.', 'Bella', 'Vince'] as const;
 /** How a JD Law settlement or referral fee was paid to us. */
 export const SETTLEMENT_METHODS = ['Cheque', 'EFT/Wire', 'E-transfer'] as const;
 /** How a File chart file ended (counted on the PNC dashboard). */
