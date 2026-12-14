@@ -83,7 +83,7 @@ function brandFields(me: Me, brands: Brand[], self?: Brand): Field[] {
     { k: 'objectives', l: 'Objectives', t: 'textarea', rows: 2 },
     { k: 'guidelines', l: 'Brand guidelines', t: 'textarea', rows: 3 },
     { k: 'toConfirm', l: 'Still to confirm', t: 'textarea', rows: 2, help: 'Anything not yet confirmed. Shown as a reminder; never treated as fact.' },
-    { k: 'legacyBrand', l: 'Older brand name', help: 'The name on campaigns, tasks and expenses recorded before the Command Centre, e.g. “JD&Co Law Firm”.' },
+    { k: 'legacyBrand', l: 'Older brand name', help: 'The name on campaigns, tasks and expenses recorded before the Command Centre, e.g. “JD Law”.' },
     { k: 'sort', l: 'Order among its siblings', t: 'number' },
     ...(me.role === 'Executive' ? [{ k: 'restricted', l: 'Restricted', t: 'check', cl: 'Only the executive and Properties staff see this brand and everything below it' } as Field] : []),
   ];

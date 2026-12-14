@@ -260,7 +260,7 @@ describe('Call flows (ported from the reference, with Momentum records)', () => 
 });
 
 describe('Voicemail audio and call records', () => {
-  it('play inside Momentum for JD&Co staff only, and each play is logged', async () => {
+  it('play inside Momentum for JD Law staff only, and each play is logged', async () => {
     const c2 = row('c2');
     expect((await call(OUTSIDER, 'GET', `/api/phone/calls/${c2.id}/recording`)).status).toBe(403);
     const res = await app.request(`/api/phone/calls/${c2.id}/recording`, { headers: { 'x-dev-user': STAFF.jomel } }, env);
@@ -516,7 +516,7 @@ describe('Weekly intake numbers', () => {
 const TODAY = localTime(new Date(), 'America/Toronto').date;
 
 describe('Phone page', () => {
-  it('shows a day’s numbers by line and person, and the calls needing a call back, to JD&Co staff only', async () => {
+  it('shows a day’s numbers by line and person, and the calls needing a call back, to JD Law staff only', async () => {
     const r = await call(STAFF.jomel, 'GET', `/api/phone/summary?date=${TODAY}`);
     expect(r.status).toBe(200);
     expect(r.data.summary.total.calls).toBeGreaterThan(5);

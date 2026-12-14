@@ -2,7 +2,7 @@
 
 export const DIVISIONS = [
   { id: 'office', name: 'Office' },
-  { id: 'jdco', name: 'JD&Co Law Firm' },
+  { id: 'jdco', name: 'JD Law' },
   { id: 'marketing', name: 'Marketing' },
   { id: 'lawgirl', name: 'Law Girl' },
   { id: 'plstack', name: 'The Private Lenders Stack' },
@@ -51,6 +51,8 @@ export const CHECKLIST_STATUSES = ['Not started', 'In progress', 'Complete', 'No
 export const MATTER_STATUSES = ['Open', 'Transferred', 'Closed'] as const;
 export const CASE_TYPES = ['Motor vehicle accident', 'Personal injury', 'Slip and fall', 'Long-term disability', 'Accident benefits', 'Medical malpractice', 'Elder abuse', 'Assault', 'Vaccine injury (VISP)', 'Property insurance claim', 'Mortgage or lending dispute', 'Cross-border private lending', 'Real estate', 'Employment', 'Breach of contract', 'Other'] as const;
 
+/** How a JD Law settlement or referral fee was paid to us. */
+export const SETTLEMENT_METHODS = ['Cheque', 'EFT/Wire', 'E-transfer'] as const;
 /** How a File chart file ended (counted on the PNC dashboard). */
 export const FILE_OUTCOMES = ['Settled', 'Closed without monetary settlement', 'Transferred out'] as const;
 export const PNC_STATUSES = ['New', 'Contacting', 'Consult booked', 'Retained', 'Referred', 'Not retained', 'Closed'] as const;
@@ -90,7 +92,7 @@ export const IMPORT_LIMITS = { rows: 100, columns: 60, bytes: 300 * 1024 } as co
 /* ---------------- Phase 2: marketing, team work, reports and reminders ---------------- */
 
 /** Business brands that marketing records, team work and expenses belong to. */
-export const BRANDS = ['JD&Co Law Firm', 'Law Girl', 'The Private Lenders Stack', 'CBPLA', 'JD Publishing', 'JD in the Kitchen'] as const;
+export const BRANDS = ['JD Law', 'Law Girl', 'The Private Lenders Stack', 'CBPLA', 'JD Publishing', 'JD in the Kitchen'] as const;
 
 export const CONTACT_SOURCES = ['Website', 'Referral', 'Event', 'Social', 'Podcast', 'Email', 'Import', 'Other'] as const;
 /** Email permission is recorded, never acted on: Momentum doesn’t send campaigns. */
@@ -118,8 +120,8 @@ export const MARKETING_EXPENSE_CATEGORIES = ['Advertising', 'Sponsorship', 'Even
 
 export const PROGRAM_STATUSES = ['Active', 'Trial', 'Paused', 'Cancelled'] as const;
 export const BILLING_CYCLES = ['Monthly', 'Annual', 'One-time', 'Free', 'Other'] as const;
-/** Who can see a program entry: all marketing staff, JD&Co staff only, or administrators only. */
-export const PROGRAM_VISIBILITY = [['general', 'Everyone in Marketing'], ['firm', 'JD&Co Law Firm only'], ['admin', 'Administrators only']] as const;
+/** Who can see a program entry: all marketing staff, JD Law staff only, or administrators only. */
+export const PROGRAM_VISIBILITY = [['general', 'Everyone in Marketing'], ['firm', 'JD Law only'], ['admin', 'Administrators only']] as const;
 
 export const WORK_TYPES = ['Social post', 'Blog or article', 'Email newsletter', 'Video', 'Podcast', 'Design', 'Event', 'Website', 'Admin', 'Other'] as const;
 export const PRIORITIES = ['Low', 'Normal', 'High', 'Urgent'] as const;

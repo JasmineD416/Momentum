@@ -13,7 +13,7 @@ import { nyDate } from '../../shared/time';
  * - POST /hooks/web-intake/:token  (public) the firm website's contact form posts here; each submission becomes a New PNC.
  *   Works with Elementor Pro's Webhook action in simple mode (field labels as keys) and advanced mode (fields[id][value]),
  *   and with plain form or JSON posts from other form tools. The secret is in the link because Elementor can't send headers.
- * - /api/web-intake/links  (administrators with JD&Co access) create, list and switch off links. The full link is shown once.
+ * - /api/web-intake/links  (administrators with JD Law access) create, list and switch off links. The full link is shown once.
  *
  * Nothing from a submission is ever logged or echoed back in an error.
  */
@@ -193,7 +193,7 @@ export async function addToEmailList(db: D1Database, link: LinkRow, p: { name: s
   return sid;
 }
 
-/* ---------------- Managing the links (administrators with JD&Co access) ---------------- */
+/* ---------------- Managing the links (administrators with JD Law access) ---------------- */
 webIntake.use('*', async (c, next) => { requireFirm(c); await next(); });
 
 /** The address the website posts to; built from this server's own origin. */

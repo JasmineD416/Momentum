@@ -67,7 +67,7 @@ describe('calendar entries', () => {
     expect(by('Vacation').map(i => i.date)).toEqual(['2031-03-30', '2031-03-31']);
     expect((await items(OWNER, '2031-04')).filter(i => String(i.title).includes('Vacation')).map(i => i.date)).toEqual(['2031-04-01', '2031-04-02']);
 
-    // Urgent legal reminders are for JD&Co staff only.
+    // Urgent legal reminders are for JD Law staff only.
     expect(by('Sample filing deadline')[0].category).toBe('Urgent legal reminder');
     expect((await items(plain.email)).some(i => String(i.title).includes('Sample filing deadline'))).toBe(false);
     expect((await items(lawyer.email)).some(i => String(i.title).includes('Sample filing deadline'))).toBe(true);
@@ -94,7 +94,7 @@ describe('calendar entries', () => {
     expect((await get(a.email, `/api/calendar/entries/${id}`)).status).toBe(404);
   });
 
-  it('shows PNC meetings to JD&Co staff, from the PNC and entered by hand', async () => {
+  it('shows PNC meetings to JD Law staff, from the PNC and entered by hand', async () => {
     const lawyer = await addMember('law3', 'Member', ['jdco']);
     const plain = await addMember('plain3', 'Member', ['accounting']);
     const me = (await get(OWNER, '/api/me')).data.member.id;
@@ -108,7 +108,7 @@ describe('calendar entries', () => {
     expect((await items(plain.email, '2031-06')).filter(i => i.category === 'PNC meeting')).toHaveLength(0);
   });
 
-  it('puts urgent legal reminders due soon in the JD&Co Attention Centre', async () => {
+  it('puts urgent legal reminders due soon in the JD Law Attention Centre', async () => {
     const lawyer = await addMember('law2', 'Member', ['jdco']);
     const plain = await addMember('plain2', 'Member', ['accounting']);
     await post(lawyer.email, '/api/calendar/entries', entry({ category: 'Urgent legal reminder', title: 'Sample notice due', startDate: today() }));

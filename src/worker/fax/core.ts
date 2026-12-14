@@ -41,7 +41,7 @@ export type FaxSettings = {
 
 export const DEFAULT_SETTINGS: FaxSettings = {
   faxNumber: '',
-  senderName: 'JD&Co Law Firm',
+  senderName: 'JD Law',
   firmName: 'Jasmine Daya & Co.',
   address: '370 King Street West, Suite 805, Toronto, Ontario',
   phone: '416-967-9100',
@@ -78,7 +78,7 @@ export async function loadSettings(db: D1Database, org = ORG): Promise<FaxSettin
 export type FaxRole = 'management' | 'intake' | 'staff';
 
 /**
- * Fax Centre needs JD&Co access. Management (Jasmine and administrators) and the intake staff named in Settings see
+ * Fax Centre needs JD Law access. Management (Jasmine and administrators) and the intake staff named in Settings see
  * every fax; other authorized staff see the faxes they sent, drafted or were assigned.
  */
 export function faxRole(m: Member, s: Pick<FaxSettings, 'intakeMemberIds'>): FaxRole | null {
@@ -184,7 +184,7 @@ export async function verifyAuditChain(db: D1Database) {
 
 export function requireFaxRole(m: Member, s: FaxSettings, need: FaxRole[] = ['management', 'intake', 'staff']) {
   const role = faxRole(m, s);
-  if (!role) fail(403, 'Fax Centre needs JD&Co access.');
+  if (!role) fail(403, 'Fax Centre needs JD Law access.');
   if (!need.includes(role!)) fail(403, role === 'staff' ? 'This is for management and intake staff.' : 'This is for management.');
   return role!;
 }

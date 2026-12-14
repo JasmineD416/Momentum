@@ -38,7 +38,7 @@ export async function checkStaff(db: D1Database, memberId: string | null, divisi
   if (!memberId) return null;
   const o = await db.prepare('SELECT id, role, divisions, active FROM members WHERE id = ?').bind(memberId).first<Record<string, unknown>>();
   if (!o || !o.active) fail(400, `Choose an active staff member as ${what}.`);
-  if (division && o!.role !== 'Owner' && !JSON.parse(String(o!.divisions)).includes(division)) fail(400, `The ${what} must have access to ${division === 'jdco' ? 'JD&Co Law Firm' : 'this division'}.`);
+  if (division && o!.role !== 'Owner' && !JSON.parse(String(o!.divisions)).includes(division)) fail(400, `The ${what} must have access to ${division === 'jdco' ? 'JD Law' : 'this division'}.`);
   return o!;
 }
 

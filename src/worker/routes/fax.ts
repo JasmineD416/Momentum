@@ -13,7 +13,7 @@ import { isOwner } from '../policy';
 import { body, businessDate, csvCell, dateStr, fail, httpsUrl, newId, nowIso, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 /**
- * Fax Centre API. Every route checks the person's fax role itself (JD&Co access; management and intake see every
+ * Fax Centre API. Every route checks the person's fax role itself (JD Law access; management and intake see every
  * fax, other staff see faxes they sent, drafted or were assigned). Documents are never returned to anyone who
  * can't see the fax.
  */
@@ -455,7 +455,7 @@ fax.post('/faxes/:id/assign', async c => {
   await checkRefs(x.db, { matterId: v.matterId, contactId: null });
   if (v.assignedId) {
     const a = await x.db.prepare('SELECT role, divisions, active FROM members WHERE id = ? AND removed_at IS NULL').bind(v.assignedId).first<Row>();
-    if (!a || !a.active || (a.role !== 'Owner' && !JSON.parse(a.divisions).includes('jdco'))) fail(400, 'Choose an active staff member with JD&Co access.');
+    if (!a || !a.active || (a.role !== 'Owner' && !JSON.parse(a.divisions).includes('jdco'))) fail(400, 'Choose an active staff member with JD Law access.');
   }
   const t = nowIso();
   const r = await x.db.prepare(`UPDATE fax_records SET assigned_id = ?, matter_id = ?, assigned_at = CASE WHEN ? IS NULL THEN NULL ELSE ? END, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
@@ -469,7 +469,7 @@ fax.post('/faxes/:id/assign', async c => {
   await faxAudit(c.env, x.m.id, f.id, 'Assigned', `${name ?? 'Unassigned'}${file ? `; matter ${file}` : ''}${v.note ? `; note: ${v.note}` : ''}`);
   if (v.assignedId && v.assignedId !== f.assigned_id) {
     if (v.createTask) {
-      await x.db.prepare(`INSERT INTO personal_tasks (id, member_id, task_date, brand, title, status, due_date, notes, added_by, created_at, updated_at, rev) VALUES (?, ?, ?, 'JD&Co Law Firm', ?, 'Not started', '', ?, ?, ?, ?, 1)`)
+      await x.db.prepare(`INSERT INTO personal_tasks (id, member_id, task_date, brand, title, status, due_date, notes, added_by, created_at, updated_at, rev) VALUES (?, ?, ?, 'JD Law', ?, 'Not started', '', ?, ?, ?, ?, 1)`)
         .bind(newId(), v.assignedId, businessDate(), `Review incoming fax ${refLabel(f.ref_no)}`, `Open Fax Centre › Inbox and find reference ${refLabel(f.ref_no)}.`, x.m.id, t, t).run();
     }
     if (v.assignedId !== x.m.id) await notify(c.env, x.s, {

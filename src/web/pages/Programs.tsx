@@ -32,7 +32,7 @@ export function Programs() {
             { label: 'Brand', render: p => p.brand || '—' }, { label: 'Account owner', render: p => <>{p.accountOwnerName ?? '—'}{p.accountLogin && <div className="muted">{p.accountLogin}</div>}</> },
             { label: 'Billing', render: p => p.billingCycle ? <>{p.billingCycle}{p.amountCents > 0 && <div className="muted">{money(p.amountCents, p.currency)} (reference)</div>}</> : '—' },
             { label: 'Renews', render: p => p.renewalDate ? <span style={p.renewalDate <= soon && ['Active', 'Trial'].includes(p.status) ? { color: p.renewalDate < today ? 'var(--bad)' : 'var(--warn)', fontWeight: 600 } : undefined}>{fmtDate(p.renewalDate)}</span> : '—' },
-            { label: 'Status', render: p => <><Status s={p.status} />{p.visibility !== 'general' && <div><Pill cls="pink">{p.visibility === 'firm' ? 'JD&Co only' : 'Admins only'}</Pill></div>}</> },
+            { label: 'Status', render: p => <><Status s={p.status} />{p.visibility !== 'general' && <div><Pill cls="pink">{p.visibility === 'firm' ? 'JD Law only' : 'Admins only'}</Pill></div>}</> },
             { label: '', render: p => <div className="acts-cell">{p.signInUrl && <Ext href={p.signInUrl}>Sign in</Ext>}{p.vaultLink && <Ext href={p.vaultLink}>Vault</Ext>}{(p.createdBy === me.id || isAdmin(me)) && <button className="btn sm" onClick={() => setEditing(p)}>Edit</button>}</div> },
           ]} />
       )}</Loaded>

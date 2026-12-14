@@ -13,7 +13,7 @@ import { assertUpdated, audit, body, csvCell, fail, nowIso, rowsToApi } from '..
 
 /**
  * Phone system, signed in. Call records, recordings and transcripts are confidential client information:
- * JD&Co staff only. Settings (who answers when, lines, holidays, SIP usernames) are for administrators.
+ * JD Law staff only. Settings (who answers when, lines, holidays, SIP usernames) are for administrators.
  */
 export const phone = new Hono<AppEnv>();
 phone.use('*', async (c, next) => { requireFirm(c); await next(); });
@@ -35,10 +35,10 @@ phone.put('/settings', async c => {
   const m = requireAdmin(c);
   const v = await body(c, z.object({ settings: phoneSettingsInput, sipUsernames: z.record(z.string(), SIP).default({}), rev: z.number().int().min(0) }));
   const db = c.env.DB, t = nowIso();
-  // People must be active JD&Co staff (or the Owner).
+  // People must be active JD Law staff (or the Owner).
   for (const p of v.settings.people) if (p.memberId) {
     const ok = await db.prepare(`SELECT 1 FROM members WHERE id = ? AND active = 1 AND (role = 'Owner' OR EXISTS (SELECT 1 FROM json_each(divisions) WHERE value = 'jdco'))`).bind(p.memberId).first();
-    if (!ok) fail(400, `${p.name}: choose an active JD&Co staff member.`);
+    if (!ok) fail(400, `${p.name}: choose an active JD Law staff member.`);
   }
   const sips = Object.entries(v.sipUsernames).filter(([, u]) => u);
   if (new Set(sips.map(([, u]) => u.toLowerCase())).size !== sips.length) fail(400, 'Each person needs a different SIP username.');

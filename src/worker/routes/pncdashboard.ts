@@ -4,7 +4,7 @@ import { requireFirm } from '../policy';
 import { nyDate } from '../../shared/time';
 
 /**
- * JD&Co › PNC dashboard: how many PNCs came in and how they and the firm's files ended, for today, this week (Monday to
+ * JD Law › PNC dashboard: how many PNCs came in and how they and the firm's files ended, for today, this week (Monday to
  * Sunday), this month, the year to date, and each full past year. Dates are Toronto dates. Year to date starts again on
  * January 1; the year that just ended becomes a full-year column.
  *

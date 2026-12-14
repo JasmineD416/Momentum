@@ -51,7 +51,7 @@ function ContactForm({ contact, onClose, onSaved, onDeleted }: { contact?: MkCon
   return (
     <FormModal title={contact ? 'Edit marketing contact' : 'Add marketing contact'} fields={fields} onClose={onClose}
       initial={contact ?? { ownerId: me.id, status: 'Active', emailPermission: 'Unknown', brands: [] }}
-      note={<>Marketing contacts are separate from JD&Co client records. Don’t add client details here.{contact && <> <DeleteRecord type="mk-contact" id={contact.id} onDone={() => { onClose(); (onDeleted ?? onSaved)(); }} /></>}</>}
+      note={<>Marketing contacts are separate from JD Law client records. Don’t add client details here.{contact && <> <DeleteRecord type="mk-contact" id={contact.id} onDone={() => { onClose(); (onDeleted ?? onSaved)(); }} /></>}</>}
       onSubmit={async v => {
         const payload = {
           name: v.name, email: v.email ?? '', phone: v.phone ?? '', companyId: v.companyId || null, role: v.role ?? '', source: v.source ?? '', brands: v.brands ?? [],

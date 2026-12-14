@@ -5,7 +5,7 @@ import { href } from '../router';
 import { isAdmin, memberOptions, useSession, isOwner } from '../session';
 import { Confirm, DataTable, FormModal, Loaded, Modal, PageHead, Pill, useLoad, useToast, type Field, type Values } from '../ui';
 
-/** JD&Co master file chart: every file, grouped as the firm's spreadsheet was, with litigation steps, next action, deadline and fees. */
+/** JD Law master file chart: every file, grouped as the firm's spreadsheet was, with litigation steps, next action, deadline and fees. */
 
 const SECTIONS = [['active', 'Active'], ['closed', 'Settled – Closed'], ['transferred', 'Transferred'], ['intake', 'Verify – Intake']] as const;
 type SectionId = (typeof SECTIONS)[number][0];
@@ -129,7 +129,7 @@ export function FileChart() {
   const admin = isAdmin(me);
   return (
     <>
-      <PageHead title="File chart" sub="JD&Co master file chart: every file, its litigation steps, next action, deadline and fees."
+      <PageHead title="File chart" sub="JD Law master file chart: every file, its litigation steps, next action, deadline and fees."
         actions={<>
           {admin && <button className="btn" onClick={() => setImporting(true)}>Import from Excel</button>}
           {admin && <button className="btn" onClick={() => api.download('/api/file-chart/export', `file-chart-${today}.csv`).catch(e => toast((e as Error).message))}>Export</button>}

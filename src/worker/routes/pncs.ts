@@ -32,7 +32,7 @@ const pncInput = z.object({
 
 const INTAKE_JOIN = "LEFT JOIN members ik ON ik.id = json_extract(p.data, '$.intakeStaffId') LEFT JOIN intake_links wl ON wl.id = p.web_link_id";
 
-/** Every PNC records who at the firm took the intake call (PNCs Momentum created itself, from the website form or a phone call, may leave it blank). A new choice must be active JD&Co staff; an earlier choice can stay. */
+/** Every PNC records who at the firm took the intake call (PNCs Momentum created itself, from the website form or a phone call, may leave it blank). A new choice must be active JD Law staff; an earlier choice can stay. */
 async function checkIntake(c: Context<AppEnv>, v: z.infer<typeof pncInput>, before: unknown = null, systemCreated = false) {
   if (!v.data.intakeStaffId) { if (systemCreated) return; fail(400, 'Choose who took the intake call.'); }
   if (v.data.intakeStaffId !== before) await checkStaff(c.env.DB, v.data.intakeStaffId, 'jdco', 'the person who took the intake call');

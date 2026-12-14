@@ -100,7 +100,7 @@ people.post('/members', async c => {
   const v = await body(c, memberInput);
   if (!canManageMember(actor, { role: v.role })) fail(403, 'Only Jasmine can add administrators.');
   const blocked = v.divisions.filter(d => !canGrant(actor, d));
-  if (blocked.length) fail(403, 'Only Jasmine can grant JD&Co Law Firm, Accounting or JD Publishing.');
+  if (blocked.length) fail(403, 'Only Jasmine can grant JD Law, Accounting or JD Publishing.');
   const exists = await c.env.DB.prepare('SELECT id FROM members WHERE email = ?').bind(v.email).first();
   if (exists) fail(409, 'That email already belongs to a member.');
   const t = nowIso(), id = newId();

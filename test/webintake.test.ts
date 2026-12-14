@@ -79,7 +79,7 @@ describe('Website form link', () => {
     expect(url).not.toContain(stored.token_hash);
   });
 
-  it('adds each submission as a New PNC, once, and alerts JD&Co until someone is assigned', async () => {
+  it('adds each submission as a New PNC, once, and alerts JD Law until someone is assigned', async () => {
     expect((await post('/hooks/web-intake/not-a-real-token-but-long-enough-xx', simple)).status).toBe(404);
     expect((await post(hookPath(url), {})).data.ignored).toBe(true); // Elementor's test post
     expect((await post(hookPath(url), simple)).status).toBe(200);

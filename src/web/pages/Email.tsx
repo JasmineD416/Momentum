@@ -41,7 +41,7 @@ function SenderForm({ brand, onClose, onSaved }: { brand: BrandRow; onClose: () 
         { k: 'contactLine', l: 'Contact line', req: true, full: true, help: 'A phone number, email or web address people can use to reach you. Required by law; shown in every footer.' },
         { k: 'privacyUrl', l: 'Privacy policy link', t: 'url', help: 'Should mention click tracking.' }, { k: 'configurationSet', l: 'Amazon SES configuration set', help: 'Leave blank to use the server default.' },
         { k: 'logoUrl', l: 'Logo image link', t: 'url', help: 'An https:// link to a PNG or JPG, about 400 px wide.' }, { k: 'accent', l: 'Accent colour', help: 'For example #C14B8A.' },
-        { k: 'footerNote', l: 'Footer note', t: 'textarea', help: 'Optional, for example a disclaimer. JD&Co: “This email is not legal advice.”' },
+        { k: 'footerNote', l: 'Footer note', t: 'textarea', help: 'Optional, for example a disclaimer. JD Law: “This email is not legal advice.”' },
         { k: 'clickTracking', l: 'Click tracking', t: 'check', cl: 'Count clicks (set in the SES configuration set)' }, { k: 'openTracking', l: 'Open tracking', t: 'check', cl: 'Count opens (off by default; unreliable and more intrusive)' },
         { k: 'warmupOn', l: 'Warm-up', t: 'check', full: true, cl: 'Warm up this domain: start small and grow each week (recommended for a new domain)' },
         { k: 'warmupStart', l: 'Warm-up starts', t: 'date', when: v => !!v.warmupOn }, { k: 'warmupFirst', l: 'First week: emails a day', t: 'number', when: v => !!v.warmupOn },

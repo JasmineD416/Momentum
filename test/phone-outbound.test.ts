@@ -52,7 +52,7 @@ beforeAll(async () => {
 });
 
 describe('Outgoing calls through Twilio', () => {
-  it('knows your cell (from the Staff directory) and that Twilio is ready; JD&Co staff only', async () => {
+  it('knows your cell (from the Staff directory) and that Twilio is ready; JD Law staff only', async () => {
     expect((await call(OWNER, 'GET', '/api/phone/outbound/setup')).data).toMatchObject({ ready: true, myCell: MY_CELL });
     expect((await call(STAFF, 'GET', '/api/phone/outbound/setup')).data.myCell).toBe('');
     expect((await call(OUTSIDER, 'POST', '/api/phone/outbound', { to: '6475558888' })).status).toBe(403);

@@ -40,7 +40,7 @@ export function TaskTrackers() {
 
   return (
     <>
-      <PageHead title="Task trackers" sub="Everyone’s task list in one place, so the team can see what’s being worked on, assign tasks and help where needed. Keep client-specific notes in the JD&Co file, not here."
+      <PageHead title="Task trackers" sub="Everyone’s task list in one place, so the team can see what’s being worked on, assign tasks and help where needed. Keep client-specific notes in the JD Law file, not here."
         actions={<button className="btn primary" onClick={() => setEditing('new')} disabled={!current}>{mine ? 'Add task' : `Add task for ${current?.name ?? ''}`}</button>} />
 
       <Loaded state={people}>{d => (

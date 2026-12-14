@@ -74,7 +74,7 @@ describe('Fax numbers', () => {
 });
 
 describe('Fax Centre access', () => {
-  it('needs JD&Co access, and keeps settings and reports to management', async () => {
+  it('needs JD Law access, and keeps settings and reports to management', async () => {
     expect((await call(OUTSIDER, 'GET', '/api/fax/meta')).status).toBe(403);
     expect((await call(STAFF, 'GET', '/api/fax/meta')).data.role).toBe('staff');
     expect((await call(INTAKE, 'GET', '/api/fax/meta')).data.role).toBe('intake');

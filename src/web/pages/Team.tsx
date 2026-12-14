@@ -39,7 +39,7 @@ export function TeamWorkspace() {
   };
   return (
     <>
-      <PageHead title="Team workspace" sub="Team work and content across the brands. Administrators approve and publish. Keep client-specific notes in the JD&Co file, not here."
+      <PageHead title="Team workspace" sub="Team work and content across the brands. Administrators approve and publish. Keep client-specific notes in the JD Law file, not here."
         actions={<button className="btn primary" onClick={() => setEditing('new')}>Add work</button>} />
       <div className="tabs">{VIEWS.map(v => <button key={v} className={v === view ? 'on' : ''} onClick={() => setView(v)}>{v}</button>)}</div>
       <div className="toolbar"><select aria-label="Brand" value={brand} onChange={e => setBrand(e.target.value)}><option value="">All brands</option>{BRANDS.map(b => <option key={b}>{b}</option>)}</select></div>

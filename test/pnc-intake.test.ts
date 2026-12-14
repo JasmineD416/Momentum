@@ -40,7 +40,7 @@ describe('How they contacted us', () => {
 describe('PNC intake call', () => {
   it('requires the person at the firm who took the intake call, and shows their name', async () => {
     expect((await call(OWNER, 'POST', '/api/pncs', { name: 'No Intake', status: 'New' })).status).toBe(400);
-    // Must be someone with JD&Co access.
+    // Must be someone with JD Law access.
     expect((await call(OWNER, 'POST', '/api/pncs', { name: 'Wrong Person', status: 'New', data: { intakeStaffId: ids[MKT] } })).status).toBe(400);
     const id = (await call(OWNER, 'POST', '/api/pncs', { name: 'Pat Sample', status: 'New', data: { intakeStaffId: ids[FIRM], jurisdiction: 'Ontario' } })).data.id;
 

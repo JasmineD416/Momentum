@@ -201,7 +201,7 @@ describe('replies', () => {
     expect(raw('SELECT source, email FROM mk_contacts WHERE id = ?', ct.data.id)[0]).toMatchObject({ source: 'Email reply', email: 'ea-replier@example.test' });
   });
 
-  it('makes a PNC from a law-firm reply only for people with JD&Co access', async () => {
+  it('makes a PNC from a law-firm reply only for people with JD Law access', async () => {
     const logged = await post(OWNER, '/api/email/replies', { brand: 'jdco', from: 'ea-lead@example.test', fromName: 'Lee Sample', subject: 'Re: Before disaster strikes', body: 'Our warehouse flooded last week. Can someone call me?' });
     expect(logged.status).toBe(201);
     const mk = await addMember('mkonly', 'Member', ['marketing', 'jdco']);

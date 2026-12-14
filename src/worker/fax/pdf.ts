@@ -14,7 +14,7 @@ export const MAX_FAX_PAGES = 350;               // carrier limit
 export const MAX_FINAL_BYTES = 45 * 1024 * 1024; // carrier limit is 50 MB after conversion
 
 const LETTER: [number, number] = [612, 792];
-const PURPLE = rgb(0.29, 0.12, 0.38);           // JD&Co dark purple
+const PURPLE = rgb(0.29, 0.12, 0.38);           // JD Law dark purple
 const SILVER = rgb(0.66, 0.67, 0.7);
 const INK = rgb(0.1, 0.1, 0.12);
 const MUTED = rgb(0.38, 0.38, 0.42);

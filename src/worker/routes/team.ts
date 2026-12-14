@@ -166,14 +166,14 @@ team.post('/tasks/:id/revisions', async c => {
 });
 
 /* ---------------- Team calendar ---------------- */
-// Combines entries people add, campaign dates, work deadlines and marketing follow-ups. JD&Co staff always see PNC meetings;
+// Combines entries people add, campaign dates, work deadlines and marketing follow-ups. JD Law staff always see PNC meetings;
 // other PNC dates are opt-in.
 team.get('/calendar', async c => {
   const m = c.get('member'), db = c.env.DB;
   const month = c.req.query('month') || '';
   if (!/^\d{4}-\d{2}$/.test(month)) fail(400, 'month must be YYYY-MM.');
   const includeFirm = c.req.query('includeFirm') === '1';
-  if (includeFirm && !hasFirm(m)) fail(403, 'Firm dates need JD&Co Law Firm access.');
+  if (includeFirm && !hasFirm(m)) fail(403, 'Firm dates need JD Law access.');
   const from = `${month}-01`, to = `${month}-31`;
   type Item = { date: string; kind: string; title: string; detail: string; link: string; category: string; entryId?: string };
   const items: Item[] = [];
@@ -235,12 +235,12 @@ team.get('/calendar', async c => {
 export const ENTRY_CATEGORIES = ['Marketing', 'Firm announcement', 'Staff off work', 'Urgent legal reminder', 'PNC meeting', 'General'] as const;
 type EntryCategory = (typeof ENTRY_CATEGORIES)[number];
 const nextDay = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
-/** Urgent legal reminders and PNC meetings are for JD&Co staff only; everything else is open to all staff. */
+/** Urgent legal reminders and PNC meetings are for JD Law staff only; everything else is open to all staff. */
 const FIRM_ONLY = ['Urgent legal reminder', 'PNC meeting'];
 const canSeeEntry = (m: Member, category: string) => !FIRM_ONLY.includes(category) || hasFirm(m);
 /**
  * Who may add or change an entry: Marketing staff for Marketing; administrators for firm announcements; anyone for their own
- * time off (administrators for anyone's); JD&Co staff for urgent legal reminders; anyone for General. Administrators may edit any
+ * time off (administrators for anyone's); JD Law staff for urgent legal reminders; anyone for General. Administrators may edit any
  * entry they can see, and everyone may edit their own.
  */
 function canWriteEntry(m: Member, category: string, who: string | null) {
@@ -270,7 +270,7 @@ async function checkEntry(c: Context<AppEnv>, v: z.infer<typeof entryIn>) {
     if (!(await c.env.DB.prepare('SELECT 1 FROM members WHERE id = ? AND active = 1').bind(who).first())) fail(400, 'Choose an active staff member.');
   }
   if (!canWriteEntry(m, v.category, who)) fail(403, v.category === 'Firm announcement' ? 'Only administrators can add firm announcements.'
-    : FIRM_ONLY.includes(v.category) ? `${v.category === 'PNC meeting' ? 'PNC meetings' : 'Urgent legal reminders'} need JD&Co Law Firm access.`
+    : FIRM_ONLY.includes(v.category) ? `${v.category === 'PNC meeting' ? 'PNC meetings' : 'Urgent legal reminders'} need JD Law access.`
     : v.category === 'Marketing' ? 'Marketing entries need Marketing access.' : 'Only administrators can record time off for someone else.');
   return { end, who };
 }
@@ -321,7 +321,7 @@ team.delete('/calendar/entries/:id', async c => {
   return c.json({ ok: true });
 });
 
-/** Urgent legal reminders from today to two days ahead, for the Attention Centre of JD&Co staff. */
+/** Urgent legal reminders from today to two days ahead, for the Attention Centre of JD Law staff. */
 export async function urgentLegalReminders(db: D1Database, m: Member) {
   if (!hasFirm(m)) return [];
   const d = businessDate(), soon = new Date(Date.parse(d + 'T00:00:00Z') + 2 * 86400000).toISOString().slice(0, 10);

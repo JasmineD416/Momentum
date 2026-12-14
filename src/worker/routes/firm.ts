@@ -6,7 +6,7 @@ import { requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, fail, httpsUrl, newId, nowIso, optDate, optEmail, rev, rowsToApi, text, toApi } from '../util';
 
 export const firm = new Hono<AppEnv>();
-// Every route in this module is JD&Co Law Firm only. The guard is scoped to these paths so it never
+// Every route in this module is JD Law only. The guard is scoped to these paths so it never
 // touches other modules mounted under /api.
 for (const path of ['/clients', '/clients/*', '/matters', '/matters/*', '/counsel', '/counsel/*', '/checklist/*'])
   firm.use(path, async (c, next) => { requireFirm(c); await next(); });
@@ -131,7 +131,7 @@ async function checkMatterLinks(db: D1Database, v: z.infer<typeof matterInput>) 
   if (v.lawyerId && !(await db.prepare('SELECT 1 FROM counsel WHERE id = ?').bind(v.lawyerId).first())) fail(400, 'Choose a lawyer from the lawyer directory.');
   if (v.staffId) {
     const s = await db.prepare('SELECT role, divisions, active FROM members WHERE id = ?').bind(v.staffId).first<Record<string, unknown>>();
-    if (!s || !s.active || (s.role !== 'Owner' && !JSON.parse(String(s.divisions)).includes('jdco'))) fail(400, 'Assigned staff must be active and have JD&Co Law Firm access.');
+    if (!s || !s.active || (s.role !== 'Owner' && !JSON.parse(String(s.divisions)).includes('jdco'))) fail(400, 'Assigned staff must be active and have JD Law access.');
   }
 }
 async function fileNumberTaken(db: D1Database, fileNumber: string, excludeId = '') {
@@ -236,7 +236,7 @@ firm.patch('/checklist/:id', async c => {
   if (resolved(v.status) && !v.notes) fail(400, 'Add a note explaining the review or the reason.');
   if (v.assigneeId) {
     const a = await db.prepare('SELECT role, divisions, active FROM members WHERE id = ?').bind(v.assigneeId).first<Record<string, unknown>>();
-    if (!a || !a.active || (a.role !== 'Owner' && !JSON.parse(String(a.divisions)).includes('jdco'))) fail(400, 'Assignees must be active staff with JD&Co Law Firm access.');
+    if (!a || !a.active || (a.role !== 'Owner' && !JSON.parse(String(a.divisions)).includes('jdco'))) fail(400, 'Assignees must be active staff with JD Law access.');
   }
   // Completion attribution: set when first resolved, kept while it stays resolved, cleared when reopened.
   let completedBy = cur!.completed_by as string | null, completedAt = cur!.completed_at as string | null;

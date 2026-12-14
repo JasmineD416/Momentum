@@ -88,7 +88,7 @@ describe('PNC dashboard', () => {
     expect(row(await dash('2026-12-16'), 'transferred').today).toBe(row(before, 'transferred').today);
   });
 
-  it('is for JD&Co staff only', async () => {
+  it('is for JD Law staff only', async () => {
     const r = await call('nobody-pnc@example.test', 'GET', '/api/pnc-dashboard');
     expect([401, 403]).toContain(r.status);
   });

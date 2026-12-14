@@ -9,7 +9,7 @@ import { assertUpdated, audit, body, fail, newId, nowIso, optDate, optEmail, rev
 /**
  * Message tracker: incoming calls, voicemails, emails and other messages that aren't PNCs. Each one is given to the
  * person who should answer it and stays open until it is marked answered (or as needing no answer).
- * Messages can hold confidential client information, so this is for JD&Co Law Firm staff only.
+ * Messages can hold confidential client information, so this is for JD Law staff only.
  */
 export const messageLog = new Hono<AppEnv>();
 messageLog.use('*', async (c, next) => { requireFirm(c); await next(); });
@@ -73,7 +73,7 @@ messageLog.put('/:id', async c => {
   const db = c.env.DB, id = c.req.param('id');
   const cur = await db.prepare('SELECT for_member_id, status FROM message_log WHERE id = ?').bind(id).first<Record<string, string>>();
   if (!cur) fail(404, 'Message not found.');
-  // Someone chosen earlier can stay even if their access has since changed; a new choice must be current JD&Co staff.
+  // Someone chosen earlier can stay even if their access has since changed; a new choice must be current JD Law staff.
   if (v.forMemberId !== cur!.for_member_id) await checkStaff(db, v.forMemberId, 'jdco', 'the person who should answer it');
   // Answered messages are closed through "Mark answered"; editing one keeps its status unless it is reopened here.
   const closing = !MESSAGE_OPEN.includes(v.status as never) && MESSAGE_OPEN.includes(cur!.status as never);

@@ -140,12 +140,12 @@ emailReplies.post('/replies/:id/unsubscribe', async c => {
   return c.json({ ok: true });
 });
 
-/** JD Law only: a new PNC with the name, email and message. Needs JD&Co access. */
+/** JD Law only: a new PNC with the name, email and message. Needs JD Law access. */
 emailReplies.post('/replies/:id/pnc', async c => {
   const { r, brand } = await loadReply(c, c.req.param('id'));
   const m = c.get('member');
   if (brand.id !== 'jdco') fail(409, 'PNCs are only for replies to the law firm.');
-  if (!hasFirm(m)) fail(403, 'You need JD&Co access to add a PNC.');
+  if (!hasFirm(m)) fail(403, 'You need JD Law access to add a PNC.');
   if (r.pnc_id) fail(409, 'A PNC was already made from this reply.');
   const db = c.env.DB, t = nowIso(), id = newId(), today = nyDate();
   const name = String(r.from_name || '').trim() || String(r.from_email);

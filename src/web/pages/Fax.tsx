@@ -7,7 +7,7 @@ import { Confirm, DataTable, DefList, Empty, Ext, FormModal, Loaded, Modal, Page
 
 /**
  * Fax Centre: send, receive, track and file faxes from the firm's fax number. Management (Jasmine and
- * administrators) and the intake staff named in Settings see every fax; other JD&Co staff see the faxes they sent,
+ * administrators) and the intake staff named in Settings see every fax; other JD Law staff see the faxes they sent,
  * drafted or were assigned. The server enforces all of this; screens only mirror it.
  */
 
@@ -632,7 +632,7 @@ export function FaxSettings() {
               ['Confidentiality notice', <span className="pre-wrap">{x.confidentiality}</span>],
               ['Logo', <>{lg ? <img src="/api/fax/settings/logo" alt="Cover sheet logo" style={{ maxHeight: 48, display: 'block', marginBottom: 6 }} /> : 'None: the firm name is printed instead. '}
                 <button className="btn sm" onClick={() => logo.current?.click()}>{lg ? 'Replace logo' : 'Upload logo'}</button>
-                <input ref={logo} type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={e => upload('/api/fax/settings/logo', e.target.files?.[0], 'Logo saved.')} /> <span className="muted">Use the approved JD&Co logo (PNG or JPG) from Letterhead & logos.</span></>]]} />
+                <input ref={logo} type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={e => upload('/api/fax/settings/logo', e.target.files?.[0], 'Logo saved.')} /> <span className="muted">Use the approved JD Law logo (PNG or JPG) from Letterhead & logos.</span></>]]} />
           </section>
           <section className="card"><h3>People and notifications</h3>
             <DefList items={[['Management emails', x.managementEmails.join(', ')], ['Intake staff', x.intakeMemberIds.map((id: string) => members.find(m => m.id === id)?.name ?? 'Removed person').join(', ') || 'None'],

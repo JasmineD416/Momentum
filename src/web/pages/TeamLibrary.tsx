@@ -43,7 +43,7 @@ function useDocDialogs(reload: () => void, brand: boolean) {
       { k: 'division', l: 'Business', t: 'select' as const, blank: 'Momentum / general', o: DIVISIONS.map(d => [d.id, d.name] as [string, string]) },
       { k: 'kind', l: 'Type', t: 'select' as const, req: true, o: BRAND_FILE_KINDS },
     ] : []),
-    { k: 'title', l: 'Title', req: true, full: true, help: brand ? 'For example "JD&Co letterhead (Word)" or "Law Girl logo, white".' : undefined },
+    { k: 'title', l: 'Title', req: true, full: true, help: brand ? 'For example "JD Law letterhead (Word)" or "Law Girl logo, white".' : undefined },
     { k: 'description', l: 'Description', t: 'textarea', rows: 2 },
     { k: 'link', l: 'Box link', t: 'url', full: true, help: 'Optional, if the file also lives in Box.' },
     ...(isNew ? [{ k: 'file', l: 'File', t: 'file' as const, full: true, help: `Up to ${MAX_MB} MB: PDF, Word, Excel, PowerPoint, images, EPS, AI or ZIP. Or leave it empty and use the Box link.` }] : []),

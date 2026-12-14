@@ -23,12 +23,12 @@ function periodQuery(c: Context<AppEnv>) {
   if (!dateStr.safeParse(date).success) fail(400, 'date must be YYYY-MM-DD.');
   return { kind, scope, date, period: reportPeriod(kind, date) };
 }
-/** Firm reports are separate and need JD&Co access. */
+/** Firm reports are separate and need JD Law access. */
 function requireScope(m: Member, scope: Scope) {
-  if (scope === 'firm' && !hasFirm(m)) fail(403, 'Firm reports need JD&Co Law Firm access.');
+  if (scope === 'firm' && !hasFirm(m)) fail(403, 'Firm reports need JD Law access.');
 }
 
-/** Owner reviews everyone; an administrator reviews ordinary Members, and firm reports only with JD&Co access. Nobody reviews their own. */
+/** Owner reviews everyone; an administrator reviews ordinary Members, and firm reports only with JD Law access. Nobody reviews their own. */
 export const canReview = (actor: Member, author: { id: string; role: string }, scope: string) =>
   isAdmin(actor) && actor.id !== author.id && (scope !== 'firm' || hasFirm(actor)) && (isOwner(actor) || author.role === 'Member');
 
@@ -174,7 +174,7 @@ async function visibleReport(c: Context<AppEnv>, id: string) {
 
 /**
  * Every update the person may read, newest first: their own (drafts included), and submitted updates by people
- * they review. Same rules as the rest of the page: nobody else's draft text, firm updates only with JD&Co access.
+ * they review. Same rules as the rest of the page: nobody else's draft text, firm updates only with JD Law access.
  */
 reports.get('/all', async c => {
   const m = c.get('member'), db = c.env.DB;
@@ -259,7 +259,7 @@ reports.get('/:id/recap', async c => {
   const counts = Object.entries(JSON.parse(String(r.counters || '{}')) as Record<string, number>).map(([k, n]) => `  ${k.replace(/([A-Z])/g, ' $1').toLowerCase()}: ${n}`);
   const period = r.kind === 'daily' ? String(r.period_start) : `${r.period_start} to ${r.period_end}`;
   const lines = [
-    `Momentum ${r.kind} update (${r.scope === 'firm' ? 'JD&Co Law Firm' : 'general'})`, `${r.author_name} · ${period} · ${r.status}`, '',
+    `Momentum ${r.kind} update (${r.scope === 'firm' ? 'JD Law' : 'general'})`, `${r.author_name} · ${period} · ${r.status}`, '',
     ...REPORT_FIELDS.flatMap(([k, label]) => [label.toUpperCase(), String(r[k.replace(/[A-Z]/g, x => '_' + x.toLowerCase())] || '—'), '']),
     'ACTIVITY SNAPSHOT (when saved)', ...(counts.length ? counts : ['  —']),
   ];

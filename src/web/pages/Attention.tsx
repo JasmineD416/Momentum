@@ -57,7 +57,7 @@ export function AttentionCentre() {
               <li key={r.id} className={r.status === 'Done' ? 'read' : ''}>
                 <span className="dot" />
                 <div className="grow">
-                  <div className="t">{r.title} {r.scope === 'firm' && <Status s="JD&Co" />}</div>
+                  <div className="t">{r.title} {r.scope === 'firm' && <Status s="JD Law" />}</div>
                   <div className="d">{fmtDate(r.dueDate)}{r.assigneeId !== me.id ? ` · for ${r.assigneeName}` : r.creatorId !== me.id ? ` · from ${r.creatorName}` : ''}{r.notes ? ` · ${r.notes}` : ''}</div>
                 </div>
                 <div className="btns">{r.status === 'Open' ? <button className="btn sm" onClick={() => complete(r)}>Complete</button> : <Status s="Completed" />}<DeleteRecord type="reminder" id={r.id} onDone={reminders.reload} /></div>
@@ -71,7 +71,7 @@ export function AttentionCentre() {
         fields={[
           { k: 'title', l: 'Reminder', req: true, full: true }, { k: 'dueDate', l: 'Date', t: 'date', req: true },
           ...(isAdmin(me) ? [{ k: 'assigneeId', l: 'For', t: 'select' as const, blank: false as const, o: memberOptions(members) }] : []),
-          ...(hasDiv(me, 'jdco') ? [{ k: 'scope', l: 'Kind', t: 'select' as const, blank: false as const, o: [['general', 'General'], ['firm', 'JD&Co Law Firm']] as [string, string][], help: 'Firm reminders go only to staff with JD&Co access.' }] : []),
+          ...(hasDiv(me, 'jdco') ? [{ k: 'scope', l: 'Kind', t: 'select' as const, blank: false as const, o: [['general', 'General'], ['firm', 'JD Law']] as [string, string][], help: 'Firm reminders go only to staff with JD Law access.' }] : []),
           { k: 'notes', l: 'Notes', t: 'textarea' },
         ]}
         onSubmit={async v => { await api.post('/api/reminders', { title: v.title, dueDate: v.dueDate, notes: v.notes ?? '', assigneeId: v.assigneeId || me.id, scope: v.scope || 'general' }); toast('Reminder added.'); reminders.reload(); alerts.reload(); }} />}

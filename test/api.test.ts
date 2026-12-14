@@ -5,7 +5,7 @@ import { app } from '../src/worker/index';
 
 const OWNER = 'owner@example.test';
 type Json = Record<string, any>;
-// Who took the intake call: every PNC needs one. The Owner is always JD&Co staff.
+// Who took the intake call: every PNC needs one. The Owner is always JD Law staff.
 const intakeId = async () => ((await (await app.request('/api/me', { headers: { 'x-dev-user': OWNER } }, env)).json()) as any).member.id as string;
 
 async function call(user: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
@@ -73,18 +73,18 @@ describe('sign-in and membership', () => {
 });
 
 describe('division access', () => {
-  it('keeps JD&Co records from staff without JD&Co access, on every route', async () => {
+  it('keeps JD Law records from staff without JD Law access, on every route', async () => {
     await addMember('mkt@example.test', 'Member', ['marketing']);
     const { matterId } = await makeClientAndMatter();
     for (const p of ['/api/clients', '/api/matters', `/api/matters/${matterId}/checklist`, '/api/pncs', '/api/counsel', '/api/expenses?scope=client', '/api/contacts?division=jdco'])
       expect((await get('mkt@example.test', p)).status, p).toBe(403);
     expect((await post('mkt@example.test', '/api/clients', { lastName: 'X' })).status).toBe(403);
   });
-  it('lets JD&Co members in', async () => {
+  it('lets JD Law members in', async () => {
     await addMember('firm@example.test', 'Member', ['jdco']);
     expect((await get('firm@example.test', '/api/clients')).status).toBe(200);
   });
-  it('does not apply JD&Co-only checks to other modules', async () => {
+  it('does not apply JD Law-only checks to other modules', async () => {
     await addMember('mkt5@example.test', 'Member', ['marketing']);
     expect((await get('mkt5@example.test', '/api/expenses?scope=marketing')).status).toBe(200);
     expect((await get('mkt5@example.test', '/api/contacts?division=marketing')).status).toBe(200);

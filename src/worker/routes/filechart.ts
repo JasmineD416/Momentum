@@ -5,10 +5,11 @@ import { checkStaff, requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, csvCell, fail, httpsUrl, newId, nowIso, optDate, rev, text, toApi, toCents } from '../util';
 import { excelDate, readXlsx } from '../xlsx';
 import { nyDate } from '../../shared/time';
+import { SETTLEMENT_HAS_DATA } from './records';
 import { FILE_OUTCOMES } from '../../shared/constants';
 
 /**
- * JD&Co master file chart: every file the firm is carrying, grouped as the firm's spreadsheet was
+ * JD Law master file chart: every file the firm is carrying, grouped as the firm's spreadsheet was
  * (Active, Settled / closed, Transferred, Verify / intake), with litigation steps, next action, deadline and fees.
  */
 export const fileChart = new Hono<AppEnv>();
@@ -109,7 +110,8 @@ fileChart.post('/:id/delete', async c => {
   const db = c.env.DB, id = c.req.param('id');
   const cur = await db.prepare('SELECT client_matter, file_number FROM file_chart WHERE id = ?').bind(id).first<Record<string, string>>();
   if (!cur) fail(404, 'File not found.');
-  await db.prepare('DELETE FROM file_chart WHERE id = ?').bind(id).run();
+  if (await db.prepare(`SELECT 1 FROM jd_settlements s WHERE s.file_chart_id = ? AND ${SETTLEMENT_HAS_DATA}`).bind(id).first()) fail(409, 'This file has a record in Accounting › JD Law settlements with amounts or payments entered. Remove that record first.');
+  await db.batch([db.prepare('DELETE FROM jd_settlements WHERE file_chart_id = ?').bind(id), db.prepare('DELETE FROM file_chart WHERE id = ?').bind(id)]);
   await audit(c, 'Removed file from file chart', fileLabel({ clientMatter: cur!.client_matter, fileNumber: cur!.file_number }), 'firm');
   return c.json({ ok: true });
 });

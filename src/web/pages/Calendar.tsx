@@ -21,7 +21,7 @@ const CATEGORIES: { k: string; label: string; cls: string; c: string }[] = [
   { k: 'Statutory holiday', label: 'Canadian statutory holiday', cls: 'hol', c: 'repeating-linear-gradient(135deg, #d52b1e 0 3px, #fff 3px 6px)' },
   { k: 'US holiday', label: 'US federal holiday', cls: 'ushol', c: 'repeating-linear-gradient(135deg, #b22234 0 2px, #fff 2px 4px, #3c3b6e 4px 6px, #fff 6px 8px)' },
   { k: 'Work', label: 'Work deadline', cls: 'work', c: '#111' },
-  { k: 'Firm', label: 'JD&Co PNC follow-up', cls: 'firm', c: 'var(--warn)' },
+  { k: 'Firm', label: 'JD Law PNC follow-up', cls: 'firm', c: 'var(--warn)' },
   { k: 'General', label: 'General', cls: 'gen', c: '#8a8590' },
 ];
 const cat = (k: string) => CATEGORIES.find(x => x.k === k) ?? CATEGORIES[CATEGORIES.length - 1];
@@ -30,8 +30,8 @@ const ENTRY_HELP: Record<string, string> = {
   'Marketing': 'Shown to all staff in the Marketing colour.',
   'Firm announcement': 'Shown to all staff. Administrators only.',
   'Staff off work': 'Who is away and when. Don’t record the reason (for example, medical details).',
-  'Urgent legal reminder': 'Shown only to JD&Co Law Firm staff, and in their Attention Centre from two days before. Use a matter code, not client names.',
-  'PNC meeting': 'Shown only to JD&Co Law Firm staff. Meetings saved on a PNC (its meeting date) appear here automatically; add one here for anything else.',
+  'Urgent legal reminder': 'Shown only to JD Law staff, and in their Attention Centre from two days before. Use a matter code, not client names.',
+  'PNC meeting': 'Shown only to JD Law staff. Meetings saved on a PNC (its meeting date) appear here automatically; add one here for anything else.',
   'General': 'Shown to all staff.',
 };
 
@@ -69,7 +69,7 @@ export function TeamCalendar() {
 
   return (
     <>
-      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds Canadian statutory and US federal holidays, work deadlines, campaign dates, marketing follow-ups and, for JD&Co staff, PNC meetings. Nothing here syncs with an outside calendar."
+      <PageHead title="Team calendar" sub="Add entries with + Add entry or the + on any day, and choose what each one is for: that sets its colour. Momentum also adds Canadian statutory and US federal holidays, work deadlines, campaign dates, marketing follow-ups and, for JD Law staff, PNC meetings. Nothing here syncs with an outside calendar."
         actions={canAdd.length > 0 && <button className="btn primary" onClick={() => setAdding({ category: canAdd.includes('General') ? 'General' : canAdd[0], startDate: today, memberId: me.id })}>+ Add entry</button>} />
       <div className="toolbar">
         <button className="btn sm" onClick={() => setMonth(shift(month, -1))} aria-label="Previous month">‹</button>

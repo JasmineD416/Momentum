@@ -31,11 +31,12 @@ export const RECORD_KINDS: Record<string, Kind> = {
   call: { table: 'calls', noun: 'call', label: "coalesce(nullif(caller_name, ''), from_number)", scope: 'firm' },
   // Contacts in every division
   contact: { table: 'div_contacts', noun: 'contact', label: 'name', scope: "CASE division WHEN 'jdco' THEN 'firm' WHEN 'properties' THEN 'properties' WHEN 'personal' THEN 'personal' WHEN 'ea' THEN 'ea' ELSE 'general' END" },
-  // JD&Co Law Firm
+  // JD Law
   client: { table: 'clients', noun: 'client', label: "last_name || ', ' || first_name", scope: 'firm' },
   matter: { table: 'matters', noun: 'file', label: 'file_number', scope: 'firm' },
   pnc: { table: 'pncs', noun: 'PNC', label: 'name', scope: 'firm' },
   message: { table: 'message_log', noun: 'message', label: 'from_name', scope: 'firm' },
+  'jd-settlement': { table: 'jd_settlements', noun: 'settlement record', label: 'client_matter', scope: 'firm' },
   'file-chart': { table: 'file_chart', noun: 'file chart row', label: "coalesce(nullif(file_number, ''), client_matter)", scope: 'firm' },
   counsel: { table: 'counsel', noun: 'lawyer', label: 'name', scope: 'firm' },
   'intake-link': { table: 'intake_links', noun: 'web intake link', label: 'name', scope: 'firm' },
@@ -81,7 +82,7 @@ const TABLE_NAMES: Record<string, string> = {
   mc_brands: 'brands', mc_campaign_brands: 'campaign brand links', mc_content: 'content items', mc_deliverables: 'deliverables', mc_launches: 'launch checklists',
   mc_not_applicable: 'not-applicable marks', mc_specialist: 'specialist records', mc_task_deps: 'task dependencies', mc_tasks: 'tasks', mc_versions: 'deliverable versions',
   mk_activities: 'activities', mk_contacts: 'contacts', mk_opportunities: 'opportunities', pnc_follow_ups: 'follow-ups', pnc_status_history: 'status history entries',
-  pncs: 'PNCs', property_providers: 'providers', property_payables: 'Accounts Payable bills', property_payable_files: 'invoice files', property_vendor_payment: 'vendor payment details', property_tenants: 'tenants', pub_approvals: 'approvals', pub_books: 'books',
+  pncs: 'PNCs', jd_settlements: 'JD Law settlement records', jd_settlement_expenses: 'settlement expenses', jd_settlement_payments: 'settlement payments', property_providers: 'providers', property_payables: 'Accounts Payable bills', property_payable_files: 'invoice files', property_vendor_payment: 'vendor payment details', property_tenants: 'tenants', pub_approvals: 'approvals', pub_books: 'books',
   pub_activity: 'Publishing Studio activity', pub_checklist: 'checklist items', pub_editions: 'editions', pub_feedback: 'feedback messages', pub_feedback_history: 'earlier wordings', pub_files: 'files and versions',
   pub_formats: 'formats', pub_notices: 'notices', pub_versions: 'book versions', staff_report_comments: 'comments', staff_report_reads: 'read receipts',
   subscribers: 'subscribers', subscriptions: 'subscriptions', email_directory_members: 'directory memberships', email_subscriber_tags: 'tags on contacts',
@@ -129,6 +130,10 @@ async function lockedTables(db: D1Database) {
   return lockCache;
 }
 
+/** SQL: the settlement record s has amounts, notes, expenses or payments entered. */
+export const SETTLEMENT_HAS_DATA = `(s.gross_cents IS NOT NULL OR s.fees_cents IS NOT NULL OR s.disbursements_cents IS NOT NULL OR s.hst_cents IS NOT NULL OR s.ohip_cents IS NOT NULL
+  OR s.referral_fee_cents IS NOT NULL OR s.notes <> '' OR EXISTS (SELECT 1 FROM jd_settlement_expenses e WHERE e.settlement_id = s.id)
+  OR EXISTS (SELECT 1 FROM jd_settlement_payments p WHERE p.settlement_id = s.id))`;
 const chunks = <T,>(xs: T[], n = 400) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const marks = (n: number) => Array(n).fill('?').join(', ');
 
@@ -151,6 +156,16 @@ async function collect(db: D1Database, table: string, col: string, values: unkno
   for (const ref of await refsTo(db, table)) {
     const vals = [...new Set(rows.map(r => r[ref.to]).filter(v => v !== null && v !== undefined))];
     if (!vals.length) continue;
+    // A settlement or referral-fee record in Accounting can't lose its file or PNC: delete it with them when it's still empty,
+    // otherwise stop so the money recorded there isn't orphaned.
+    if (ref.table === 'jd_settlements') {
+      for (const part of chunks(vals)) {
+        const used = await db.prepare(`SELECT COUNT(*) AS n FROM jd_settlements s WHERE s."${ref.col}" IN (${marks(part.length)}) AND ${SETTLEMENT_HAS_DATA}`).bind(...(part as never[])).first<{ n: number }>();
+        if (used?.n) fail(409, 'This has a record in Accounting › JD Law settlements with amounts or payments entered. Remove that record first.');
+      }
+      await collect(db, ref.table, ref.col, vals, plan);
+      continue;
+    }
     if (ref.nullable && !ALWAYS_WITH_PARENT.has(`${ref.table}.${ref.col}`)) {
       let count = 0;
       for (const part of chunks(vals)) count += Number((await db.prepare(`SELECT COUNT(*) AS n FROM "${ref.table}" WHERE "${ref.col}" IN (${marks(part.length)})`).bind(...(part as never[])).first<{ n: number }>())?.n ?? 0);

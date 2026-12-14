@@ -7,7 +7,7 @@ import { utmUrl } from '../src/shared/constants';
 // Phase 2: marketing workspace, team work, calendar, staff updates and the attention centre. Synthetic data only.
 const OWNER = 'owner@example.test';
 type Json = Record<string, any>;
-// Who took the intake call: every PNC needs one. The Owner is always JD&Co staff.
+// Who took the intake call: every PNC needs one. The Owner is always JD Law staff.
 const intakeId = async () => ((await (await app.request('/api/me', { headers: { 'x-dev-user': OWNER } }, env)).json()) as any).member.id as string;
 
 async function call(user: string, method: string, path: string, body?: unknown) {
@@ -462,7 +462,7 @@ describe('staff updates: see all', () => {
     const adminAll = JSON.stringify((await get(admin.email, '/api/reports/all')).data);
     expect(adminAll).toContain('A submitted');
     expect(adminAll).not.toContain('B draft text');
-    expect(adminAll).not.toContain('B firm work');   // no JD&Co access
+    expect(adminAll).not.toContain('B firm work');   // no JD Law access
     const owner = (await get(OWNER, '/api/reports/all?scope=firm')).data.reports as any[];
     expect(owner.some(r => r.completed === 'B firm work')).toBe(true);
     expect(owner.every(r => r.scope === 'firm')).toBe(true);

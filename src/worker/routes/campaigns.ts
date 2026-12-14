@@ -125,7 +125,7 @@ campaigns.patch('/campaigns/:id', async c => {
 });
 
 /* ---------------- Marketing programs ---------------- */
-// Visibility: general (all Marketing staff), firm (also needs JD&Co access) or admin (administrators only).
+// Visibility: general (all Marketing staff), firm (also needs JD Law access) or admin (administrators only).
 const canSee = (m: Member, visibility: string) => visibility === 'general' || (visibility === 'firm' && hasFirm(m)) || (visibility === 'admin' && isAdmin(m));
 const programInput = z.object({
   provider: z.string().trim().min(1, 'is required').max(200), purpose: text(1000), website: httpsUrl, signInUrl: httpsUrl,
@@ -140,7 +140,7 @@ type ProgramInput = z.infer<typeof programInput>;
 const SECRET = /\b(password|passcode|pwd|mfa code|recovery code|backup code|api[ _-]?key|secret key|token)\s*[:=]/i;
 function checkProgram(c: Context<AppEnv>, v: ProgramInput) {
   const m = c.get('member');
-  if (!canSee(m, v.visibility)) fail(403, v.visibility === 'firm' ? 'Only JD&Co Law Firm staff can use firm visibility.' : 'Only administrators can use administrator visibility.');
+  if (!canSee(m, v.visibility)) fail(403, v.visibility === 'firm' ? 'Only JD Law staff can use firm visibility.' : 'Only administrators can use administrator visibility.');
   if ([v.accountLogin, v.usersRoles, v.accessNotes, v.support, v.notes].some(s => SECRET.test(s)))
     fail(400, 'This looks like a password or secret. Keep those in the password manager and add its link instead.');
   return checkStaff(c.env.DB, v.accountOwnerId, null, 'account owner');

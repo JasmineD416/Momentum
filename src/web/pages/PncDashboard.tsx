@@ -9,7 +9,7 @@ type Dash = { today: string; weekStart: string; year: string; pastYears: string[
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const n = (x: number) => (x ? <strong>{x}</strong> : <span className="muted">0</span>);
 
-/** JD&Co › PNC dashboard: PNCs in and how PNCs and files ended, by day, week, month, year to date and full past years. */
+/** JD Law › PNC dashboard: PNCs in and how PNCs and files ended, by day, week, month, year to date and full past years. */
 export function PncDashboard() {
   const d = useLoad(() => api.get<Dash>('/api/pnc-dashboard'), []);
   return (

@@ -83,7 +83,7 @@ describe('Excel reader', () => {
 });
 
 describe('File chart', () => {
-  it('is for JD&Co staff only, and import is for administrators', async () => {
+  it('is for JD Law staff only, and import is for administrators', async () => {
     expect((await call(OUTSIDER, 'GET', '/api/file-chart')).status).toBe(403);
     expect((await call(MEMBER, 'GET', '/api/file-chart')).status).toBe(200);
     expect((await call(MEMBER, 'POST', '/api/file-chart/import', undefined, workbook())).status).toBe(403);

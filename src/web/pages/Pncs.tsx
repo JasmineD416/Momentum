@@ -50,7 +50,7 @@ export function PncForm({ pnc, prefill, onClose, onSaved }: { pnc?: Pnc; prefill
     ] as Field[] : []),
     { k: 'h4', l: 'Follow-ups and dates', t: 'h' },
     { k: 'nextAction', l: 'Next action' }, { k: 'followUp', l: 'Follow-up date', t: 'date' },
-    { k: 'meetingDate', l: 'Meeting date', t: 'date', help: 'Shows on the team calendar for JD&Co staff.' }, { k: 'meetingTime', l: 'Meeting time', help: 'New York time, like 14:00. Optional.' },
+    { k: 'meetingDate', l: 'Meeting date', t: 'date', help: 'Shows on the team calendar for JD Law staff.' }, { k: 'meetingTime', l: 'Meeting time', help: 'New York time, like 14:00. Optional.' },
     { k: 'limitationDate', l: 'Limitation date (manually verified)', t: 'date' }, { k: 'noticeDate', l: 'Notice date (manually verified)', t: 'date' },
     { k: 'verifiedBy', l: 'Verified by' }, { k: 'verifiedBasis', l: 'Verification basis' },
     { k: 'h5', l: 'Status', t: 'h' },

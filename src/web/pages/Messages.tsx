@@ -91,7 +91,7 @@ export function Messages({ chatId }: { chatId?: string }) {
         fields={[{ k: 'memberIds', l: 'To', t: 'multi', o: others, req: true, help: 'Choose one person, or up to 8 for a group conversation.' }]}
         onSubmit={async v => { const { id } = await api.post<{ id: string }>('/api/chat/direct', { memberIds: v.memberIds }); list.reload(); go(`messages/${id}`); }} />}
       {modal === 'channel' && <FormModal title="New channel" submitLabel="Start channel" onClose={() => setModal(null)} initial={{ private: false, memberIds: [] }}
-        note="Channels aren’t tied to a division. Keep JD&Co client details to private channels with the right people."
+        note="Channels aren’t tied to a division. Keep JD Law client details to private channels with the right people."
         fields={[
           { k: 'name', l: 'Name', req: true, full: true, help: 'For example "Office" or "Fall campaign".' },
           { k: 'about', l: 'What it’s for', full: true },

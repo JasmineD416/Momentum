@@ -139,7 +139,7 @@ describe('Team documents, letterhead and logos, staff directory', () => {
     expect(file.status).toBe(200);
     expect(file.headers.get('content-disposition')).toMatch(/^attachment/);
 
-    const logo = (await post(OWNER, '/api/library', { section: 'brand', title: 'JD&Co logo', kind: 'Logo', division: 'jdco' })).data.id;
+    const logo = (await post(OWNER, '/api/library', { section: 'brand', title: 'JD Law logo', kind: 'Logo', division: 'jdco' })).data.id;
     expect((await upload(OWNER, `/api/library/${logo}/file`, PNG, 'jdco-logo.png')).status).toBe(201);
     expect((await post(OWNER, '/api/library', { section: 'brand', title: 'Bad', division: 'nope' })).status).toBe(400);
     expect((await post(OWNER, '/api/library', { section: 'policies', title: 'Link only', link: 'http://example.test' })).status).toBe(400);

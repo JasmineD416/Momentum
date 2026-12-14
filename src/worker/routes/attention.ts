@@ -72,7 +72,7 @@ attention.get('/attention', async c => {
       for (const [k, label] of [['limitationDate', 'Limitation date'], ['noticeDate', 'Notice date']] as const)
         if (d[k] && d[k] >= today && d[k] <= addDays(today, 30)) alerts.push({ key: `pnc-${k}:${p.id}:${d[k]}`, kind: label, title: p.name, detail: 'Within 30 days', date: d[k], link: `pnc/${p.id}` });
     }
-    // Website enquiries no one has picked up yet: everyone at JD&Co sees them until someone is assigned or the status moves on from New.
+    // Website enquiries no one has picked up yet: everyone at JD Law sees them until someone is assigned or the status moves on from New.
     const { results: web } = await db.prepare("SELECT id, name, case_type, created_at FROM pncs WHERE web_link_id IS NOT NULL AND status = 'New' AND assigned_staff_id IS NULL ORDER BY created_at DESC LIMIT 50").all<Record<string, string>>();
     for (const p of web) alerts.push({ key: `pnc-web:${p.id}`, kind: 'Website enquiry', title: p.name, detail: `${p.case_type || 'New enquiry'} · needs someone assigned`, date: p.created_at.slice(0, 10), link: `pnc/${p.id}` });
     // Phone: missed calls, voicemails and after-hours messages still needing a call back go to the intake person (administrators, if no one is set).
@@ -200,7 +200,7 @@ attention.post('/reminders', async c => {
   const assigneeId = v.assigneeId || m.id;
   // Non-administrators create reminders for themselves only.
   if (assigneeId !== m.id && !isAdmin(m)) fail(403, 'You can create reminders for yourself only.');
-  if (v.scope === 'firm' && !hasFirm(m)) fail(403, 'Firm reminders need JD&Co Law Firm access.');
+  if (v.scope === 'firm' && !hasFirm(m)) fail(403, 'Firm reminders need JD Law access.');
   // Firm reminders need firm access for both the creator and the assignee.
   await checkStaff(db, assigneeId, v.scope === 'firm' ? 'jdco' : null, 'assignee');
   const id = newId(), t = nowIso();

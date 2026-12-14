@@ -12,6 +12,7 @@ import { PhoneIcon, PhonePage, PhoneSettings } from './pages/Phone';
 import { FileChart } from './pages/FileChart';
 import { Counsel } from './pages/Counsel';
 import { PncDashboard } from './pages/PncDashboard';
+import { Settlements } from './pages/Settlements';
 import { ClientExpenses } from './pages/Expenses';
 import { DivisionContacts } from './pages/Contacts';
 import { Folder } from './pages/Folder';
@@ -62,7 +63,7 @@ const NAV: NavGroup[] = [
     { path: 'fax-list/outbox', label: 'Outbox' }, { path: 'fax-list/failed', label: 'Failed' }, { path: 'fax-list/drafts', label: 'Drafts' }, { path: 'fax-contacts', label: 'Contacts' },
     { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
   ] },
-  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'pnc-dashboard', label: 'PNC dashboard' }, { path: 'message-log', label: 'Message tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
+  { title: 'JD Law', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'pnc-dashboard', label: 'PNC dashboard' }, { path: 'message-log', label: 'Message tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing Command Centre', division: 'marketing', items: [
     { heading: 'Oversight' }, { path: 'mc-dashboard', label: 'Executive dashboard' }, { path: 'mc-brands', label: 'Brand directory' }, { path: 'mc-matrix', label: 'Channel matrix' }, { path: 'mc-launches', label: 'Brand launch tracker' }, { path: 'mc-channels', label: 'Channel inventory' },
     { heading: 'Execution' }, { path: 'my-work', label: 'My work' }, { path: 'campaigns', label: 'Campaign manager' }, { path: 'mc-calendar', label: 'Content calendar' }, { path: 'mc-production', label: 'Content production' }, { path: 'approvals', label: 'Approval centre' },
@@ -83,7 +84,7 @@ const NAV: NavGroup[] = [
     title: d.name, division: d.id,
     items: [{ path: `contacts/${d.id}`, label: 'Contacts' }, ...FOLDERS.filter(f => f.division === d.id).map(f => ({ path: `folder/${f.id}`, label: f.name }))],
   })),
-  { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
+  { title: 'Accounting', division: 'accounting', items: [{ path: 'corporations', label: 'Corporations' }, { path: 'jd-settlements', label: 'JD Law settlements' }, { path: 'tax-filings', label: 'Tax filing tracker' }, { path: 'contacts/accounting', label: 'Contacts' }] },
   { title: 'Properties', division: 'properties', items: [{ path: 'properties', label: 'Current' }, { path: 'properties/former', label: 'Former' }, { path: 'payables', label: 'Accounts payable' }, { path: 'contacts/properties', label: 'Contacts' }] },
   // JD (EA Access) and then JD Personal sit last, just above Administration.
   { title: 'JD (EA Access)', division: 'ea', items: [{ path: 'contacts/ea', label: 'Contacts' }] },
@@ -219,6 +220,7 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'studio-settings': return { active: 'studio-settings', page: <StudioSettings /> };
     case 'studio-book': return { active: 'studio-shelf', page: <StudioBook key={id} id={id} tab={parts[2] ?? ''} /> };
     case 'corporations': return { active: 'corporations', page: <Corporations /> };
+    case 'jd-settlements': return { active: 'jd-settlements', page: <Settlements /> };
     case 'tax-filings': return { active: 'tax-filings', page: <TaxFilings /> };
     case 'imports': return { active: 'imports', page: <Imports /> };
     case 'people': return { active: 'people', page: <People /> };
