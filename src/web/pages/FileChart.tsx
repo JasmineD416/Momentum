@@ -16,11 +16,11 @@ type Row = { number?: number | null;
   das: string; claimIssued: string; defence: string; discovery: string; mediation: string; pretrial: string; status: string; nextAction: string;
   ownerId: string | null; ownerName: string | null; nextDeadline: string; payer: string; currency: 'CAD' | 'USD';
   feesCents: number | null; taxCents: number | null; paymentsCents: number | null; outstandingCents: number | null;
-  feeTerms: string; verification: 'Review' | 'Verified'; boxLink: string; emailLink: string; clientId: string | null; rev: number;
+  feeTerms: string; verification: 'Review' | 'Verified'; boxLink: string; emailLink: string; outcome?: string; outcomeDate?: string; clientId: string | null; rev: number;
 };
 type List = { rows: Row[]; counts: Record<SectionId, number>; owing: { CAD: number; USD: number } };
 
-const KEYS = ['section', 'clientMatter', 'referral', 'fileType', 'jurisdiction', 'fileNumber', 'lossDate', 'das', 'claimIssued', 'defence', 'discovery', 'mediation', 'pretrial', 'status', 'nextAction', 'ownerId', 'nextDeadline', 'payer', 'currency', 'feesCents', 'taxCents', 'paymentsCents', 'feeTerms', 'verification', 'boxLink', 'emailLink'] as const;
+const KEYS = ['section', 'clientMatter', 'referral', 'fileType', 'jurisdiction', 'fileNumber', 'lossDate', 'das', 'claimIssued', 'defence', 'discovery', 'mediation', 'pretrial', 'status', 'nextAction', 'ownerId', 'nextDeadline', 'payer', 'currency', 'feesCents', 'taxCents', 'paymentsCents', 'feeTerms', 'verification', 'boxLink', 'emailLink', 'outcome', 'outcomeDate'] as const;
 
 function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: SectionId; onClose: () => void; onSaved: () => void }) {
   const { members, me } = useSession();
@@ -32,6 +32,8 @@ function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: Secti
     { k: 'h1', l: 'File', t: 'h' },
     { k: 'clientMatter', l: 'Client / matter', req: true, full: true, help: 'Last name, first name, as in the chart.' },
     { k: 'fileNumber', l: 'File no.' }, { k: 'section', l: 'Chart section', t: 'select', blank: false, o: SECTIONS.map(([id, n]) => [id, n] as [string, string]) },
+    { k: 'outcome', l: 'How the file closed', t: 'select', o: ['Settled', 'Closed without monetary settlement'], help: 'Needed for Settled – Closed files. A dismissal without costs is "Closed without monetary settlement". Counts on the PNC dashboard.' },
+    { k: 'outcomeDate', l: 'Closed / transferred on', t: 'date', help: 'For Settled – Closed and Transferred files. Left empty, today is used.' },
     { k: 'fileType', l: 'File type' }, { k: 'jurisdiction', l: 'Jurisdiction (Province/State)' },
     { k: 'referral', l: 'Referral' }, { k: 'lossDate', l: 'Date of loss', help: 'A date, or text such as “Sept 2022 onward”.' },
     { k: 'h2', l: 'Litigation steps', t: 'h' },
@@ -152,7 +154,7 @@ export function FileChart() {
                 {r.clientId && <div><a href={href(`client/${r.clientId}`)}>Client file</a></div>}</> },
               { label: 'Date of loss', render: r => (/^\d{4}-\d{2}-\d{2}$/.test(r.lossDate) ? fmtDate(r.lossDate) : r.lossDate || '—') },
               { label: 'Litigation', render: r => <div className="fc-steps">{step('DAS', r.das)}{step('Claim', r.claimIssued)}{step('Defence', r.defence)}{step('Discovery', r.discovery)}{step('Mediation', r.mediation)}{step('TR / pretrial', r.pretrial)}{![r.das, r.claimIssued, r.defence, r.discovery, r.mediation, r.pretrial].some(Boolean) && <span className="muted">—</span>}</div> },
-              { label: 'Status', render: r => r.status || '—' },
+              { label: 'Status', render: r => <>{r.status || '—'}{r.outcome && <div className="muted" style={{ fontSize: 12 }}>{r.outcome}{r.outcomeDate ? ` · ${fmtDate(r.outcomeDate)}` : ' · date not recorded'}</div>}</> },
               { label: 'Next action / comments', render: r => <div className="fc-next">{r.nextAction || '—'}</div> },
               { label: 'Owner', render: r => r.ownerName ?? '—' },
               { label: 'Next deadline', render: r => (r.nextDeadline ? fmtDate(r.nextDeadline) : '—') },

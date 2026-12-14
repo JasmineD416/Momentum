@@ -51,6 +51,8 @@ export const CHECKLIST_STATUSES = ['Not started', 'In progress', 'Complete', 'No
 export const MATTER_STATUSES = ['Open', 'Transferred', 'Closed'] as const;
 export const CASE_TYPES = ['Motor vehicle accident', 'Personal injury', 'Slip and fall', 'Long-term disability', 'Accident benefits', 'Medical malpractice', 'Elder abuse', 'Assault', 'Vaccine injury (VISP)', 'Property insurance claim', 'Mortgage or lending dispute', 'Cross-border private lending', 'Real estate', 'Employment', 'Breach of contract', 'Other'] as const;
 
+/** How a File chart file ended (counted on the PNC dashboard). */
+export const FILE_OUTCOMES = ['Settled', 'Closed without monetary settlement', 'Transferred out'] as const;
 export const PNC_STATUSES = ['New', 'Contacting', 'Consult booked', 'Retained', 'Referred', 'Not retained', 'Closed'] as const;
 /** Statuses staff can choose directly; Retained and Referred come from their own workflows. */
 export const PNC_EDITABLE_STATUSES = ['New', 'Contacting', 'Consult booked', 'Not retained', 'Closed'] as const;

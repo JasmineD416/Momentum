@@ -4,6 +4,8 @@ import type { AppEnv } from '../env';
 import { checkStaff, requireAdmin, requireFirm, requireOwner } from '../policy';
 import { assertUpdated, audit, body, csvCell, fail, httpsUrl, newId, nowIso, optDate, rev, text, toApi, toCents } from '../util';
 import { excelDate, readXlsx } from '../xlsx';
+import { nyDate } from '../../shared/time';
+import { FILE_OUTCOMES } from '../../shared/constants';
 
 /**
  * JD&Co master file chart: every file the firm is carrying, grouped as the firm's spreadsheet was
@@ -24,6 +26,7 @@ const rowInput = z.object({
   status: text(200), nextAction: text(4000), ownerId: z.string().nullable().default(null), nextDeadline: optDate,
   payer: text(200), currency: z.enum(['CAD', 'USD']).default('CAD'), feesCents: cents, taxCents: cents, paymentsCents: cents,
   feeTerms: text(500), verification: z.enum(['Review', 'Verified']).default('Review'), boxLink: httpsUrl, emailLink: httpsUrl,
+  outcome: z.union([z.enum(FILE_OUTCOMES), z.literal('')]).default(''), outcomeDate: optDate,
 });
 type RowInput = z.infer<typeof rowInput>;
 
@@ -33,8 +36,23 @@ const COLS: [keyof RowInput, string][] = [
   ['discovery', 'discovery'], ['mediation', 'mediation'], ['pretrial', 'pretrial'], ['status', 'status'], ['nextAction', 'next_action'],
   ['ownerId', 'owner_id'], ['nextDeadline', 'next_deadline'], ['payer', 'payer'], ['currency', 'currency'], ['feesCents', 'fees_cents'],
   ['taxCents', 'tax_cents'], ['paymentsCents', 'payments_cents'], ['feeTerms', 'fee_terms'], ['verification', 'verification'],
-  ['boxLink', 'box_link'], ['emailLink', 'email_link'],
+  ['boxLink', 'box_link'], ['emailLink', 'email_link'], ['outcome', 'outcome'], ['outcomeDate', 'outcome_date'],
 ];
+
+/**
+ * How the file ended, for the PNC dashboard. A Settled – Closed file must say whether it settled or closed without a monetary
+ * settlement; a transferred file is "Transferred out". The date defaults to today (Toronto), or stays as recorded. Files moved
+ * back to Active or Verify – Intake lose the outcome.
+ */
+function withOutcome(v: RowInput, cur?: { section: string; outcome: string; outcome_date: string }): RowInput {
+  const kept = (s: string) => (cur && cur.section === s && cur.outcome_date) || nyDate();
+  if (v.section === 'transferred') return { ...v, outcome: 'Transferred out', outcomeDate: v.outcomeDate || kept('transferred') };
+  if (v.section === 'closed') {
+    if (v.outcome !== 'Settled' && v.outcome !== 'Closed without monetary settlement') fail(400, 'Choose how the file closed: Settled, or Closed without monetary settlement.');
+    return { ...v, outcomeDate: v.outcomeDate || kept('closed') };
+  }
+  return { ...v, outcome: '', outcomeDate: '' };
+}
 
 /** Fees + tax − payments, or null when nothing has been recorded. */
 const outstanding = (r: Record<string, unknown>) =>
@@ -63,7 +81,7 @@ async function checkOwner(c: Parameters<typeof requireFirm>[0], v: RowInput, bef
 }
 
 fileChart.post('/', async c => {
-  const v = await body(c, rowInput);
+  const v = withOutcome(await body(c, rowInput));
   await checkOwner(c, v);
   const id = newId(), t = nowIso(), me = c.get('member').id;
   await c.env.DB.prepare(`INSERT INTO file_chart (id, ${COLS.map(([, col]) => col).join(', ')}, created_by, created_at, updated_by, updated_at)
@@ -73,10 +91,11 @@ fileChart.post('/', async c => {
 });
 
 fileChart.patch('/:id', async c => {
-  const v = await body(c, rowInput.extend({ rev }));
+  const raw = await body(c, rowInput.extend({ rev }));
   const db = c.env.DB, id = c.req.param('id');
-  const cur = await db.prepare('SELECT owner_id FROM file_chart WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  const cur = await db.prepare('SELECT owner_id, section, outcome, outcome_date FROM file_chart WHERE id = ?').bind(id).first<Record<string, unknown>>();
   if (!cur) fail(404, 'File not found.');
+  const v = { ...withOutcome(raw, cur as { section: string; outcome: string; outcome_date: string }), rev: raw.rev };
   await checkOwner(c, v, cur!.owner_id);
   const r = await db.prepare(`UPDATE file_chart SET ${COLS.map(([, col]) => `${col} = ?`).join(', ')}, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?`)
     .bind(...COLS.map(([k]) => v[k]), c.get('member').id, nowIso(), id, v.rev).run();
@@ -172,6 +191,8 @@ async function parseWorkbook(bytes: Uint8Array, members: { id: string; name: str
         discovery: raw.discovery, mediation: raw.mediation, pretrial: raw.pretrial, status: raw.status, nextAction: raw.nextAction,
         ownerId, nextDeadline: deadline, payer: raw.payer, currency: cur === 'USD' ? 'USD' : 'CAD', feesCents: fees, taxCents: tax, paymentsCents: payments,
         feeTerms: [raw.feeTerms, ...extra].filter(Boolean).join('; '), verification: /^verified$/i.test(raw.verification ?? '') ? 'Verified' : 'Review', boxLink, emailLink,
+        // Imported transferred files are "Transferred out" with no date: the spreadsheet doesn't say when, so they aren't counted.
+        outcome: section === 'transferred' ? 'Transferred out' : '',
       });
       if (!parsed.success) { notes.push(parsed.error.issues.map(x => `${x.path.join('.')} ${x.message}`).join('; ')); rows.push({ section, sheet, line: i + 1, v: null as never, notes }); continue; }
       rows.push({ section, sheet, line: i + 1, v: parsed.data, notes });

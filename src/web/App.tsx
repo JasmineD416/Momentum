@@ -11,6 +11,7 @@ import { Pncs, PncDetail } from './pages/Pncs';
 import { PhoneIcon, PhonePage, PhoneSettings } from './pages/Phone';
 import { FileChart } from './pages/FileChart';
 import { Counsel } from './pages/Counsel';
+import { PncDashboard } from './pages/PncDashboard';
 import { ClientExpenses } from './pages/Expenses';
 import { DivisionContacts } from './pages/Contacts';
 import { Folder } from './pages/Folder';
@@ -61,7 +62,7 @@ const NAV: NavGroup[] = [
     { path: 'fax-list/outbox', label: 'Outbox' }, { path: 'fax-list/failed', label: 'Failed' }, { path: 'fax-list/drafts', label: 'Drafts' }, { path: 'fax-contacts', label: 'Contacts' },
     { path: 'fax-reports', label: 'Reports', admin: true }, { path: 'fax-settings', label: 'Settings', admin: true },
   ] },
-  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'message-log', label: 'Message tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
+  { title: 'JD&Co Law Firm', division: 'jdco', items: [{ path: 'contacts/jdco', label: 'Contacts' }, { path: 'clients', label: 'Client directory' }, { path: 'pncs', label: 'PNC tracker' }, { path: 'pnc-dashboard', label: 'PNC dashboard' }, { path: 'message-log', label: 'Message tracker' }, { path: 'file-chart', label: 'File chart' }, { path: 'counsel', label: 'Lawyer directory' }, { path: 'expenses', label: 'Client expenses' }] },
   { title: 'Marketing Command Centre', division: 'marketing', items: [
     { heading: 'Oversight' }, { path: 'mc-dashboard', label: 'Executive dashboard' }, { path: 'mc-brands', label: 'Brand directory' }, { path: 'mc-matrix', label: 'Channel matrix' }, { path: 'mc-launches', label: 'Brand launch tracker' }, { path: 'mc-channels', label: 'Channel inventory' },
     { heading: 'Execution' }, { path: 'my-work', label: 'My work' }, { path: 'campaigns', label: 'Campaign manager' }, { path: 'mc-calendar', label: 'Content calendar' }, { path: 'mc-production', label: 'Content production' }, { path: 'approvals', label: 'Approval centre' },
@@ -133,6 +134,7 @@ function route(me: Me, parts: string[]): { active: string; page: ReactNode } {
     case 'message': return { active: 'message-log', page: <MessageLog openId={id} /> };
     case 'file-chart': return { active: 'file-chart', page: <FileChart /> };
     case 'counsel': return { active: 'counsel', page: <Counsel /> };
+    case 'pnc-dashboard': return { active: 'pnc-dashboard', page: <PncDashboard /> };
     case 'expenses': return { active: 'expenses', page: <ClientExpenses /> };
     case 'contacts': return { active: `contacts/${id}`, page: <DivisionContacts key={id} division={id} /> };
     case 'folder': return { active: `folder/${id}`, page: <Folder key={id} folderId={id} /> };
