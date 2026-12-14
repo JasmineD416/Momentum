@@ -137,9 +137,9 @@ export function BrandDirectory() {
             </div>
             <div className="tblwrap"><table className="mc-tree">
               <thead><tr><th className="num">No.</th><th>Name</th><th>Category</th><th>Status</th><th className="num">Channels</th><th>Notes</th></tr></thead>
-              <tbody>{rows.filter(r => !hidden(r)).map(b => (
+              <tbody>{rows.filter(r => !hidden(r)).map((b, i) => (
                 <tr key={b.id}>
-                  <td className="num"><strong className="rowno">{b.number ?? '—'}</strong></td>
+                  <td className="num"><strong className="rowno">{i + 1}</strong></td>
                   <td style={{ paddingLeft: 10 + b.depth * 22 }}>
                     {b.hasKids ? <button className="mc-tog" aria-expanded={open.has(b.id)} aria-label={`${open.has(b.id) ? 'Collapse' : 'Expand'} ${b.name}`}
                       onClick={() => setOpen(s => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; })}>{open.has(b.id) ? '▾' : '▸'}</button> : <span className="mc-tog-sp" />}
@@ -225,7 +225,7 @@ export function BrandDetail({ id }: { id: string }) {
           </section>
           <section className="card">
             <h3>Channels ({x.channels.length}) {x.canEditChannels && <button className="btn sm ghost" style={{ float: 'right' }} onClick={() => setModal('channel')}>Add channel</button>}</h3>
-            <DataTable rows={x.channels} rowKey={c => c.id} no={c => c.number} empty="No channels recorded for this brand yet." columns={[
+            <DataTable rows={x.channels} rowKey={c => c.id} sort={c => `${c.platform} ${chName(c)}`} empty="No channels recorded for this brand yet." columns={[
               { label: 'Platform', render: c => c.platform },
               { label: 'Account', render: c => <a href={href(`mc-channel/${c.id}`)}>{chName(c)}</a> },
               { label: 'Status', render: c => <ChannelFlags c={c} /> },
@@ -418,7 +418,7 @@ function ImportHistory({ refresh, onUndone }: { refresh: number; onUndone: () =>
     <section className="card">
       <h3>Imports</h3>
       <Loaded state={d}>{({ imports }) => (
-        <DataTable rows={imports} rowKey={r => r.id} no={r => r.number} empty="No imports yet." columns={[
+        <DataTable rows={imports} rowKey={r => r.id} empty="No imports yet." columns={[
           { label: 'When', render: r => fmtDateTime(r.createdAt) }, { label: 'File', render: r => r.fileName || '—' }, { label: 'By', render: r => r.createdByName },
           { label: 'Result', render: r => `${r.createdCount} new, ${r.linkedCount} linked, ${r.skippedCount} skipped` },
           { label: '', render: r => r.undoneAt ? <span className="muted">Undone {fmtDate(r.undoneAt.slice(0, 10))}{r.undoneByName ? ` by ${r.undoneByName}` : ''}</span> : <button className="btn sm ghost" onClick={() => setUndo(r)}>Undo</button> },
@@ -463,7 +463,7 @@ export function ChannelInventory() {
         const rows = channels.filter(c => (!platform || c.platform === platform) && (!status || c.status === status) && (!brand || c.brandIds.includes(brand))
           && (flag !== 'unverified' || c.unverified) && (flag !== 'shared' || c.shared) && (flag !== 'noowner' || !c.ownerId));
         return (
-          <DataTable rows={rows} rowKey={c => c.id} no={c => c.number} empty={channels.length ? 'No channels match these filters.' : 'No channels recorded yet. Add them one at a time or import your channel spreadsheet.'}
+          <DataTable rows={rows} rowKey={c => c.id} sort={c => `${c.platform} ${chName(c)}`} empty={channels.length ? 'No channels match these filters.' : 'No channels recorded yet. Add them one at a time or import your channel spreadsheet.'}
             search={{ placeholder: 'Search channels', text: c => [c.platform, c.accountName, c.handle, c.url, c.notes, ...c.brands.map(b => b.path)].join(' ') }}
             columns={[
               { label: 'Platform', render: c => c.platform },
@@ -530,9 +530,9 @@ export function ChannelMatrix() {
             </div>
             <div className="tblwrap"><table className="mc-matrix">
               <thead><tr><th className="num">No.</th><th>Brand</th>{platforms.map(p => <th key={p}>{p}</th>)}</tr></thead>
-              <tbody>{rows.filter(r => !hidden(r)).map(b => (
+              <tbody>{rows.filter(r => !hidden(r)).map((b, i) => (
                 <tr key={b.id}>
-                  <td className="num"><strong className="rowno">{b.number ?? '—'}</strong></td>
+                  <td className="num"><strong className="rowno">{i + 1}</strong></td>
                   <th scope="row" style={{ paddingLeft: 8 + b.depth * 18 }}>
                     {b.hasKids ? <button className="mc-tog" aria-expanded={open.has(b.id)} aria-label={`${open.has(b.id) ? 'Collapse' : 'Expand'} ${b.name}`}
                       onClick={() => setOpen(s => { const n = new Set(s); if (n.has(b.id)) n.delete(b.id); else n.add(b.id); return n; })}>{open.has(b.id) ? '▾' : '▸'}</button> : <span className="mc-tog-sp" />}

@@ -101,7 +101,7 @@ export function EmailForms() {
         actions={list.data?.canEdit ? <button className="btn primary" onClick={() => setEditing('new')}>New form</button> : undefined} />
       <EmailNav active="email-forms" />
       <Loaded state={list}>{x => (
-        <DataTable rows={x.forms} rowKey={f => f.id} no={f => f.number} empty="No sign-up forms yet."
+        <DataTable rows={x.forms} rowKey={f => f.id} sort={f => f.name} empty="No sign-up forms yet."
           columns={[
             { label: 'Form', render: f => <><button className="linkbtn" onClick={() => setOpen(f)}><strong>{f.name}</strong></button>{f.status !== 'Active' && <> <Pill cls="warn">{f.status}</Pill></>}<div className="muted">{nameOf(bs, f.brand)}</div></> },
             { label: 'Signed up', num: true, render: f => n(f.submittedCount) }, { label: 'Confirmed', num: true, render: f => n(f.confirmedCount) },

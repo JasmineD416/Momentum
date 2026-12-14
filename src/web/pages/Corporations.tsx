@@ -36,7 +36,7 @@ export function Corporations() {
         <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{n} Corps{list.data ? ` (${list.data.counts[id]})` : ''}</button>
       ))}</div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.corporations} rowKey={c => c.id} no={c => c.number}
+        <DataTable rows={d.corporations} rowKey={c => c.id} sort={c => c.name}
           empty={tab === 'active' ? 'No active corporations yet. Use Add corporation.' : tab === 'inactive' ? 'No inactive corporations. Move one here when its asset is sold.' : 'No closed corporations. Move one here once it’s shut down.'}
           search={{ placeholder: 'Search corporations', text: c => [c.name, c.businessNumber, c.licenceName, jurisdictionName(c.country, c.jurisdiction), c.description, c.assets, c.comments, c.statusNote].join(' ') }}
           columns={[
@@ -158,7 +158,7 @@ export function TaxFilings() {
               <div className="tile"><div className="k">Filed, waiting for assessment</div><div className="v">{d.filings.filter(f => f.status === 'Filed').length}</div></div>
             </div>
             <p><label className="chk"><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> Show filed, assessed and not-required returns</label></p>
-            <DataTable rows={rows} rowKey={f => f.id} no={f => f.number}
+            <DataTable rows={rows} rowKey={f => f.id} sort={f => f.corporationName}
               empty={d.filings.length ? 'Every return here is filed. Tick the box above to see them.' : 'No returns yet. Add your corporations with their fiscal year ends, then use Add this year’s returns.'}
               search={{ placeholder: 'Search filings', text: f => [f.corporationName, f.form, f.status, f.ownerName, f.preparer, f.confirmation, f.notes].join(' ') }}
               rowClass={f => (!TAX_DONE.includes(f.status) && effectiveDue(f) && effectiveDue(f) < d.today ? 'overdue' : '')}

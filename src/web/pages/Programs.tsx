@@ -25,7 +25,7 @@ export function Programs() {
         actions={<button className="btn primary" onClick={() => setEditing('new')}>Add program</button>} />
       <p className="warnbox">Never store passwords, MFA or recovery codes, or API keys here. Keep them in the password manager and add its link.</p>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.programs} rowKey={p => p.id} no={p => p.number} empty="No programs yet."
+        <DataTable rows={d.programs} rowKey={p => p.id} sort={p => p.provider} empty="No programs yet."
           search={{ placeholder: 'Search programs', text: p => [p.provider, p.purpose, p.brand, p.accountOwnerName, p.usersRoles, p.notes].join(' ') }}
           columns={[
             { label: 'Program', render: p => <><strong>{p.provider}</strong><div className="muted">{p.purpose}</div></> },

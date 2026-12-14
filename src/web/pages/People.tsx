@@ -24,7 +24,7 @@ export function People() {
       <PageHead title="People and access" sub="Who can use Momentum and which divisions each person sees." actions={<button className="btn primary" onClick={() => setEditing('new')}>Add staff member</button>} />
       <div className="infobox">Add each person with the Google account they sign in with. They sign in with Google; only people on this list (and switched on) can get in. Only Jasmine can give anyone access to a division (including Office) or manage administrators. Administrators can add people, but Jasmine decides what they see.</div>
       {!!removed.length && <label className="chk" style={{ marginBottom: 10 }}><input type="checkbox" checked={showRemoved} onChange={e => setShowRemoved(e.target.checked)} /> Show people removed from the team ({removed.length})</label>}
-      <DataTable rows={members.filter(m => showRemoved || !m.removedAt)} rowKey={m => m.id} no={m => m.number} empty="No members."
+      <DataTable rows={members.filter(m => showRemoved || !m.removedAt)} rowKey={m => m.id} sort={m => m.name} empty="No members."
         columns={[
           { label: 'Name', render: m => <><strong>{m.name}</strong>{m.codeName && <span className="muted"> · “{m.codeName}”</span>}{m.id === me.id && <span className="muted"> (you)</span>}<div className="muted">{m.email}</div></> },
           { label: 'Title', render: m => m.title || <span className="muted">Not added yet</span> },

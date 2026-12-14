@@ -88,7 +88,7 @@ export function Pncs() {
       <div className="tabs">{FILTERS.map(s => <button key={s} type="button" className={s === filter ? 'on' : ''} aria-pressed={s === filter} onClick={() => setFilter(s)}>{s}</button>)}</div>
       <UnmatchedCalls onCreated={() => list.reload()} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.pncs} rowKey={p => p.id} no={p => p.number} empty="No PNCs match." search={{ placeholder: 'Search PNCs', text: p => [p.name, p.email, p.phone, p.caseType, p.nextAction, methodText(p.data)].join(' ') }}
+        <DataTable rows={d.pncs} rowKey={p => p.id} sort={p => p.name} empty="No PNCs match." search={{ placeholder: 'Search PNCs', text: p => [p.name, p.email, p.phone, p.caseType, p.nextAction, methodText(p.data)].join(' ') }}
           rowClass={p => (p.followUp && p.followUp < today && !['Retained', 'Referred', 'Not retained', 'Closed'].includes(p.status) ? 'overdue' : '')}
           columns={[
             { label: 'Contacted us', render: p => p.data.firstContact || p.data.contactMethod ? <>{fmtDate(p.data.firstContact)}<div className="muted">{methodText(p.data) || '—'}</div></> : '—' },

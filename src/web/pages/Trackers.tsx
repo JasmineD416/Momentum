@@ -62,7 +62,7 @@ export function TaskTrackers() {
       <Loaded state={tasks}>{d => {
         const rows = d.tasks.filter(t => view === 'All' || (view === 'Completed' ? t.status === 'Completed' : t.status !== 'Completed'));
         return (
-          <DataTable rows={rows} rowKey={t => t.id} no={t => t.number} empty={view === 'Completed' ? 'Nothing completed yet.' : 'No open tasks.'}
+          <DataTable rows={rows} rowKey={t => t.id} empty={view === 'Completed' ? 'Nothing completed yet.' : 'No open tasks.'}
             search={{ placeholder: 'Search tasks', text: t => [t.title, t.brand, t.notes, t.status, t.addedByName ?? ''].join(' ') }}
             columns={[
               { label: 'Date', render: t => fmtDate(t.taskDate) },

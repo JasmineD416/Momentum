@@ -20,7 +20,7 @@ export function Folder({ folderId }: { folderId: string }) {
       <PageHead title={f.name} sub={`${f.area} · ${f.about}`} actions={<button className="btn primary" onClick={() => setEditing('new')}>Add item</button>} />
       <div className="infobox">Files stay in Box. Add each item with its Box link so the team can open it from here.</div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.items} rowKey={i => i.id} no={i => i.number} empty={`Nothing in ${f.name} yet. Select Add item to add the first one.`} search={{ placeholder: `Search ${f.name}`, text: i => [i.title, i.kind, i.notes].join(' ') }}
+        <DataTable rows={d.items} rowKey={i => i.id} sort={i => i.title} empty={`Nothing in ${f.name} yet. Select Add item to add the first one.`} search={{ placeholder: `Search ${f.name}`, text: i => [i.title, i.kind, i.notes].join(' ') }}
           columns={[
             { label: 'Item', render: i => <><strong>{i.title}</strong>{i.notes && <div className="muted">{i.notes}</div>}</> },
             { label: 'Type', render: i => <Pill>{i.kind}</Pill> }, { label: 'Status', render: i => <Status s={i.status} /> },

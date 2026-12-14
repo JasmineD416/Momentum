@@ -180,9 +180,9 @@ export function StudioTracker({ preset = '' }: { preset?: string }) {
             <th className="num pin0">No.</th>{th('series', 'Series / book', 'pin1')}{th('id', 'Edition ID', 'pin2')}{th('jur', 'Jurisdiction')}{th('edition', 'Ed.')}<th>MS</th>{th('status', 'Status')}{th('priority', 'Priority')}
             {th('owner', 'Action by')}{th('assigned', 'Assigned')}{th('due', 'Due')}{th('target', 'Target release')}<th>{prodName}’s feedback</th><th>{authorName}’s feedback</th>{th('tasks', 'Open tasks', 'num')}<th>Latest file</th>{th('activity', 'Last activity')}
           </tr></thead>
-          <tbody>{rows.map(e => (
+          <tbody>{rows.map((e, i) => (
             <tr key={e.id} className={overdue(e, today) ? 'overdue' : ''}>
-              <td className="num pin0" data-label="No."><strong className="rowno">{e.listNo ?? '—'}</strong></td>
+              <td className="num pin0" data-label="No."><strong className="rowno">{i + 1}</strong></td>
               <td className="pin1" data-label="Book"><Dot c={e.accent} /> <a className="name" href={href(`studio-book/${e.id}`)}>{e.title}</a><div className="muted">{e.seriesName ?? 'Standalone'} · {e.bookCode}</div></td>
               <td className="pin2" data-label="Edition ID"><a href={href(`studio-book/${e.id}`)}>{e.code}</a></td>
               <td data-label="Jurisdiction">{jurisdiction(e)}</td>

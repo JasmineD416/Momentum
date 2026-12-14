@@ -53,7 +53,7 @@ export function Clients() {
       <PageHead title="Client directory" sub="Search by name, contact details, birth date or file number. A client can have open and closed files at the same time."
         actions={<button className="btn primary" onClick={() => setAdding(true)}>Add client</button>} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.clients} rowKey={c => c.id} no={c => c.number} empty="No clients yet. Add one, or import them in Import records."
+        <DataTable rows={d.clients} rowKey={c => c.id} sort={c => clientName(c)} empty="No clients yet. Add one, or import them in Import records."
           search={{ placeholder: 'Search clients and file numbers', text: c => [c.lastName, c.firstName, c.email, c.phone, c.dob, c.address, ...c.files.map(f => f.fileNumber)].join(' ') }}
           columns={[
             { label: 'Client', render: c => <><a className="name" href={href(`client/${c.id}`)}>{clientName(c)}</a><div className="muted">{c.email}</div></> },

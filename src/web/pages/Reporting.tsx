@@ -268,7 +268,7 @@ export function AssetLibrary() {
         <select aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="current">Approved and draft</option><option value="Approved">Approved</option><option value="Draft">Needs approval</option><option value="Archived">Archived</option></select>
       </div>
       <Loaded state={d}>{({ assets }) => (
-        <DataTable rows={assets.filter(s => (!type || s.assetType === type) && (status === 'current' ? s.status !== 'Archived' : s.status === status))} rowKey={s => s.id} no={s => s.number} empty="No assets recorded."
+        <DataTable rows={assets.filter(s => (!type || s.assetType === type) && (status === 'current' ? s.status !== 'Archived' : s.status === status))} rowKey={s => s.id} sort={s => s.title} empty="No assets recorded."
           search={{ placeholder: 'Search assets', text: s => [s.title, s.assetType, s.usageRights, ...s.brands.map((b: J) => b.path)].join(' ') }}
           columns={[
             { label: 'Asset', render: s => <><button className="linkbtn" onClick={() => setOpen(s.id)}><b>{s.title}</b></button><div className="muted" style={{ fontSize: 12 }}>{s.assetType} · v{s.version}</div></> },
@@ -425,7 +425,7 @@ export function SpecialistTrackers() {
       <Loaded state={d}>{({ campaigns, counts }) => (
         <>
           <div className="tabs">{SPECIALIST_KINDS.map(k => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k} ({counts[k]})</button>)}</div>
-          <DataTable rows={campaigns.filter((x: J) => x.kind === kind)} rowKey={(x: J) => x.id} no={(x: J) => x.number} empty={`No ${kind.toLowerCase()} campaigns. Create a campaign of that type in the Campaign manager.`} columns={[
+          <DataTable rows={campaigns.filter((x: J) => x.kind === kind)} rowKey={(x: J) => x.id} sort={(x: J) => x.name} empty={`No ${kind.toLowerCase()} campaigns. Create a campaign of that type in the Campaign manager.`} columns={[
             { label: 'Campaign', render: (x: J) => <><a href={href(`campaign/${x.id}`)}><b>{x.name}</b></a><div className="muted" style={{ fontSize: 12 }}>{x.brands.join('; ')}</div></> },
             { label: 'Stage', render: (x: J) => <Stage s={x.stage} /> }, { label: 'Owner', render: (x: J) => x.ownerName },
             { label: 'Details', render: (x: J) => <span style={{ fontSize: 13 }}>{summary(x)}</span> },
@@ -548,7 +548,7 @@ export function Reports() {
       <PageHead title="Monthly reports" crumb={crumb} sub="Executive summary, brand scorecard, completed and delayed work, channel results, budget variance, risks, decisions and next month’s plan. Figures freeze when the report is submitted."
         actions={isEditor(me.data) && <button className="btn primary" onClick={() => setAdding(true)}>Start a report</button>} />
       <Loaded state={d}>{({ reports }) => (
-        <DataTable rows={reports} rowKey={r => r.id} no={r => r.number} empty="No reports yet." columns={[
+        <DataTable rows={reports} rowKey={r => r.id} empty="No reports yet." columns={[
           { label: 'Month', render: r => <a href={href(`mc-report/${r.id}`)}><b>{monthName(r.period)}</b></a> }, { label: 'Status', render: r => <Stage s={r.status} /> },
           { label: 'Figures as of', render: r => fmtDateTime(r.generatedAt) }, { label: 'Submitted', render: r => r.submittedAt ? fmtDate(r.submittedAt.slice(0, 10)) : '—' },
         ]} />

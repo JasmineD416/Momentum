@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, useMemo } from 'react';
 import { ApiError } from './api';
 import { parseCents } from './format';
 
@@ -81,21 +81,22 @@ export function DefList({ items }: { items: [string, ReactNode][] }) {
 /* ---------------- Tables with search ---------------- */
 export type Column<T> = { label: string; num?: boolean; render: (row: T, index: number) => ReactNode };
 /**
- * House rule (CLAUDE.md): every list starts with a No. column, and this table always draws it.
- * - Record lists pass `no` with the row's stored number (numbered 1, 2, 3 … in the order rows are added, kept in the database
- *   so it never changes when the list is sorted or searched). Searching "No. 12" or "12" finds it.
- * - Reports, logs and lists inside another record leave `no` out, and rows are counted as shown.
+ * House rule (CLAUDE.md): every list starts with a No. column, numbered 1, 2, 3 … down the rows as they are shown.
+ * - Record lists pass `sort` with the row's name and are listed alphabetically by it.
+ * - Logs and date lists (calls, faxes, expenses, reports …) and lists inside another record keep the order they arrive in.
  * - `no={false}` only where the page draws its own No. column (Accounts payable, whose number opens the bill).
  */
-export function DataTable<T>({ columns: cols, rows, empty, search, rowClass, rowKey, foot, no }: {
+const ABC = new Intl.Collator('en-CA', { numeric: true, sensitivity: 'base' });
+export const byName = <T,>(rows: T[], key: (row: T) => string | null | undefined) =>
+  [...rows].sort((a, b) => { const x = (key(a) ?? '').trim(), y = (key(b) ?? '').trim(); return !x !== !y ? (x ? -1 : 1) : ABC.compare(x, y); });
+export function DataTable<T>({ columns: cols, rows: given, empty, search, rowClass, rowKey, foot, no, sort }: {
   columns: Column<T>[]; rows: T[]; empty: ReactNode; search?: { placeholder: string; text: (row: T) => string }; rowClass?: (row: T) => string; rowKey: (row: T) => string; foot?: ReactNode;
-  no?: ((row: T) => number | null | undefined) | false;
+  no?: false; sort?: (row: T) => string | null | undefined;
 }) {
   const [q, setQ] = useState('');
-  const columns: Column<T>[] = no === false ? cols : [{ label: 'No.', num: true, render: (r, i) => <strong className="rowno">{no ? no(r) ?? '—' : i + 1}</strong> }, ...cols];
-  const needle = q.trim().toLowerCase().replace(/^no\.?\s*/, '');
-  const hit = (r: T) => (search ? search.text(r).toLowerCase().includes(q.trim().toLowerCase()) : false) || (!!no && !!needle && String(no(r) ?? '') === needle);
-  const shown = search && q.trim() ? rows.filter(hit) : rows;
+  const rows = useMemo(() => (sort ? byName(given, sort) : given), [given, sort]);
+  const columns: Column<T>[] = no === false ? cols : [{ label: 'No.', num: true, render: (_r, i) => <strong className="rowno">{i + 1}</strong> }, ...cols];
+  const shown = search && q.trim() ? rows.filter(r => search.text(r).toLowerCase().includes(q.trim().toLowerCase())) : rows;
   return (
     <>
       {search && <div className="toolbar"><input type="search" placeholder={search.placeholder} aria-label={search.placeholder} value={q} onChange={e => setQ(e.target.value)} /></div>}

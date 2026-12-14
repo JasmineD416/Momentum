@@ -117,7 +117,7 @@ export function MarketingContacts() {
         <label className="chk"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Show archived</label>
       </div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.contacts.filter(c => (showArchived || c.status !== 'Archived') && (!brand || c.brands.includes(brand)))} rowKey={c => c.id} no={c => c.number}
+        <DataTable rows={d.contacts.filter(c => (showArchived || c.status !== 'Archived') && (!brand || c.brands.includes(brand)))} rowKey={c => c.id} sort={c => c.name}
           empty="No marketing contacts yet. Select Add contact to create the first one."
           search={{ placeholder: 'Search name, email, company', text: c => [c.name, c.email, c.companyName, c.role, c.phone, c.notes, c.source].join(' ') }}
           columns={[
@@ -178,7 +178,7 @@ export function Companies() {
         actions={<button className="btn primary" onClick={() => setEditing('new')}>Add company</button>} />
       <label className="chk" style={{ marginBottom: 10 }}><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Show archived</label>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.companies.filter(c => showArchived || c.status !== 'Archived')} rowKey={c => c.id} no={c => c.number} empty="No companies yet."
+        <DataTable rows={d.companies.filter(c => showArchived || c.status !== 'Archived')} rowKey={c => c.id} sort={c => c.name} empty="No companies yet."
           search={{ placeholder: 'Search companies', text: c => [c.name, c.industry, c.notes, c.brands.join(' ')].join(' ') }}
           columns={[
             { label: 'Company', render: c => <><strong>{c.name}</strong>{c.website && <div><Ext href={c.website}>Website</Ext></div>}</> },

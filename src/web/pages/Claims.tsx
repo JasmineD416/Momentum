@@ -55,7 +55,7 @@ export function ExpenseClaims() {
       <Loaded state={list}>{d => {
         const rows = d.claims.filter(c => view === 'All' ? true : view === 'To review' ? c.status === 'Submitted' && c.canReview : c.memberId === me.id);
         return (
-          <DataTable rows={rows} rowKey={c => c.id} no={c => c.number} empty={view === 'To review' ? 'Nothing is waiting for review.' : 'No expense claims yet.'}
+          <DataTable rows={rows} rowKey={c => c.id} empty={view === 'To review' ? 'Nothing is waiting for review.' : 'No expense claims yet.'}
             search={{ placeholder: 'Search company, description, person', text: c => [c.company, c.description, c.notes, c.memberName, divisionName(c.division)].join(' ') }}
             columns={[
               { label: 'Date', render: c => fmtDate(c.chargeDate) },

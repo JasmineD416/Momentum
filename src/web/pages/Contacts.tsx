@@ -18,7 +18,6 @@ export function DivisionContacts({ division }: { division: string }) {
   /** Properties contacts (service providers, trades, utilities and so on) are found by city, so it gets its own bold column. */
   const withCity = division === 'properties';
   /** JD (EA Access) lists its contacts in No. order; the other divisions list them by name. */
-  const numbered = division === 'ea';
   // Properties contacts are tagged with the properties they work on (current ones first, sold ones marked).
   const props = useLoad(() => (withCity ? api.get<{ properties: PropertyLite[] }>('/api/properties') : Promise.resolve({ properties: [] as PropertyLite[] })), [withCity]);
   const allProps = [...(props.data?.properties ?? [])].sort((a, b) => Number(a.status !== 'Active') - Number(b.status !== 'Active') || a.name.localeCompare(b.name));
@@ -30,7 +29,7 @@ export function DivisionContacts({ division }: { division: string }) {
     <>
       <PageHead title={`${name} contacts`} sub={sub} actions={<button className="btn primary" onClick={() => { confirmed.current = false; setEditing('new'); }}>Add contact</button>} />
       <Loaded state={list}>{d => {
-        const rows = (numbered ? [...d.contacts].sort((a, b) => (a.number ?? 1e9) - (b.number ?? 1e9)) : d.contacts).filter(c => (showArchived || c.status !== 'Archived') && (!forProperty || (c.propertyIds ?? []).includes(forProperty)));
+        const rows = d.contacts.filter(c => (showArchived || c.status !== 'Archived') && (!forProperty || (c.propertyIds ?? []).includes(forProperty)));
         return (
           <>
             <div className="toolbar">
@@ -38,7 +37,7 @@ export function DivisionContacts({ division }: { division: string }) {
               {withCity && !!allProps.length && <select value={forProperty} onChange={e => setForProperty(e.target.value)} aria-label="Show contacts for a property">
                 <option value="">All properties</option>{propOptions.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
             </div>
-            <DataTable rows={rows} rowKey={c => c.id} no={c => c.number} empty={`No ${name} contacts yet. Select Add contact to create the first one.`}
+            <DataTable rows={rows} rowKey={c => c.id} sort={c => c.name} empty={`No ${name} contacts yet. Select Add contact to create the first one.`}
               search={{ placeholder: withCity ? 'Search name, city, company, service' : 'Search name, email, organization', text: c => [c.name, c.email, c.organization, c.role, c.phone, c.city, c.notes, ...propNames(c)].join(' ') }}
               columns={[
                 { label: 'Name', render: c => <><strong>{c.name}</strong><div className="muted">{c.email}</div></> },

@@ -86,7 +86,7 @@ export function Opportunities() {
                 <div className="muted" style={{ fontSize: 12 }}>Weighted {money(d.totals[cur]?.weightedCents, cur)} · {d.totals[cur]?.count ?? 0} open</div></div>
             ))}
           </div>
-          <DataTable rows={d.opportunities} rowKey={o => o.id} no={o => o.number} empty="No opportunities here yet."
+          <DataTable rows={d.opportunities} rowKey={o => o.id} sort={o => o.title} empty="No opportunities here yet."
             search={{ placeholder: 'Search opportunities', text: o => [o.title, o.contactName, o.companyName, o.ownerName, o.notes, o.brand].join(' ') }}
             columns={[
               { label: 'Opportunity', render: o => <><strong>{o.title}</strong><div className="muted">{o.contactId ? <a href={href(`mk-contact/${o.contactId}`)}>{o.contactName}</a> : null}{o.contactName && o.companyName ? ' · ' : ''}{o.companyName}</div></> },

@@ -13,7 +13,7 @@ export function Counsel() {
     <>
       <PageHead title="Lawyer directory" sub="Responsible and receiving lawyers." actions={<button className="btn primary" onClick={() => setEditing('new')}>Add lawyer</button>} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.counsel} rowKey={l => l.id} no={l => l.number} empty="No lawyers yet." search={{ placeholder: 'Search lawyers', text: l => [l.name, l.firm, l.practice, l.jurisdictions].join(' ') }}
+        <DataTable rows={d.counsel} rowKey={l => l.id} sort={l => l.name} empty="No lawyers yet." search={{ placeholder: 'Search lawyers', text: l => [l.name, l.firm, l.practice, l.jurisdictions].join(' ') }}
           columns={[
             { label: 'Lawyer', render: l => <><strong>{l.name}</strong><div className="muted">{l.firm}</div></> },
             { label: 'Contact', render: l => <div className="stack"><span>{l.email}</span><span>{l.phone}</span></div> },

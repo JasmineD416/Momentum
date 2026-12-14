@@ -98,7 +98,7 @@ const Tile = ({ k, v, to, tone = '' }: { k: string; v: ReactNode; to: string; to
 
 function FaxTable({ rows, empty, search = true }: { rows: FaxRow[]; empty: ReactNode; search?: boolean }) {
   return (
-    <DataTable rows={rows} rowKey={f => f.id} no={f => f.number} empty={empty} rowClass={f => (f.direction === 'in' && !f.readAt ? 'unread' : '')}
+    <DataTable rows={rows} rowKey={f => f.id} empty={empty} rowClass={f => (f.direction === 'in' && !f.readAt ? 'unread' : '')}
       search={search ? { placeholder: 'Search reference, organization, subject, number or file', text: f => [ref(f.refNo), f.organization, f.subject, f.attention, f.fromNumber, f.toNumber, faxNumber(party(f)), f.fileNumber ?? '', f.senderName ?? '', f.assignedName ?? '', f.status].join(' ') } : undefined}
       columns={[
         { label: 'Ref.', render: f => <a className="name" href={href(f.status === 'Draft' ? `fax-send/${f.id}` : `fax/${f.id}`)}>{ref(f.refNo)}</a> },
@@ -429,7 +429,7 @@ export function FaxDetail({ id }: { id: string }) {
           </div>
 
           {out && <section className="card"><h3>Transmission attempts</h3>
-            <DataTable rows={attempts} rowKey={a => a.id} no={a => a.attempt} empty="Not submitted yet." columns={[
+            <DataTable rows={attempts} rowKey={a => a.id} empty="Not submitted yet." columns={[
               { label: 'Requested by', render: a => a.requestedName ?? <span className="muted">Automatic retry</span> },
               { label: 'Submitted', render: a => fmtToronto(a.submittedAt) }, { label: 'Started', render: a => fmtToronto(a.startedAt) }, { label: 'Ended', render: a => fmtToronto(a.completedAt) },
               { label: 'Pages', num: true, render: a => a.pagesSent ?? '—' }, { label: 'Duration', render: a => (a.durationSecs !== null ? `${a.durationSecs}s` : '—') },
@@ -513,7 +513,7 @@ export function FaxContacts() {
       <Loaded state={list}>{d => (
         <>
           <div className="tabs"><button className={!cat ? 'on' : ''} onClick={() => setCat('')}>All</button>{d.categories.map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>
-          <DataTable rows={d.contacts.filter(c => !cat || c.category === cat)} rowKey={c => c.id} no={c => c.number} empty="No contacts yet."
+          <DataTable rows={d.contacts.filter(c => !cat || c.category === cat)} rowKey={c => c.id} sort={c => c.organization} empty="No contacts yet."
             search={{ placeholder: 'Search organization, person, number or notes', text: c => [c.organization, c.contact, c.department, c.fax, faxNumber(c.fax), c.altFax, c.phone, c.email, c.category, c.jurisdiction, c.notes].join(' ') }}
             columns={[
               { label: 'Organization', render: c => <><strong>{c.organization}</strong>{c.department && <div className="muted">{c.department}</div>}</> },
@@ -689,7 +689,7 @@ export function FaxSettings() {
         <>
           <section className="card"><h3>Audit trail <span className={`pill ${a.chain.ok ? 'ok' : 'bad'}`}>{a.chain.ok ? `Intact · ${a.chain.entries} entries checked` : `Broken at entry ${a.chain.brokenAt}`}</span></h3>
             <p className="muted" style={{ marginTop: 0 }}>Every fax action is recorded here and can’t be edited or deleted. Each entry is sealed to the one before it, so any tampering shows as “Broken”.</p>
-            <DataTable rows={a.log} rowKey={l => String(l.seq)} no={l => l.seq} empty="Nothing yet." search={{ placeholder: 'Search the audit trail', text: l => [l.action, l.detail, l.actorName ?? '', l.refNo ? ref(l.refNo) : ''].join(' ') }} columns={[
+            <DataTable rows={a.log} rowKey={l => String(l.seq)} empty="Nothing yet." search={{ placeholder: 'Search the audit trail', text: l => [l.action, l.detail, l.actorName ?? '', l.refNo ? ref(l.refNo) : ''].join(' ') }} columns={[
               { label: 'When (Toronto)', render: l => fmtToronto(l.at) }, { label: 'Who', render: l => l.actorName ?? <span className="muted">Momentum</span> },
               { label: 'Fax', render: l => (l.faxId && l.refNo ? <a href={href(`fax/${l.faxId}`)}>{ref(l.refNo)}</a> : '—') }, { label: 'Action', render: l => <strong>{l.action}</strong> }, { label: 'Detail', render: l => <span className="muted">{l.detail}</span> },
             ]} /></section>

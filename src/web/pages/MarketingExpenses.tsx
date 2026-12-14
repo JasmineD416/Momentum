@@ -61,7 +61,7 @@ export function MarketingExpenses() {
               {curs.map(c => <div className="tile" key={c}><div className="k">{label} · {c} incl. HST</div><div className="v small">{money(d.totals[c]?.totalCents, c)}</div></div>)}
               <div className="tile"><div className="k">Unpaid</div><div className="v">{d.expenses.filter(e => e.state === 'Recorded' && e.payStatus === 'Unpaid').length}</div></div>
             </div>
-            <DataTable rows={d.expenses} rowKey={e => e.id} no={e => e.number} empty="No expenses for these filters." rowClass={e => (e.state === 'Voided' ? 'voided' : '')}
+            <DataTable rows={d.expenses} rowKey={e => e.id} empty="No expenses for these filters." rowClass={e => (e.state === 'Voided' ? 'voided' : '')}
               foot={d.expenses.length ? <tfoot>{curs.map(c => <tr key={c}><td colSpan={5}>Recorded total, {c}</td><td className="num">{money(d.totals[c]?.amountCents, c)}</td><td className="num">{money(d.totals[c]?.hstCents, c)}</td><td className="num">{money(d.totals[c]?.totalCents, c)}</td><td colSpan={3} /></tr>)}</tfoot> : undefined}
               columns={[
                 { label: 'Date', render: e => fmtDate(e.date) },

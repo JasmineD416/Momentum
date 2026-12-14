@@ -41,7 +41,7 @@ export function MessageLog({ openId }: { openId?: string }) {
         </button>
       ))}</div>
       <Loaded state={list}>{d => (
-        <DataTable rows={d.messages} rowKey={x => x.id} no={x => x.number}
+        <DataTable rows={d.messages} rowKey={x => x.id}
           empty={view === 'done' ? 'No answered messages yet.' : view === 'mine' ? 'Nothing waiting for you.' : 'No open messages.'}
           search={{ placeholder: 'Search messages', text: x => [x.fromName, x.organization, x.fromType, x.phone, x.email, x.regarding, x.message, x.forName, x.channel, x.responseNotes].join(' ') }}
           rowClass={x => (OPEN.includes(x.status) && x.respondBy && x.respondBy < today ? 'overdue' : '')}

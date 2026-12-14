@@ -129,7 +129,7 @@ export function EmailSegments({ brand: initial }: { brand?: string }) {
       <EmailNav active="email-segments" />
       <Loaded state={brands}>{bs => bs.brands.length ? <div className="toolbar"><BrandSelect brands={bs.brands} value={b} onChange={setBrand} /></div> : <Empty>You don’t have access to any brand’s list.</Empty>}</Loaded>
       <Loaded state={list}>{x => (
-        <DataTable rows={x.segments} rowKey={s => s.id} no={s => s.number} empty="No segments yet."
+        <DataTable rows={x.segments} rowKey={s => s.id} sort={s => s.name} empty="No segments yet."
           columns={[
             { label: 'Segment', render: s => <><button className="linkbtn" onClick={() => setEditing(s)}><strong>{s.name}</strong></button><div className="muted">{describe(s.rules, names)}</div></> },
             { label: 'Updated', render: s => <>{fmtDateTime(s.updatedAt)}<div className="muted">{s.createdByName}</div></> },
@@ -197,7 +197,7 @@ export function EmailTemplates({ open }: { open?: string }) {
         actions={<button className="btn primary" onClick={() => setCreating(true)}>New template</button>} />
       <EmailNav active="email-templates" />
       <Loaded state={list}>{x => (
-        <DataTable rows={x.templates} rowKey={t => t.id} no={t => t.number} empty="No templates yet."
+        <DataTable rows={x.templates} rowKey={t => t.id} sort={t => t.name} empty="No templates yet."
           columns={[
             { label: 'Template', render: t => <button className="linkbtn" onClick={() => go(`email-template/${t.id}`)}><strong>{t.name}</strong></button> },
             { label: 'Brand', render: t => (t.brand ? nameOf(bs, t.brand) : <Pill>Shared</Pill>) },

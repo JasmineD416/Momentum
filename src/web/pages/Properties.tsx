@@ -87,7 +87,7 @@ export function Properties({ former = false }: { former?: boolean }) {
           : 'Each property with its ownership, purchase and sale, manager, mortgage and insurance, plus its tenants. When one is sold, edit it and tick Sold to move it to Former. Service providers and other people are in Properties › Contacts.'}
         actions={!former && <button className="btn primary" onClick={() => setAdding(true)}>Add property</button>} />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.properties.filter(p => isFormer(p) === former)} rowKey={p => p.id} no={p => p.number}
+        <DataTable rows={d.properties.filter(p => isFormer(p) === former)} rowKey={p => p.id} sort={p => p.name}
           empty={former ? 'No sold properties yet.' : 'No current properties. Select Add property to create one.'}
           search={{ placeholder: 'Search name, address, owner, manager', text: p => [p.name, p.address, p.ownership, p.pmName, p.mortgageCompany, p.insurer].join(' ') }}
           columns={[
@@ -162,7 +162,7 @@ export function PropertyDetail({ id }: { id: string }) {
 
         <section className="card">
           <h3>Tenants <button className="btn sm primary" onClick={() => setTenant('new')}>Add tenant</button></h3>
-          <DataTable rows={tenants.filter(t => showFormer || t.status === 'Current')} rowKey={t => t.id} no={t => t.number} empty="No tenants recorded for this property."
+          <DataTable rows={tenants.filter(t => showFormer || t.status === 'Current')} rowKey={t => t.id} sort={t => t.name} empty="No tenants recorded for this property."
             columns={[
               { label: 'Tenant', render: t => <><strong>{t.name}</strong>{t.unit && <div className="muted">Unit {t.unit}</div>}</> },
               { label: 'Contact', render: t => <>{mail(t.email) || '—'}<div className="muted">{tel(t.phone)}</div></> },
@@ -177,7 +177,7 @@ export function PropertyDetail({ id }: { id: string }) {
 
         <section className="card">
           <h3>Service providers <a className="btn sm" href={href('contacts/properties')}>Properties contacts</a></h3>
-          <DataTable rows={contacts} rowKey={x => x.id} no={x => x.number} empty="No contacts are linked to this property yet. In Properties › Contacts, edit a contact and tick this property under Properties."
+          <DataTable rows={contacts} rowKey={x => x.id} sort={x => x.name} empty="No contacts are linked to this property yet. In Properties › Contacts, edit a contact and tick this property under Properties."
             columns={[
               { label: 'Name', render: x => <><strong>{x.name}</strong>{x.status === 'Archived' && <span className="muted"> · archived</span>}<div className="muted">{x.organization}</div></> },
               { label: 'Service', render: x => x.role || '—' },

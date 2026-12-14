@@ -48,7 +48,7 @@ export function Mailings() {
         actions={bs.length ? <button className="btn primary" onClick={() => setCreating(true)}>New mailing</button> : undefined} />
       <EmailNav active="mailings" />
       <Loaded state={list}>{d => (
-        <DataTable rows={d.mailings} rowKey={m => m.id} no={m => m.number} empty="No mailings yet."
+        <DataTable rows={d.mailings} rowKey={m => m.id} sort={m => m.name} empty="No mailings yet."
           search={{ placeholder: 'Search mailings', text: m => [m.name, m.subject, nameOf(bs, m.brand)].join(' ') }}
           columns={[
             { label: 'Mailing', render: m => <><a href={href(`mailing/${m.id}`)}><strong>{m.name}</strong></a><div className="muted">{m.subject || 'No subject yet'}</div></> },

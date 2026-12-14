@@ -60,7 +60,7 @@ export function Settlements() {
               <div className="tile"><div className="k">{settlement ? 'Files settled' : 'Files referred'}, {x.year}</div><div className="v">{x.rows.length}</div></div>
             </div>
             <section className="card">
-              <DataTable rows={x.rows} rowKey={r => r.id} no={r => r.number}
+              <DataTable rows={x.rows} rowKey={r => r.id} sort={r => r.clientMatter}
                 empty={settlement ? <>No settled files in {x.year} yet. Mark a file <strong>Settled</strong> in the <a href={href('file-chart')}>File chart</a> and it appears here.</>
                   : <>No PNCs referred out in {x.year} yet. A PNC marked Referred in the <a href={href('pncs')}>PNC tracker</a> appears here.</>}
                 search={{ placeholder: 'Search client, file number, payor', text: r => [r.clientMatter, r.fileNumber, r.referredTo, ...r.payments.map(p => `${p.payor} ${p.reference}`)].join(' ') }}
@@ -153,7 +153,7 @@ function Editor({ row, methods, onClose, onSaved }: { row: Row; methods: string[
     <Modal title={`${settlement ? 'Settlement' : 'Referral fee'}: ${row.clientMatter}`} onClose={onClose} footer={null}>
       <form onSubmit={save} noValidate>
         <p className="muted" style={{ marginTop: 0 }}>
-          No. {row.number} · {settlement ? `Settled ${fmtDate(row.settledOn)}${row.fileNumber ? ` · File ${row.fileNumber}` : ''}` : `Referred ${fmtDate(row.settledOn)}${row.referredTo ? ` to ${row.referredTo}` : ''}`}
+          {settlement ? `Settled ${fmtDate(row.settledOn)}${row.fileNumber ? ` · File ${row.fileNumber}` : ''}` : `Referred ${fmtDate(row.settledOn)}${row.referredTo ? ` to ${row.referredTo}` : ''}`}
         </p>
         <div className="fgrid">
           <div className="field"><label htmlFor="s-cur">Currency</label><select id="s-cur" value={f.currency} onChange={e => setF({ ...f, currency: e.target.value })}><option>CAD</option><option>USD</option></select></div>

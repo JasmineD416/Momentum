@@ -142,7 +142,7 @@ export function FileChart() {
             <div className="tile"><div className="k">Fees + tax outstanding</div><div className="v small">{money(d.owing.CAD)}{d.owing.USD ? <div>{money(d.owing.USD, 'USD')}</div> : null}</div></div>
           </div>
           <div className="tabs">{[...SECTIONS, ['all', 'All'] as const].map(([id, n]) => <button key={id} type="button" className={id === section ? 'on' : ''} aria-pressed={id === section} onClick={() => setSection(id)}>{n}</button>)}</div>
-          <DataTable rows={d.rows} rowKey={r => r.id} no={r => r.number} empty={d.counts.active + d.counts.closed + d.counts.transferred + d.counts.intake ? 'No files in this section.' : admin ? 'The chart is empty. Use Import from Excel to bring in the existing chart, or Add file.' : 'The chart is empty.'}
+          <DataTable rows={d.rows} rowKey={r => r.id} sort={r => r.clientMatter} empty={d.counts.active + d.counts.closed + d.counts.transferred + d.counts.intake ? 'No files in this section.' : admin ? 'The chart is empty. Use Import from Excel to bring in the existing chart, or Add file.' : 'The chart is empty.'}
             search={{ placeholder: 'Search the chart', text: r => [r.clientMatter, r.fileNumber, r.fileType, r.referral, r.status, r.nextAction, r.payer, r.ownerName].join(' ') }}
             rowClass={r => (r.nextDeadline && r.nextDeadline < today && r.section !== 'closed' ? 'overdue' : '')}
             columns={[

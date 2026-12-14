@@ -74,7 +74,7 @@ export function EmailAutomations() {
         sub="Welcome series, follow-ups and reminders that run by themselves. Every email still goes through the consent checks, the daily limit and the frequency cap, and each automation is approved like a mailing." />
       <EmailNav active="email-automations" />
       <Loaded state={list}>{x => (
-        <DataTable rows={x.automations} rowKey={a => a.id} no={a => a.number} empty="No automations yet."
+        <DataTable rows={x.automations} rowKey={a => a.id} sort={a => a.name} empty="No automations yet."
           columns={[
             { label: 'Automation', render: a => <><a href={href(`email-automation/${a.id}`)}><strong>{a.name}</strong></a><div className="muted">{nameOf(bs, a.brand)} · {triggerText(a.trigger)}</div></> },
             { label: 'Status', render: a => <><Status s={a.status} />{a.status !== 'Active' && <div className="muted">{a.approvalStatus}</div>}{a.pauseReason && a.status === 'Paused' && <div className="muted" style={{ fontSize: 12 }}>{a.pauseReason}</div>}</> },
@@ -318,7 +318,7 @@ export function EmailReplies() {
         {(['New', 'Handled'] as const).map(s => <button key={s} className={`btn sm${s === status ? ' primary' : ' ghost'}`} onClick={() => setStatus(s)}>{s === 'New' ? 'To handle' : 'Handled'}</button>)}
       </div>
       <Loaded state={list}>{x => (
-        <DataTable rows={x.replies} rowKey={r => r.id} no={r => r.number} empty={status === 'New' ? 'Nothing to handle.' : 'None yet.'} search={{ placeholder: 'Find a reply', text: r => `${r.fromEmail} ${r.fromName} ${r.subject}` }}
+        <DataTable rows={x.replies} rowKey={r => r.id} empty={status === 'New' ? 'Nothing to handle.' : 'None yet.'} search={{ placeholder: 'Find a reply', text: r => `${r.fromEmail} ${r.fromName} ${r.subject}` }}
           columns={[
             { label: 'From', render: r => <><button className="linkbtn" onClick={() => setOpen(r)}><strong>{r.fromName || r.fromEmail}</strong></button>{r.fromName && <div className="muted">{r.fromEmail}</div>}</> },
             { label: 'Subject', render: r => <>{r.subject || <span className="muted">(no subject)</span>}<div className="muted" style={{ fontSize: 12 }}>{r.body.slice(0, 120)}</div></> },
