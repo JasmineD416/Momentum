@@ -37,6 +37,9 @@ export function weekStart(day: string) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Full-year columns start with 2026; earlier years (2024, 2025) aren't shown. */
+const FIRST_YEAR = '2026';
+
 pncDashboard.get('/', async c => {
   const db = c.env.DB;
   const today = c.req.query('today') && c.env.ENVIRONMENT !== 'production' && isDate(c.req.query('today')) ? c.req.query('today')! : nyDate();
@@ -58,7 +61,7 @@ pncDashboard.get('/', async c => {
   for (const f of files) if (fileKey[f.outcome] && isDate(f.outcome_date)) events.push({ key: fileKey[f.outcome], day: f.outcome_date });
 
   const year = today.slice(0, 4), month = today.slice(0, 7), week = weekStart(today);
-  const pastYears = [...new Set(events.map(e => e.day.slice(0, 4)).filter(y => /^\d{4}$/.test(y) && y < year))].sort().reverse();
+  const pastYears = [...new Set(events.map(e => e.day.slice(0, 4)).filter(y => /^\d{4}$/.test(y) && y >= FIRST_YEAR && y < year))].sort().reverse();
   const rows = MEASURES.map(m => {
     const days = events.filter(e => e.key === m.key && e.day && e.day <= today).map(e => e.day);
     return {

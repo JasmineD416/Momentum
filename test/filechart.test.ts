@@ -9,6 +9,7 @@ const OWNER = 'owner@example.test';
 const STAFF = 'fc-sam@example.test';
 const MEMBER = 'fc-mo@example.test';
 const OUTSIDER = 'fc-nofirm@example.test';
+const CLERK = 'fc-lee@example.test';
 type Json = Record<string, any>;
 const ids: Record<string, string> = {};
 
@@ -65,8 +66,9 @@ const workbook = () => makeXlsx({
 
 beforeAll(async () => {
   ids[OWNER] = (await call(OWNER, 'GET', '/api/me')).data.member.id;
-  for (const [email, name, role, divisions] of [[STAFF, 'Sam Sample', 'Administrator', ['jdco']], [MEMBER, 'Mo Sample', 'Member', ['jdco']], [OUTSIDER, 'Nia Sample', 'Member', []]] as const) {
-    const r = await call(OWNER, 'POST', '/api/members', { name, email, role, divisions });
+  // Sam and Mo are lawyers (only lawyers own files); Nia is neither a lawyer nor in JD Law; Lee is in JD Law but not a lawyer.
+  for (const [email, name, role, divisions, lawyer] of [[STAFF, 'Sam Sample', 'Administrator', ['jdco'], true], [MEMBER, 'Mo Sample', 'Member', ['jdco'], true], [OUTSIDER, 'Nia Sample', 'Member', [], false], [CLERK, 'Lee Sample', 'Member', ['jdco'], false]] as const) {
+    const r = await call(OWNER, 'POST', '/api/members', { name, email, role, divisions, lawyer });
     expect(r.status).toBe(201);
     ids[email] = r.data.id;
   }
@@ -117,6 +119,11 @@ describe('File chart', () => {
   it('adds, edits with a revision check, moves between sections, and exports', async () => {
     const base = { section: 'intake', clientMatter: 'New, Fay', fileType: 'MVA', ownerId: ids[MEMBER], nextDeadline: '2026-01-15', feesCents: 10000, taxCents: 1300, paymentsCents: null };
     expect((await call(MEMBER, 'POST', '/api/file-chart', { ...base, ownerId: ids[OUTSIDER] })).status).toBe(400);
+    const notLawyer = await call(MEMBER, 'POST', '/api/file-chart', { ...base, ownerId: ids[CLERK] });
+    expect([notLawyer.status, notLawyer.data.error]).toEqual([400, 'Choose a lawyer as the file owner.']);
+    // Only Jasmine marks someone as a lawyer; Jasmine (the Owner) can own files.
+    expect((await call(STAFF, 'POST', '/api/members', { name: 'Zed Sample', email: 'fc-zed@example.test', role: 'Member', divisions: [], lawyer: true })).status).toBe(403);
+    expect((await call(MEMBER, 'POST', '/api/file-chart', { ...base, clientMatter: 'ZZTEST Owner file', ownerId: ids[OWNER] })).status).toBe(201);
     expect((await call(MEMBER, 'POST', '/api/file-chart', { ...base, boxLink: 'http://insecure.example' })).status).toBe(400);
     const id = (await call(MEMBER, 'POST', '/api/file-chart', base)).data.id;
     let row = (await call(MEMBER, 'GET', '/api/file-chart?section=intake')).data.rows.find((r: Json) => r.id === id);

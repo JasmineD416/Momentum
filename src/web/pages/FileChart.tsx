@@ -26,8 +26,9 @@ function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: Secti
   const { members, me } = useSession();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
-  const staff = memberOptions(members, 'jdco');
-  if (row?.ownerId && !staff.some(([id]) => id === row.ownerId)) staff.push([row.ownerId, `${row.ownerName ?? 'Former staff'} (access off)`]);
+  // Only lawyers own files (People › Edit › Lawyer).
+  const staff = memberOptions(members.filter(m => m.lawyer), 'jdco');
+  if (row?.ownerId && !staff.some(([id]) => id === row.ownerId)) staff.push([row.ownerId, `${row.ownerName ?? 'Former staff'} (not a lawyer)`]);
   const fields: Field[] = [
     { k: 'h1', l: 'File', t: 'h' },
     { k: 'clientMatter', l: 'Client / matter', req: true, full: true, help: 'Last name, first name, as in the chart.' },
@@ -37,11 +38,11 @@ function RowForm({ row, section, onClose, onSaved }: { row?: Row; section: Secti
     { k: 'fileType', l: 'File type' }, { k: 'jurisdiction', l: 'Jurisdiction (Province/State)' },
     { k: 'referral', l: 'Referral' }, { k: 'lossDate', l: 'Date of loss', help: 'A date, or text such as “Sept 2022 onward”.' },
     { k: 'h2', l: 'Litigation steps', t: 'h' },
-    { k: 'das', l: 'DAS' }, { k: 'claimIssued', l: 'Claim issued / served' }, { k: 'defence', l: 'Defence received' },
+    { k: 'das', l: 'Notice' }, { k: 'claimIssued', l: 'Claim issued / served' }, { k: 'defence', l: 'Defence received' },
     { k: 'discovery', l: 'Discovery' }, { k: 'mediation', l: 'Mediation' }, { k: 'pretrial', l: 'TR / pretrial' },
     { k: 'h3', l: 'Status and next steps', t: 'h' },
     { k: 'status', l: 'Status', full: true }, { k: 'nextAction', l: 'Next action / comments', t: 'textarea', rows: 4 },
-    { k: 'ownerId', l: 'Owner', t: 'select', o: staff }, { k: 'nextDeadline', l: 'Next deadline', t: 'date', help: 'The owner is reminded in their attention centre.' },
+    { k: 'ownerId', l: 'Owner', t: 'select', o: staff, help: 'Lawyers only. Jasmine marks who is a lawyer in People.' }, { k: 'nextDeadline', l: 'Next deadline', t: 'date', help: 'The owner is reminded in their attention centre.' },
     { k: 'h4', l: 'Fees', t: 'h' },
     { k: 'payer', l: 'Receiving firm / payer' }, { k: 'currency', l: 'Currency', t: 'select', blank: false, o: ['CAD', 'USD'] },
     { k: 'feesCents', l: 'Legal fees billed', t: 'money', nullable: true }, { k: 'taxCents', l: 'HST / GST billed', t: 'money', nullable: true },
@@ -153,7 +154,7 @@ export function FileChart() {
                 {section === 'all' && <Pill>{sectionName(r.section)}</Pill>}
                 {r.clientId && <div><a href={href(`client/${r.clientId}`)}>Client file</a></div>}</> },
               { label: 'Date of loss', render: r => (/^\d{4}-\d{2}-\d{2}$/.test(r.lossDate) ? fmtDate(r.lossDate) : r.lossDate || '—') },
-              { label: 'Litigation', render: r => <div className="fc-steps">{step('DAS', r.das)}{step('Claim', r.claimIssued)}{step('Defence', r.defence)}{step('Discovery', r.discovery)}{step('Mediation', r.mediation)}{step('TR / pretrial', r.pretrial)}{![r.das, r.claimIssued, r.defence, r.discovery, r.mediation, r.pretrial].some(Boolean) && <span className="muted">—</span>}</div> },
+              { label: 'Litigation', render: r => <div className="fc-steps">{step('Notice', r.das)}{step('Claim', r.claimIssued)}{step('Defence', r.defence)}{step('Discovery', r.discovery)}{step('Mediation', r.mediation)}{step('TR / pretrial', r.pretrial)}{![r.das, r.claimIssued, r.defence, r.discovery, r.mediation, r.pretrial].some(Boolean) && <span className="muted">—</span>}</div> },
               { label: 'Status', render: r => <>{r.status || '—'}{r.outcome && <div className="muted" style={{ fontSize: 12 }}>{r.outcome}{r.outcomeDate ? ` · ${fmtDate(r.outcomeDate)}` : ' · date not recorded'}</div>}</> },
               { label: 'Next action / comments', render: r => <div className="fc-next">{r.nextAction || '—'}</div> },
               { label: 'Owner', render: r => r.ownerName ?? '—' },

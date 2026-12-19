@@ -46,9 +46,9 @@ people.get('/members', async c => {
   const admin = isAdmin(m);
   return c.json({
     members: results.map(r => {
-      const x = { ...memberFromRow(r), number: r.number == null ? null : Number(r.number) };
+      const x = { ...memberFromRow(r), number: r.number == null ? null : Number(r.number), lawyer: !!r.lawyer || r.role === 'Owner' };
       return admin ? { ...x, firstSignIn: r.first_sign_in, removedAt: r.removed_at ?? null, rev: r.rev }
-        : { id: x.id, name: x.name, codeName: x.codeName, title: x.title, role: x.role, divisions: x.divisions, active: x.active };
+        : { id: x.id, name: x.name, codeName: x.codeName, title: x.title, role: x.role, divisions: x.divisions, active: x.active, lawyer: x.lawyer };
     }),
   });
 });
@@ -93,6 +93,8 @@ const memberInput = z.object({
   role: z.enum(['Member', 'Administrator']),
   divisions: z.array(z.enum(DIVISION_IDS as [string, ...string[]])).default([]),
   active: z.boolean().default(true),
+  /** Lawyers can own files in the JD Law file chart. Only Jasmine changes it; left out = unchanged. */
+  lawyer: z.boolean().optional(),
 });
 
 people.post('/members', async c => {
@@ -103,9 +105,10 @@ people.post('/members', async c => {
   if (blocked.length) fail(403, 'Only Jasmine can grant JD Law, Accounting or JD Publishing.');
   const exists = await c.env.DB.prepare('SELECT id FROM members WHERE email = ?').bind(v.email).first();
   if (exists) fail(409, 'That email already belongs to a member.');
+  if (v.lawyer && !isOwner(actor)) fail(403, 'Only Jasmine can mark someone as a lawyer.');
   const t = nowIso(), id = newId();
-  await c.env.DB.prepare('INSERT INTO members (id, email, name, title, role, divisions, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, v.email, v.name, v.title, v.role, JSON.stringify(v.divisions), v.active ? 1 : 0, t, t).run();
+  await c.env.DB.prepare('INSERT INTO members (id, email, name, title, role, divisions, active, lawyer, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, v.email, v.name, v.title, v.role, JSON.stringify(v.divisions), v.active ? 1 : 0, v.lawyer ? 1 : 0, t, t).run();
   await audit(c, 'Added member', v.name);
   return c.json({ id }, 201);
 });
@@ -127,8 +130,9 @@ people.patch('/members/:id', async c => {
   }
   const dup = await c.env.DB.prepare('SELECT id FROM members WHERE email = ? AND id <> ?').bind(v.email, target.id).first();
   if (dup) fail(409, 'That email already belongs to another member.');
-  const r = await c.env.DB.prepare('UPDATE members SET name = ?, title = ?, email = ?, role = ?, divisions = ?, active = ?, removed_at = CASE WHEN ? = 1 THEN NULL ELSE removed_at END, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?')
-    .bind(v.name, v.title, v.email, v.role, JSON.stringify(divisions), v.active ? 1 : 0, v.active ? 1 : 0, nowIso(), target.id, v.rev).run();
+  const lawyer = v.lawyer === undefined || !isOwner(actor) ? Number(row!.lawyer ?? 0) : v.lawyer ? 1 : 0;
+  const r = await c.env.DB.prepare('UPDATE members SET name = ?, title = ?, email = ?, role = ?, divisions = ?, active = ?, lawyer = ?, removed_at = CASE WHEN ? = 1 THEN NULL ELSE removed_at END, updated_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?')
+    .bind(v.name, v.title, v.email, v.role, JSON.stringify(divisions), v.active ? 1 : 0, lawyer, v.active ? 1 : 0, nowIso(), target.id, v.rev).run();
   assertUpdated(r, 'This person’s record');
   await audit(c, 'Updated member access', v.name);
   return c.json({ ok: true });

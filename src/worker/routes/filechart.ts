@@ -78,7 +78,10 @@ fileChart.get('/', async c => {
 });
 
 async function checkOwner(c: Parameters<typeof requireFirm>[0], v: RowInput, before: unknown = null) {
-  if (v.ownerId && v.ownerId !== before) await checkStaff(c.env.DB, v.ownerId, 'jdco', 'the file owner');
+  if (!v.ownerId || v.ownerId === before) return;
+  const o = await checkStaff(c.env.DB, v.ownerId, 'jdco', 'the file owner');
+  // Only lawyers own files (People › Edit › Lawyer); Jasmine (the Owner) always can.
+  if (!(await c.env.DB.prepare("SELECT 1 FROM members WHERE id = ? AND (lawyer = 1 OR role = 'Owner')").bind(o!.id).first())) fail(400, 'Choose a lawyer as the file owner.');
 }
 
 fileChart.post('/', async c => {
@@ -119,7 +122,7 @@ fileChart.post('/:id/delete', async c => {
 const fileLabel = (v: { clientMatter: string; fileNumber: string }) => (v.fileNumber ? `${v.fileNumber} ${v.clientMatter}` : v.clientMatter);
 
 /* -------- Export (administrators) -------- */
-const HEADERS = ['Section', 'Client / matter', 'Referral', 'File type', 'Jurisdiction', 'File no.', 'Date of loss', 'DAS', 'Claim issued / served', 'Defence received', 'Discovery', 'Mediation', 'TR / pretrial', 'Status', 'Next action / comments', 'Owner', 'Next deadline', 'Receiving firm / payer', 'Currency', 'Legal fees billed', 'HST / GST billed', 'Payments against fees + tax', 'Outstanding fees + tax', 'Fee entitlement / terms', 'Verification', 'Source / Box', 'Email / secondary source'];
+const HEADERS = ['Section', 'Client / matter', 'Referral', 'File type', 'Jurisdiction', 'File no.', 'Date of loss', 'Notice', 'Claim issued / served', 'Defence received', 'Discovery', 'Mediation', 'TR / pretrial', 'Status', 'Next action / comments', 'Owner', 'Next deadline', 'Receiving firm / payer', 'Currency', 'Legal fees billed', 'HST / GST billed', 'Payments against fees + tax', 'Outstanding fees + tax', 'Fee entitlement / terms', 'Verification', 'Source / Box', 'Email / secondary source'];
 const amt = (n: unknown) => (n == null ? '' : (Number(n) / 100).toFixed(2));
 
 fileChart.get('/export', async c => {
@@ -136,7 +139,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const SHEETS: [RegExp, Section][] = [[/^active/, 'active'], [/settled|closed/, 'closed'], [/transferred/, 'transferred'], [/verify|intake/, 'intake']];
 const HEADER_KEYS: [RegExp, string][] = [
   [/^client( matter)?$/, 'clientMatter'], [/^referral/, 'referral'], [/^file type/, 'fileType'], [/^jurisdiction/, 'jurisdiction'],
-  [/^file no|^file number/, 'fileNumber'], [/^date of loss/, 'lossDate'], [/^das$/, 'das'], [/^claim issued/, 'claimIssued'],
+  [/^file no|^file number/, 'fileNumber'], [/^date of loss/, 'lossDate'], [/^das$|^notice$/, 'das'], [/^claim issued/, 'claimIssued'],
   [/^defence/, 'defence'], [/^discovery/, 'discovery'], [/^mediation/, 'mediation'], [/^tr pretrial|pretrial/, 'pretrial'],
   [/^status/, 'status'], [/^next action/, 'nextAction'], [/^owner/, 'owner'], [/^next deadline/, 'nextDeadline'],
   [/^receiving firm|payer/, 'payer'], [/^currency/, 'currency'], [/^legal fees billed/, 'fees'], [/^hst|gst/, 'tax'],
@@ -183,7 +186,7 @@ async function parseWorkbook(bytes: Uint8Array, members: { id: string; name: str
         else { extra.push(`Next deadline: ${deadline}`); notes.push('Next deadline wasn’t a date; kept in Fee terms'); deadline = ''; }
       }
       const ownerId = raw.owner ? findOwner(raw.owner) : null;
-      if (raw.owner && !ownerId) { extra.push(`Owner: ${raw.owner}`); notes.push(`Owner “${raw.owner}” isn’t a Momentum user; kept in Fee terms`); }
+      if (raw.owner && !ownerId) { extra.push(`Owner: ${raw.owner}`); notes.push(`Owner “${raw.owner}” isn’t a lawyer in Momentum; kept in Fee terms`); }
       const fees = money('fees', 'Legal fees billed'), tax = money('tax', 'HST / GST billed'), payments = money('payments', 'Payments');
       const boxLink = link('boxLink', 'Source / Box'), emailLink = link('emailLink', 'Email / secondary source');
       const cur = (raw.currency || 'CAD').toUpperCase();
@@ -208,7 +211,7 @@ fileChart.post('/import', async c => {
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (!bytes.length) fail(400, 'Choose the Excel file to import.');
   const db = c.env.DB, commit = c.req.query('commit') === '1';
-  const { results: members } = await db.prepare("SELECT id, name FROM members WHERE active = 1 AND (role = 'Owner' OR divisions LIKE '%\"jdco\"%')").all<{ id: string; name: string }>();
+  const { results: members } = await db.prepare("SELECT id, name FROM members WHERE active = 1 AND (role = 'Owner' OR (lawyer = 1 AND divisions LIKE '%\"jdco\"%'))").all<{ id: string; name: string }>();
   const { rows, ignoredSheets } = await parseWorkbook(bytes, members);
   if (!rows.length) fail(400, 'No files were found. The workbook needs sheets named like Active, Settled – Closed, Transferred or Verify – Intake, each with a “Client / matter” column.');
   const { results: existing } = await db.prepare('SELECT file_number, client_matter, file_type FROM file_chart').all<Record<string, string>>();

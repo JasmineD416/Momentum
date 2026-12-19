@@ -28,7 +28,7 @@ export function People() {
         columns={[
           { label: 'Name', render: m => <><strong>{m.name}</strong>{m.codeName && <span className="muted"> · “{m.codeName}”</span>}{m.id === me.id && <span className="muted"> (you)</span>}<div className="muted">{m.email}</div></> },
           { label: 'Title', render: m => m.title || <span className="muted">Not added yet</span> },
-          { label: 'Role', render: m => <Status s={m.role} /> },
+          { label: 'Role', render: m => <><Status s={m.role} />{m.lawyer && <div className="muted">Lawyer</div>}</> },
           { label: 'Divisions', render: m => m.role === 'Owner' ? <Pill cls="info">All divisions</Pill> : m.divisions.length ? <div className="tags">{DIVISIONS.filter(d => m.divisions.includes(d.id)).map(d => <Pill key={d.id}>{d.name}</Pill>)}</div> : <span className="muted">None yet</span> },
           { label: 'Signed in', render: m => m.firstSignIn ? <Pill cls="ok">Yes</Pill> : <Pill cls="warn">Not yet</Pill> },
           { label: 'Status', render: m => m.removedAt ? <><Pill cls="bad">Removed</Pill><div className="muted">{fmtDateTime(m.removedAt)}</div></> : m.active ? <Status s="Active" /> : <Pill cls="bad">Access off</Pill> },
@@ -49,10 +49,11 @@ export function People() {
           { k: 'role', l: 'Role', t: 'select', blank: false, o: owner ? ['Member', 'Administrator'] : ['Member'] },
           { k: 'divisions', l: 'Division access', t: 'multi', o: DIVISIONS.filter(d => owner || !isRestricted(d.id)).map(d => [d.id, divisionName(d.id)] as [string, string]),
             help: owner ? 'Tick only what this person needs. Only you can grant division access.' : 'Only Jasmine can grant division access. She’ll add it after you save; their current access stays as it is.' },
+          ...(owner ? [{ k: 'lawyer', l: 'Lawyer', t: 'check' as const, cl: 'Is a lawyer', help: 'Lawyers can own files in the JD Law file chart.' }] : []),
           { k: 'active', l: 'Access', t: 'check', cl: 'Can use Momentum' },
         ]}
         onSubmit={async v => {
-          const payload = { name: v.name, title: v.title ?? '', email: v.email, role: v.role, divisions: v.divisions ?? [], active: !!v.active };
+          const payload = { name: v.name, title: v.title ?? '', email: v.email, role: v.role, divisions: v.divisions ?? [], active: !!v.active, ...(owner ? { lawyer: !!v.lawyer } : {}) };
           if (editing === 'new') await api.post('/api/members', payload); else await api.patch(`/api/members/${editing.id}`, { ...payload, rev: editing.rev });
           toast('Saved.'); reloadMembers();
         }} />}

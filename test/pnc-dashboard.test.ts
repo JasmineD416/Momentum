@@ -54,16 +54,17 @@ describe('PNC dashboard', () => {
     expect(d.weekStart).toBe('2026-12-14');
     const diff = (key: string, f: string) => row(d, key)[f] - row(before, key)[f];
     expect([diff('pncs', 'today'), diff('pncs', 'week'), diff('pncs', 'month'), diff('pncs', 'ytd')]).toEqual([1, 2, 5, 6]);
-    expect(row(d, 'pncs').years['2025'] - (row(before, 'pncs').years?.['2025'] ?? 0)).toBe(2);
+    // Years before 2026 (2024, 2025) aren't shown.
+    expect(d.pastYears).toEqual([]);
+    expect(row(d, 'pncs').years['2025']).toBeUndefined();
     expect([diff('cannotAssist', 'today'), diff('cannotAssist', 'week'), diff('cannotAssist', 'ytd')]).toEqual([0, 1, 1]);
-    expect(row(d, 'referred').years['2025']).toBeGreaterThanOrEqual(1);
     expect(diff('referred', 'ytd')).toBe(0);
     // Retained counts on the retainer date, not the day the status changed.
     expect([diff('retained', 'today'), diff('retained', 'ytd')]).toEqual([1, 1]);
 
     // On January 1 the year to date starts again and 2026 becomes a full year.
     const jan = await dash('2027-01-01');
-    expect(jan.pastYears.slice(0, 2)).toEqual(['2026', '2025']);
+    expect(jan.pastYears).toEqual(['2026']);
     expect(row(jan, 'pncs').ytd).toBe(0);
     expect(row(jan, 'pncs').years['2026']).toBe(row(d, 'pncs').ytd);
   });
